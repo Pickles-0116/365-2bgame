@@ -78,7 +78,8 @@ game-project/
 │  ├─ 03-decision-log.md          # 决策记录
 │  ├─ 04-asset-guide.md           # 资料与资产管理规范
 │  ├─ 05-asset-registry.md        # 资产登记表
-│  └─ 06-full-version-global-design.md # 完整版全局设计与开发方案（审核稿）
+│  ├─ 06-full-version-global-design.md # 完整版全局设计与开发方案（审核稿）
+│  └─ 07-full-version-content-design.md # 完整版内容设计：世界、事件、故事线与结局（审核稿）
 ├─ builds/                        # 本地构建与调试产物（不纳入 Git）
 └─ README.md
 ```
@@ -96,6 +97,7 @@ game-project/
 | [资料与资产管理规范](docs/04-asset-guide.md) | 目录分工、命名、授权与登记流程 |
 | [资产登记表](docs/05-asset-registry.md) | 已入库的全部美术、外部素材与截图 |
 | [完整版全局设计与开发方案（审核稿）](docs/06-full-version-global-design.md) | 完整版全局设计、开发阶段、实现状态表与待确认默认值 |
+| [完整版内容设计（审核稿）](docs/07-full-version-content-design.md) | 世界观、玩法、项目、科技树、事件库、出身/屿民故事与结局 |
 | [素材来源与授权](docs/credits.md) | Summer Engine CC0 素材的作者、链接、许可与本地处理说明 |
 | [切片测试报告](docs/qa/slice-v0.1-test-report.md) | 规则单测、3000 局模拟、浏览器端到端测试结果 |
 | [历史构想稿](docs/00-vision.md) | 立项初期的候选方向（已被 PRD 取代） |
