@@ -1,0 +1,117 @@
+#!/usr/bin/env node
+/*
+ * 垂直切片数值模拟：与浏览器共用 rules.js / data.js，用自动试玩策略跑完整局。
+ * 用法：node tools/sim-slice.js [局数] [起始种子]
+ */
+const D = require("../src/js/data.js");
+const R = require("../src/js/rules.js");
+const { decide, chooseMeal } = require("./autoplayer.js");
+
+function runOne(seed) {
+  const s = R.createNewGame(seed);
+  const usage = {};
+  let guard = 0;
+  let illegal = null;
+  while (!s.over && guard++ < 3000) {
+    if (s.pendingEvent) {
+      R.resolveEvent(s, "surface");
+      continue;
+    }
+    const d = decide(s, R, D);
+    if (d.type === "done") break;
+    if (d.type === "endDay") {
+      const res = R.finishDay(s, chooseMeal(s, R));
+      if (!res.ok) { illegal = { type: "endDay", res: res.message, day: s.day }; break; }
+      continue;
+    }
+    if (d.type === "action") {
+      s.location = d.location || s.location;
+      usage[d.actionId] = (usage[d.actionId] || 0) + 1;
+      if (d.actionId === "craft" && d.params) usage["craft:" + d.params.recipeId] = (usage["craft:" + d.params.recipeId] || 0) + 1;
+      const res = R.doAction(s, d.actionId, d.params || {});
+      if (!res.ok) { illegal = { ...d, res: res.text, day: s.day }; break; }
+      continue;
+    }
+    illegal = { type: "unknown", d };
+    break;
+  }
+  return { state: s, usage, illegal, guard };
+}
+
+function summarize(results) {
+  const total = results.length;
+  const wins = results.filter(r => r.state.over && r.state.over.type === "win").length;
+  const deaths = {};
+  for (const r of results) {
+    if (r.state.over && r.state.over.type === "dead") deaths[r.state.over.cause] = (deaths[r.state.over.cause] || 0) + 1;
+  }
+  return { total, wins, winRate: (wins / total * 100).toFixed(1) + "%", deaths };
+}
+
+const isTrace = process.argv[2] === "trace";
+const totalRuns = isTrace ? 0 : Number(process.argv[2] || 2000);
+const startSeed = Number(process.argv[isTrace ? 3 : 3] || (isTrace ? 20261216 : 1));
+const results = [];
+const byOrigin = {};
+let illegalCount = 0;
+const illegalSamples = [];
+for (let i = 0; i < totalRuns; i++) {
+  const seed = startSeed + i;
+  let r;
+  try { r = runOne(seed); } catch (err) { console.error("CRASH seed", seed, err.stack); process.exit(1); }
+  if (r.illegal || !r.state.over) {
+    illegalCount++;
+    if (illegalSamples.length < 5) illegalSamples.push({ seed, illegal: r.illegal, day: r.state.day, ap: r.state.ap, guard: r.guard });
+  }
+  results.push(r);
+  const origin = r.state.originId;
+  if (!byOrigin[origin]) byOrigin[origin] = [];
+  byOrigin[origin].push(r);
+}
+if (!isTrace) {
+  console.log("overall", JSON.stringify(summarize(results)));
+  console.log("illegal/unfinished", illegalCount, JSON.stringify(illegalSamples, null, 2));
+  console.log("byOrigin");
+  for (const origin of D.origins.map(o => o.id)) {
+    if (!byOrigin[origin]) continue;
+    console.log(" ", origin, JSON.stringify(summarize(byOrigin[origin])));
+  }
+  const winStates = results.filter(r => r.state.over && r.state.over.type === "win").map(r => r.state);
+  if (winStates.length) {
+    const avg = (fn) => (winStates.reduce((s, x) => s + fn(x), 0) / winStates.length).toFixed(1);
+    console.log("winner averages", JSON.stringify({
+      hp: avg(s => s.hp), water: avg(s => s.res.water), wood: avg(s => s.res.wood), foodStacks: avg(s => s.foods.reduce((a, b) => a + b.count, 0)),
+      meals: avg(s => s.stats.meals), hunts: avg(s => s.stats.huntsWon), builds: avg(s => s.stats.builds), toolsCrafted: avg(s => s.stats.toolsCrafted),
+      nightRaids: avg(s => s.stats.nightRaids), trapsCaught: avg(s => s.stats.trapsCaught), smoked: avg(s => s.stats.smoked)
+    }));
+  }
+  const actionTotals = {};
+  for (const r of results) for (const [k, v] of Object.entries(r.usage)) actionTotals[k] = (actionTotals[k] || 0) + v;
+  console.log("actions per run", Object.fromEntries(Object.entries(actionTotals).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, (v / totalRuns).toFixed(1)])));
+}
+
+// 单局追踪：node tools/sim-slice.js trace 20261216
+if (isTrace) {
+  const seed = startSeed;
+  const s = R.createNewGame(seed);
+  console.log("origin", R.getOrigin(s).name, "tools", s.fireToolId, s.forageToolId, s.survivalToolId);
+  let guard = 0;
+  while (!s.over && guard++ < 3000) {
+    if (s.pendingEvent) { console.log("-- event", s.pendingEvent); R.resolveEvent(s, "surface"); continue; }
+    const d = decide(s, R, D);
+    if (d.type === "endDay") {
+      const meal = chooseMeal(s, R);
+      const before = { hp: s.hp, water: s.res.water, wood: s.res.wood, food: s.foods.reduce((a, b) => a + b.count, 0) };
+      const res = R.finishDay(s, meal);
+      console.log(`day ${res.endedDay} END meal=${meal} | before ${JSON.stringify(before)} -> after hp=${s.hp} water=${s.res.water} wood=${s.res.wood} food=${s.foods.reduce((a,b)=>a+b.count,0)} day2=${s.day} sick=${!!s.status.sickness} injury=${!!s.status.injury} over=${JSON.stringify(s.over)}`);
+      continue;
+    }
+    if (d.type === "action") {
+      s.location = d.location;
+      const res = R.doAction(s, d.actionId, d.params || {});
+      console.log(`day ${s.day} ap${s.ap} ${d.actionId}${d.params ? " " + JSON.stringify(d.params) : ""} => ${res.ok ? res.title + " " + (res.lines || []).join(",") : "FAIL " + res.text} | hp=${s.hp} water=${s.res.water} wood=${s.res.wood} food=${s.foods.reduce((a,b)=>a+b.count,0)} fire=${s.fire}`);
+      if (!res.ok) break;
+    }
+  }
+  console.log("FINAL", JSON.stringify({ day: s.day, over: s.over, stats: s.stats }));
+}

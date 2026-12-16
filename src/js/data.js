@@ -1,0 +1,260 @@
+/*
+ * 《荒岛求生 365 天》数值与内容配置（垂直切片 v0.1）
+ * 浏览器里挂到 window.GAME_DATA；Node 里通过 module.exports 导出。
+ * 仅放数据，不放规则逻辑。
+ */
+(function (root) {
+  "use strict";
+
+  const DATA = {
+    meta: {
+      title: "荒岛求生 365 天",
+      version: "0.1.0-slice",
+      saveVersion: 1,
+      saveKey: "island365_slice_save_v1",
+      sliceDays: 14,
+      season: "春",
+      seasonGather: 0.60,
+      dailyWater: 1,
+      apPerDay: 3,
+      springSickness: 0.03,
+      malnourishedSicknessPenalty: 0.02,
+      rawFoodSickness: 0.20,
+      nightRaidChance: 0.04,
+      raidThreatTier: "B",
+      raidDamageByShelter: { 0: 28, 1: 18 },
+      driftChance: 0.06,
+      springHerbChance: 0.30,
+      trapChance: 0.40,
+      startingWood: 2,
+      startingFruit: 2,
+      startingStress: 20,
+      startingProtein: 50,
+      startingFat: 50,
+      stressDailyRelief: 5,
+      fireRelief: 5,
+      proteinDecay: 8,
+      fatDecay: 6,
+      sleepHeal: { tent: 5, pelt: 2, shelter: 2 },
+      huntGate: 0.55,
+      skinChance: 0.70,
+      abilityGrowth: 0.005,
+      abilityGrowthCap: 0.15
+    },
+
+    tiers: { S: 0.95, A: 0.85, B: 0.70, C: 0.50, D: 0.30 },
+    tierOrder: ["D", "C", "B", "A", "S"],
+    hpByStamina: { S: 150, A: 120, B: 100, C: 80, D: 60 },
+
+    abilities: {
+      plant: { name: "草木识别", icon: "herb", desc: "采摘成功率与草药治疗判定" },
+      meat: { name: "肉类识别", icon: "meat", desc: "狩猎成功后额外分出一份肉的概率 = 当前成功率 × 50%" },
+      purify: { name: "淡水净化", icon: "water", desc: "煮水时额外获得 1 份淡水的概率" },
+      fire: { name: "生火", icon: "fire", desc: "打火石、钻木取火的成功率" },
+      defense: { name: "防野兽", icon: "paw", desc: "夜袭时提供（当前成功率 − 50%）的胜率加成" },
+      building: { name: "建筑", icon: "shelter", desc: "搭建居所的判定" },
+      crafting: { name: "工具制造", icon: "craft", desc: "制作工具、熏肉架、陷阱的判定" }
+    },
+
+    origins: [
+      {
+        id: "soldier", name: "退役军人", stamina: "A", combat: "A",
+        skillName: "野外求生", skill: "草木识别、肉类识别 +1 档",
+        flavor: "纪律与野外经验，是你仅有的行李。",
+        abilityTierBonus: { plant: 1, meat: 1 }
+      },
+      {
+        id: "hunter", name: "猎人", stamina: "B", combat: "A",
+        skillName: "陷阱布置", skill: "最多可布置 2 个陷阱（其他人 1 个）",
+        flavor: "你听得懂林子的呼吸。",
+        trapMax: 2
+      },
+      {
+        id: "doctor", name: "医生", stamina: "C", combat: "C",
+        skillName: "草药识别", skill: "草木识别 +1 档；草药 ×2 治病必定成功",
+        flavor: "你救过很多人，现在要救自己。",
+        abilityTierBonus: { plant: 1 }, doctorCure: true
+      },
+      {
+        id: "fisher", name: "渔夫", stamina: "B", combat: "C",
+        skillName: "捕鱼", skill: "钓鱼成功率 +15%",
+        flavor: "只要有水，你就有办法弄到吃的。",
+        fishingBonus: 0.15
+      },
+      {
+        id: "stonecutter", name: "石匠", stamina: "B", combat: "B",
+        skillName: "工具制造", skill: "工具制造 +1 档；开局自带石斧（砍柴 +1）",
+        flavor: "石头在你手里会变成工具。",
+        abilityTierBonus: { crafting: 1 }, startsWithAxe: true
+      },
+      {
+        id: "farmer", name: "农夫", stamina: "C", combat: "D",
+        skillName: "草木识别", skill: "采摘果实额外 +1；冬季果实概率不衰减",
+        flavor: "你认得土地愿意给出的东西。",
+        fruitBonus: 1
+      },
+      {
+        id: "explorer", name: "探险家", stamina: "A", combat: "B",
+        skillName: "探索", skill: "海漂物资概率 6% → 11%",
+        flavor: "未知的海岸线让你心跳加速。",
+        driftChance: 0.11
+      },
+      {
+        id: "butcher", name: "屠夫", stamina: "A", combat: "B",
+        skillName: "肉类分割", skill: "狩猎获肉 +1；狩猎反伤减半",
+        flavor: "你知道怎么让每一份肉都不被浪费。",
+        meatBonus: 1, recoilMult: 0.5
+      }
+    ],
+
+    fireTools: {
+      flint: { id: "flint", name: "打火石", icon: "flint", bonus: 0.20, uses: null, desc: "生火成功率 +20%，可以无限次使用" },
+      lighter: { id: "lighter", name: "打火机", icon: "lighter", guaranteed: true, uses: 15, desc: "生火必定成功，限 15 次" },
+      matches: { id: "matches", name: "火柴一盒", icon: "matches", baseChance: 0.85, uses: 15, desc: "15 根火柴，每次 85% 成功；失败也会消耗 1 根" }
+    },
+    firePool: ["flint", "lighter", "matches"],
+    fireDrill: { id: "drill", name: "钻木取火", icon: "fire", chanceFactor: 0.5, desc: "没有工具时的笨办法：成功率 = 生火能力 × 50%" },
+
+    tools: {
+      spear: { id: "spear", name: "石矛", icon: "spear", weaponBonus: 0.10, desc: "狩猎胜率 +10%" },
+      bow: { id: "bow", name: "弓箭", icon: "bow", weaponBonus: 0.10, recoilMult: 0.75, desc: "狩猎胜率 +10%，狩猎反伤 ×0.75" },
+      rod: { id: "rod", name: "鱼竿", icon: "fish", desc: "解锁钓鱼" },
+      knife: { id: "knife", name: "石刀", icon: "knife", weaponBonus: 0.05, skinGuaranteed: true, desc: "狩猎胜率 +5%；剥皮必定成功" },
+      axe: { id: "axe", name: "石斧", icon: "axe", desc: "砍柴产出 +1" }
+    },
+    foragePool: ["spear", "bow", "rod", "knife"],
+    survivalPool: ["bandage", "antibiotics", "tent", "waterPack", "rope", "pelt"],
+    survivalTools: {
+      bandage: { id: "bandage", name: "绷带 ×2", icon: "bandage", desc: "可以立即治愈负伤", grant: { res: { bandage: 2 } } },
+      antibiotics: { id: "antibiotics", name: "抗生素 ×1", icon: "medicine", desc: "可以立即治愈疾病", grant: { res: { antibiotic: 1 } } },
+      tent: { id: "tent", name: "小帐篷", icon: "shelter", desc: "每夜恢复 5 点体力", grant: { perk: "tent" } },
+      waterPack: { id: "waterPack", name: "淡水包", icon: "water", desc: "开局淡水 +3", grant: { res: { water: 3 } } },
+      rope: { id: "rope", name: "绳索", icon: "fiber", desc: "开局线材 +3", grant: { res: { fiber: 3 } } },
+      pelt: { id: "pelt", name: "皮毯", icon: "hide", desc: "每夜恢复 2 点体力；冬季还能御寒", grant: { perk: "pelt" } }
+    },
+
+    resources: {
+      wood: { name: "木材", icon: "wood" },
+      stone: { name: "石材", icon: "stone" },
+      fiber: { name: "线材", icon: "fiber" },
+      herb: { name: "草药", icon: "herb" },
+      water: { name: "淡水", icon: "water" },
+      hide: { name: "兽皮", icon: "hide" },
+      bandage: { name: "绷带", icon: "bandage" },
+      antibiotic: { name: "抗生素", icon: "medicine" }
+    },
+    resourceOrder: ["wood", "stone", "fiber", "herb", "water", "hide", "bandage", "antibiotic"],
+
+    foods: {
+      shelfLife: { fruit: 4, rawMeat: 2, rawFish: 2, smoked: 6 },
+      meatGrades: {
+        C: { heal: 2, protein: 25, fat: 12, stress: 0 },
+        B: { heal: 3, protein: 25, fat: 12, stress: 0 },
+        A: { heal: 5, protein: 25, fat: 35, stress: 0 },
+        S: { heal: 8, protein: 25, fat: 35, stress: -20 }
+      },
+      fruit: { heal: 2, protein: 5, fat: 4, stress: 0 },
+      fish: { heal: 3, protein: 25, fat: 12, stress: 0 }
+    },
+
+    beasts: [
+      { id: "deer", name: "鹿", icon: "deer", meatGrade: "A", meatQty: 6, hideGrade: "A", hideQty: 2, threat: "B", weight: 30, desc: "敏捷的食草动物，是可靠的主力猎物。" },
+      { id: "porcupine", name: "豪猪", icon: "porcupine", meatGrade: "A", meatQty: 4, hideGrade: "A", hideQty: 1, threat: "B", weight: 20, desc: "反击凶狠，肉量不如鹿。" },
+      { id: "boar", name: "野猪", icon: "boar", meatGrade: "A", meatQty: 6, hideGrade: "A", hideQty: 2, threat: "A", weight: 20, desc: "危险的对手，但收获丰厚。" },
+      { id: "wolf", name: "狼", icon: "wolf", meatGrade: "A", meatQty: 5, hideGrade: "A", hideQty: 3, threat: "A", weight: 15, desc: "狡猾的掠食者，皮多肉也不少。" },
+      { id: "bear", name: "黑熊", icon: "bear", meatGrade: "S", meatQty: 12, hideGrade: "S", hideQty: 5, threat: "S", weight: 10, desc: "岛上的顶级掠食者，没有把握不要出手。" },
+      { id: "yak", name: "牦牛", icon: "yak", meatGrade: "S", meatQty: 30, hideGrade: "S", hideQty: 8, threat: "A", weight: 5, desc: "一旦猎到，接下来很多天都不用为肉发愁。" }
+    ],
+    threatDamage: { B: 10, A: 18, S: 30 },
+    trapPrey: [
+      { name: "松鼠", label: "松鼠肉", meatGrade: "C", meatQty: 1, hideQty: 1, chance: 0.60 },
+      { name: "野兔", label: "兔肉", meatGrade: "B", meatQty: 2, hideQty: 1, chance: 0.40 }
+    ],
+
+    recipes: [
+      {
+        id: "shelter", name: "搭建居所", icon: "shelter", group: "营地", target: "shelter",
+        cost: { wood: 3 }, skill: "building",
+        effect: "夜袭伤害 28 → 18；每夜恢复 2 点体力", once: true
+      },
+      {
+        id: "smokeRack", name: "搭建熏肉架", icon: "smoke", group: "营地", target: "smokeRack",
+        cost: { wood: 4 }, skill: "crafting",
+        effect: "解锁「熏制」：把生肉、生鱼变成可保存 6 天的熏食", once: true
+      },
+      {
+        id: "trap", name: "布置陷阱", icon: "trap", group: "营地", target: "trap",
+        cost: { wood: 3 }, skill: null,
+        effect: "每天夜里 40% 概率捕获松鼠或野兔（猎人最多 2 个）"
+      },
+      {
+        id: "axe", name: "石斧", icon: "axe", group: "工具", target: "tool", toolId: "axe",
+        cost: { stone: 2, wood: 1, fiber: 1 }, skill: "crafting",
+        effect: "砍柴产出 +1", once: true
+      },
+      {
+        id: "spear", name: "石矛", icon: "spear", group: "工具", target: "tool", toolId: "spear",
+        cost: { stone: 1, wood: 1, fiber: 1 }, skill: "crafting",
+        effect: "获得石矛：狩猎胜率 +10%", once: true
+      },
+      {
+        id: "knife", name: "石刀", icon: "knife", group: "工具", target: "tool", toolId: "knife",
+        cost: { stone: 1, wood: 1, fiber: 1 }, skill: "crafting",
+        effect: "获得石刀：狩猎胜率 +5%；剥皮必定成功", once: true
+      },
+      {
+        id: "rod", name: "鱼竿", icon: "fish", group: "工具", target: "tool", toolId: "rod",
+        cost: { wood: 1, fiber: 2 }, skill: "crafting",
+        effect: "获得鱼竿，解锁钓鱼", once: true
+      }
+    ],
+
+    locations: [
+      { id: "camp", name: "营地", subtitle: "背风的沙滩", scene: "assets/art/scenes/camp.svg", desc: "火种与居所所在的地方。生火、煮水、建造与休整都在这里。", actions: ["lightFire", "boil", "craft", "smoke", "rest", "treat"] },
+      { id: "jungle", name: "丛林", subtitle: "潮湿的密林", scene: "assets/art/scenes/jungle.svg", desc: "果实、草药、木柴与线材的来源，也藏着危险的野兽。", actions: ["gather", "chop", "fiber", "hunt"] },
+      { id: "reef", name: "礁石滩", subtitle: "退潮后的岩岸", scene: "assets/art/scenes/reef.svg", desc: "海鱼在潮池里游动，石块散落在沙滩上。", actions: ["fish", "mine"] }
+    ],
+
+    actions: {
+      lightFire: { id: "lightFire", name: "生火", icon: "fire", desc: "选择一种取火方式点燃营地火种；火用来煮水、烤熟生食。" },
+      boil: { id: "boil", name: "煮水", icon: "water", desc: "需要火种：必定获得 2 份淡水，并有机会额外 +1。" },
+      craft: { id: "craft", name: "建造 / 制作", icon: "craft", desc: "用材料搭建居所、熏肉架、陷阱或制作工具。" },
+      smoke: { id: "smoke", name: "熏制", icon: "smoke", desc: "需要熏肉架和火：把生肉、生鱼熏制为可保存 6 天的熏食。" },
+      rest: { id: "rest", name: "休整", icon: "rest", desc: "休息片刻：恢复体力并舒缓压力，消耗 1 行动点。" },
+      treat: { id: "treat", name: "治疗", icon: "bandage", desc: "用绷带、草药或抗生素处理负伤与疾病，消耗 1 行动点。" },
+      gather: { id: "gather", name: "采摘", icon: "fruit", desc: "寻找野果和草药；成功后 30% 概率额外找到草药。" },
+      chop: { id: "chop", name: "砍柴", icon: "wood", desc: "收集木材 +2；拥有石斧时 +3。" },
+      fiber: { id: "fiber", name: "剥藤", icon: "fiber", desc: "收集线材 +1。" },
+      hunt: { id: "hunt", name: "狩猎", icon: "paw", desc: "需要武器。选择今日遇见的猎物，胜率不足 55% 时无法出手。" },
+      fish: { id: "fish", name: "钓鱼", icon: "fish", desc: "需要鱼竿。成功获得 1 条鱼。" },
+      mine: { id: "mine", name: "采石", icon: "stone", desc: "收集石材 +1。" }
+    },
+
+    events: {
+      wreckedBoat: {
+        id: "wreckedBoat",
+        kicker: "第 4 天 · 海滩",
+        title: "搁浅的旧木船",
+        image: "assets/art/events/wrecked-boat.svg",
+        text: "退潮后，一艘破旧的木船半埋在沙滩里。船舷已经开裂，底舱的木板看起来一撬就碎。",
+        choices: [
+          {
+            id: "surface", title: "仔细搜刮表层", tone: "safe",
+            desc: "稳妥地拿走看得见、够得着的东西。",
+            risk: "无风险",
+            preview: "木材 +2 · 线材 +2 · 淡水 +1"
+          },
+          {
+            id: "risky", title: "撬开底舱", tone: "risky", chance: 0.65,
+            desc: "底舱也许藏着更珍贵的补给，但塌落的木板可能会砸伤你。",
+            risk: "65%：木材 +3、石材 +2、绷带 +1、抗生素 +1<br>35%：体力 −10，仅木材 +1",
+            preview: "风险与回报并存"
+          }
+        ]
+      }
+    }
+  };
+
+  if (typeof module === "object" && module.exports) module.exports = DATA;
+  root.GAME_DATA = DATA;
+})(typeof globalThis !== "undefined" ? globalThis : this);

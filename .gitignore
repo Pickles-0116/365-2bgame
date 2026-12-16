@@ -12,6 +12,8 @@ node_modules/
 tmp/
 temp/
 *.log
+__pycache__/
+*.pyc
 
 # 环境变量与密钥
 .env

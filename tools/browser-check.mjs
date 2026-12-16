@@ -1,0 +1,405 @@
+#!/usr/bin/env node
+/*
+ * 浏览器端到端回归测试（无第三方依赖，使用本机 Chrome/Edge + CDP）。
+ * 运行：先 `node tools/serve.mjs`，再 `node tools/browser-check.mjs`
+ * 覆盖：标题、开局抽签、主界面、帮助、日志、行动、自动存档与继续、
+ *       狩猎弹层、14 天完整通关自动试玩、事件选择、晚餐、夜晚结算、通关弹层、1280×720 适配。
+ */
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { writeFileSync, mkdirSync, existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { launchChrome, navigate, evaluate, screenshot, sleep } from "./cdp.mjs";
+
+const require = createRequire(import.meta.url);
+const D = require("../src/js/data.js");
+const R = require("../src/js/rules.js");
+const { decide, chooseMeal } = require("./autoplayer.js");
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, "..");
+const URL = process.env.GAME_URL || "http://127.0.0.1:4173/";
+const SHOT_DIR = process.env.SHOT_DIR || path.join(ROOT, "docs", "screenshots");
+const REPORT = path.join(ROOT, "builds", "preview", "e2e-report.json");
+const PORT = Number(process.env.CDP_PORT || 9360);
+const FULL_RUN_SEED = 20261216;
+const HUNT_SEED = 8;
+
+mkdirSync(SHOT_DIR, { recursive: true });
+mkdirSync(path.dirname(REPORT), { recursive: true });
+
+const checks = [];
+let failed = 0;
+function check(name, condition, detail) {
+  const pass = !!condition;
+  checks.push({ name, pass, detail: detail === undefined ? "" : String(detail) });
+  console.log(`${pass ? "PASS" : "FAIL"}  ${name}${detail !== undefined && detail !== "" ? "  [" + detail + "]" : ""}`);
+  if (!pass) failed += 1;
+}
+
+const browser = await launchChrome({ width: 1440, height: 900, port: PORT });
+const cdp = browser.cdp;
+const pageErrors = [];
+const badResponses = [];
+cdp.on("Runtime.exceptionThrown", p => pageErrors.push(p.exceptionDetails.exception?.description || p.exceptionDetails.text));
+cdp.on("Runtime.consoleAPICalled", p => { if (p.type === "error") pageErrors.push(p.args.map(a => a.value || a.description).join(" ")); });
+cdp.on("Log.entryAdded", p => { if (p.entry && p.entry.level === "error") pageErrors.push("[log] " + p.entry.text); });
+cdp.on("Network.responseReceived", p => { if (p.response && p.response.status >= 400) badResponses.push(`${p.response.status} ${p.response.url}`); });
+await cdp.send("Network.enable");
+
+const js = (expr) => evaluate(cdp, expr);
+const clickSel = (sel) => js(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el || el.disabled) return false; el.click(); return true; })()`);
+const text = (sel) => js(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); return el ? el.innerText : ""; })()`);
+const getState = async () => JSON.parse(await js("JSON.stringify(window.__islandSlice.getState())"));
+const getUi = async () => JSON.parse(await js("JSON.stringify(window.__islandSlice.getUi())"));
+const saveExists = () => js(`(() => { try { return !!localStorage.getItem(${JSON.stringify(D.meta.saveKey)}); } catch { return false; } })()`);
+async function shot(name, waitMs = 550) {
+  await sleep(waitMs);
+  const file = path.join(SHOT_DIR, `${name}.png`);
+  await screenshot(cdp, file);
+  return file;
+}
+async function waitFor(fn, what, timeout = 5000) {
+  const start = Date.now();
+  while (Date.now() - start < timeout) {
+    if (await fn()) return true;
+    await sleep(80);
+  }
+  throw new Error("Timeout waiting for " + what);
+}
+async function waitApp() {
+  await waitFor(async () => {
+    try { return await js("!!window.__islandSlice && document.readyState === 'complete'"); } catch { return false; }
+  }, "app boot");
+  await sleep(450);
+}
+async function waitNoModal() {
+  await waitFor(async () => (await getUi()).modal === null, "modal closed");
+}
+async function beginWithSeedViaDraw(seed) {
+  await js(`window.__islandSlice.beginWithSeed(${Number(seed)})`);
+  await sleep(650);
+  const ok = await clickSel('[data-cmd="begin-day1"]');
+  if (!ok) throw new Error("begin-day1 click failed");
+  await sleep(350);
+  await waitNoModal();
+}
+
+const shotFlags = {};
+async function captureOnce(key, name, waitMs = 550) {
+  if (shotFlags[key]) return;
+  shotFlags[key] = true;
+  await shot(name, waitMs);
+}
+
+try {
+  /* =====================================================
+     1. 标题 → 抽签 → 主界面
+     ===================================================== */
+  await navigate(cdp, URL);
+  await waitApp();
+  check("标题画面可见", await js("!document.getElementById('screen-title').hidden && document.getElementById('screen-game').hidden"));
+  check("首次进入无继续按钮", await js("document.getElementById('btn-continue').hidden === true"));
+  check("开始按钮文案为“开始求生”", (await text("#btn-start-label")).trim() === "开始求生");
+  const titleFit = await js(`(() => { const h = document.querySelector('.game-title'); const r = h.getBoundingClientRect(); const fs = parseFloat(getComputedStyle(h).fontSize); return { lines: Math.round(r.height / (fs * 1.05)), width: Math.round(r.width), vw: innerWidth, sw: document.documentElement.scrollWidth }; })()`);
+  check("标题在一行内显示且无横向溢出", titleFit.lines <= 1 && titleFit.sw <= titleFit.vw, JSON.stringify(titleFit));
+  await shot("01-title");
+
+  check("点击开始游戏按钮", await clickSel('[data-cmd="start-new"]'));
+  await waitFor(async () => (await getUi()).modal?.type === "draw", "draw modal");
+  await sleep(1200);
+  check("开出抽签弹层", (await getUi()).modal?.type === "draw" && (await js("!!document.querySelector('.draw-modal')")));
+  check("抽签弹层无提前存档", (await saveExists()) === false);
+  check("抽签包含三池工具卡", (await js("document.querySelectorAll('.draw-tool').length")) === 3);
+  await shot("02-draw");
+
+  check("点击踏入荒岛", await clickSel('[data-cmd="begin-day1"]'));
+  await sleep(500);
+  await waitNoModal();
+  let s = await getState();
+  check("进入主界面并生成第 1 天状态", s.day === 1 && s.ap === 3 && await js("!document.getElementById('screen-game').hidden && document.getElementById('screen-title').hidden"));
+  check("开局体力为上限", s.hp === s.maxHp && s.hp >= 60, `${s.hp}/${s.maxHp}`);
+  check("确认抽签后写入本地自动存档", (await saveExists()) === true);
+  const savedAtStart = JSON.parse(await js(`localStorage.getItem(${JSON.stringify(D.meta.saveKey)})`));
+  check("存档版本与当前版本一致", savedAtStart.version === D.meta.saveVersion);
+  await shot("03-main-day1");
+
+  /* =====================================================
+     2. 帮助 / 日志弹层
+     ===================================================== */
+  check("打开玩法说明", await clickSel('#screen-game [data-cmd="help"]'));
+  await waitFor(async () => (await getUi()).modal?.type === "help", "help modal");
+  check("玩法说明有内容", (await text("#modal-root .help-modal")).includes("玩法说明"));
+  await shot("04-help");
+  await clickSel("#modal-root .modal-x");
+  await waitNoModal();
+  check("关闭玩法说明", (await js("document.getElementById('modal-root').innerHTML")) === "");
+
+  check("打开营地日志", await clickSel('#screen-game [data-cmd="journal"]'));
+  await waitFor(async () => (await getUi()).modal?.type === "journal", "journal modal");
+  check("日志记录了开局", (await text("#modal-root .journal-modal")).includes("潮水把你冲上了无名岛"));
+  await shot("05-journal");
+  await clickSel("#modal-root .modal-x");
+  await waitNoModal();
+
+  /* =====================================================
+     3. 行动、自动存档、刷新后继续
+     ===================================================== */
+  check("切换到礁石滩", await clickSel('.loc-tab[data-arg="reef"]'));
+  await sleep(250);
+  s = await getState();
+  check("地点切换写入状态", s.location === "reef");
+  check("点击采石", await clickSel('.action-card[data-arg="mine"]'));
+  await sleep(300);
+  s = await getState();
+  check("采石消耗 1 AP 并获得石材", s.ap === 2 && s.res.stone === 1, `ap=${s.ap}, stone=${s.res.stone}`);
+  check("行动结果横幅出现", await js("!document.getElementById('outcome-banner').hidden"));
+  await shot("03b-main-after-action");
+
+  await cdp.send("Page.reload", { ignoreCache: true });
+  await sleep(700);
+  await waitApp();
+  check("刷新后回到标题并显示“继续求生”", await js("!document.getElementById('btn-continue').hidden && document.getElementById('btn-start-label').textContent.trim() === '开始新的一局' && document.getElementById('screen-game').hidden && !document.getElementById('screen-title').hidden"));
+  await shot("06-title-continue");
+  check("点击继续求生", await clickSel('#screen-title [data-cmd="continue"]'));
+  await sleep(500);
+  await waitNoModal();
+  s = await getState();
+  check("继续后恢复到刷新前的状态", s.day === 1 && s.ap === 2 && s.res.stone === 1 && s.location === "reef", JSON.stringify({ day: s.day, ap: s.ap, stone: s.res.stone, location: s.location }));
+  check("继续后回到游戏界面", await js("!document.getElementById('screen-game').hidden && document.getElementById('screen-title').hidden"));
+
+  /* =====================================================
+     4. 狩猎弹层（种子 8：猎人 + 弓箭，豪猪胜率 70%+）
+     ===================================================== */
+  await beginWithSeedViaDraw(HUNT_SEED);
+  s = await getState();
+  check("种子 8 抽到猎人与弓箭", s.originId === "hunter" && s.forageToolId === "bow");
+  check("切换到丛林", await clickSel('.loc-tab[data-arg="jungle"]'));
+  await sleep(250);
+  check("打开狩猎弹层", await clickSel('.action-card[data-arg="hunt"]'));
+  await waitFor(async () => (await getUi()).modal?.type === "hunt", "hunt modal");
+  check("狩猎弹层展示 3 个猎物", (await js("document.querySelectorAll('.beast-card').length")) === 3);
+  await shot("07-hunt-modal");
+  const huntTarget = "porcupine";
+  const huntChance = R.getHuntChance(s, huntTarget);
+  check("豪猪在当前条件下可以出手", huntChance >= D.meta.huntGate, `胜率 ${Math.round(huntChance * 100)}%`);
+  check("点击狩猎豪猪", await clickSel(`[data-cmd="hunt-target"][data-arg="${huntTarget}"]`));
+  await sleep(450);
+  await waitNoModal();
+  s = await getState();
+  check("狩猎消耗 1 AP 并产生结算", s.ap === 2 && (s.stats.huntsWon + s.stats.huntsFailed) === 1, JSON.stringify({ ap: s.ap, stats: { won: s.stats.huntsWon, failed: s.stats.huntsFailed }, hp: s.hp }));
+  check("种子 8 首次狩猎成功并得到肉", s.stats.huntsWon === 1 && s.foods.some(f => f.kind === "meat" && f.count > 0));
+  await shot("08-hunt-success");
+
+  /* =====================================================
+     5. 14 天完整 UI 自动试玩（种子 20261216）
+     ===================================================== */
+  await beginWithSeedViaDraw(FULL_RUN_SEED);
+  s = await getState();
+  check("种子 20261216 抽到医生 / 火柴 / 石矛 / 抗生素", s.originId === "doctor" && s.fireToolId === "matches" && s.forageToolId === "spear" && s.survivalToolId === "antibiotics");
+  await shot("09-main-deterministic");
+  shotFlags.fire = false; shotFlags.craft = false; shotFlags.treat = false; shotFlags.meal = false; shotFlags.settlement = false; shotFlags.event = false;
+
+  async function endDayFlow(stateNow) {
+    const okEnd = await clickSel("#btn-end-day");
+    if (!okEnd) throw new Error("end-day button not clickable");
+    await sleep(120);
+    let u = await getUi();
+    if (!u.modal || u.modal.type !== "meal") throw new Error("expected meal modal, got " + JSON.stringify(u));
+    await captureOnce("meal", "12-meal-modal", 600);
+    const mealId = chooseMeal(stateNow, R);
+    let ok;
+    if (mealId !== null) ok = await clickSel(`.meal-card[data-arg="${mealId}"]`);
+    else ok = await clickSel('[data-cmd="skip-meal"]');
+    if (!ok) throw new Error("meal selection click failed, mealId=" + mealId);
+    await sleep(150);
+    u = await getUi();
+    if (!u.modal || u.modal.type !== "settlement") throw new Error("expected settlement modal, got " + JSON.stringify(u));
+  }
+
+  let guard = 0;
+  let lastDay = 0;
+  let nightRaidsSeen = 0;
+  let treatedModalSeen = false;
+  while (guard++ < 2000) {
+    s = await getState();
+    const u = await getUi();
+
+    if (u.modal) {
+      if (u.modal.type === "end") break;
+      if (u.modal.type === "settlement") {
+        if (!shotFlags.settlement) await captureOnce("settlement", "13-settlement-modal", 600);
+        if (!(await clickSel('[data-cmd="confirm-night"]'))) throw new Error("confirm-night click failed at day " + s.day);
+        await sleep(150);
+        continue;
+      }
+      if (u.modal.type === "event") {
+        await captureOnce("event", "14-event-modal", 650);
+        if (!(await clickSel('[data-cmd="event-choice"][data-arg="surface"]'))) throw new Error("event choice click failed");
+        await sleep(180);
+        continue;
+      }
+      throw new Error("Unexpected modal during autoplay: " + u.modal.type + " at day " + s.day);
+    }
+
+    if (s.over) {
+      // 通常结算/终局弹层会拦截；给异步渲染一点时间。
+      await sleep(200);
+      const u2 = await getUi();
+      if (u2.modal) continue;
+      throw new Error("Game over without modal");
+    }
+    if (s.pendingEvent) {
+      await sleep(120);
+      continue;
+    }
+    if (s.day > lastDay) {
+      lastDay = s.day;
+      if (s.stats.nightRaids > nightRaidsSeen) nightRaidsSeen = s.stats.nightRaids;
+    }
+    if (s.ap <= 0) {
+      await endDayFlow(s);
+      continue;
+    }
+    const decision = decide(s, R, D);
+    if (decision.type === "endDay") {
+      await endDayFlow(s);
+      continue;
+    }
+    if (decision.type !== "action") throw new Error("Unexpected policy decision: " + JSON.stringify(decision));
+    if (s.location !== decision.location) {
+      if (!(await clickSel(`.loc-tab[data-arg="${decision.location}"]`))) throw new Error("location tab click failed: " + decision.location);
+      await sleep(130);
+    }
+    const beforeAp = s.ap;
+    const beforeDay = s.day;
+    if (!(await clickSel(`.action-card[data-arg="${decision.actionId}"]`))) {
+      throw new Error(`Action card not clickable: ${decision.actionId} at day ${s.day}, ap=${s.ap}, loc=${s.location}`);
+    }
+    await sleep(90);
+    const u2 = await getUi();
+    if (u2.modal) {
+      if (u2.modal.type === "fire") {
+        await captureOnce("fire", "10-fire-modal", 600);
+        const method = decision.params?.method;
+        if (!(await clickSel(`[data-cmd="fire-method"][data-arg="${method}"]`))) throw new Error("fire method click failed: " + method);
+      } else if (u2.modal.type === "craft") {
+        await captureOnce("craft", "11-craft-modal", 650);
+        const recipeId = decision.params?.recipeId;
+        if (!(await clickSel(`[data-cmd="recipe"][data-arg="${recipeId}"]`))) throw new Error("recipe click failed: " + recipeId);
+      } else if (u2.modal.type === "treat") {
+        if (!shotFlags.treat) { await captureOnce("treat", "12a-treat-modal", 600); treatedModalSeen = true; }
+        const method = decision.params?.method;
+        if (!(await clickSel(`[data-cmd="treat-method"][data-arg="${method}"]`))) throw new Error("treat method click failed: " + method);
+      } else if (u2.modal.type === "hunt") {
+        const beastId = decision.params?.beastId;
+        if (!(await clickSel(`[data-cmd="hunt-target"][data-arg="${beastId}"]`))) throw new Error("hunt target click failed: " + beastId);
+      } else {
+        throw new Error("Unexpected modal after action: " + u2.modal.type);
+      }
+      await sleep(130);
+    }
+    const s2 = await getState();
+    if (s2.day !== beforeDay) throw new Error(`Day advanced unexpectedly after action ${decision.actionId}`);
+    if (!s2.over && s2.ap !== beforeAp - 1) throw new Error(`AP mismatch after ${decision.actionId}: ${beforeAp} -> ${s2.ap} at day ${beforeDay}`);
+    if (s2.over && s2.ap !== beforeAp - 1) throw new Error(`AP mismatch after lethal action ${decision.actionId}: ${beforeAp} -> ${s2.ap}`);
+  }
+
+  s = await getState();
+  const uEnd = await getUi();
+  check("完整试玩循环正常结束", guard < 2000, `循环次数 ${guard - 1}`);
+  check("14 天自动试玩通关", s.over && s.over.type === "win" && s.day === 14, JSON.stringify(s.over));
+  check("终局弹层为通关样式", uEnd.modal?.type === "end" && (await js("!!document.querySelector('.end-modal.is-win')")));
+  check("终局弹层包含关键统计与再试一次按钮", (await text("#modal-root .end-modal")).includes("再试一次") && (await text("#modal-root .end-modal")).includes("存活天数"));
+  check("通关后自动存档已清除", (await saveExists()) === false);
+  await shot("15-win-end", 650);
+  const runSummary = {
+    seed: FULL_RUN_SEED, origin: s.originId, day: s.day, over: s.over, hp: s.hp, maxHp: s.maxHp,
+    res: s.res, stats: s.stats, abilities: s.abilities,
+    flags: { fireSeen: !!shotFlags.fire, craftSeen: !!shotFlags.craft, treatSeen: !!shotFlags.treat || treatedModalSeen, eventSeen: !!shotFlags.event, mealSeen: !!shotFlags.meal, settlementSeen: !!shotFlags.settlement },
+    nightRaidsSeen
+  };
+  console.log("run summary", JSON.stringify(runSummary));
+  check("自动试玩覆盖生火弹层", !!shotFlags.fire);
+  check("自动试玩覆盖建造/制作弹层", !!shotFlags.craft);
+  check("自动试玩覆盖晚餐弹层", !!shotFlags.meal);
+  check("自动试玩覆盖夜晚结算弹层", !!shotFlags.settlement);
+  check("自动试玩覆盖第 4 天事件卡", !!shotFlags.event);
+
+  /* =====================================================
+     6. 终局操作：回到标题
+     ===================================================== */
+  check("点击回到标题", await clickSel('#modal-root [data-cmd="back-title"]'));
+  await sleep(500);
+  await waitNoModal();
+  check("回到标题后无继续按钮", await js("!document.getElementById('screen-title').hidden && document.getElementById('btn-continue').hidden === true && document.getElementById('btn-start-label').textContent.trim() === '开始求生'"));
+
+  /* =====================================================
+     7. 1280×720 适配检查（使用同一个 Chrome，新视口）
+     ===================================================== */
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  await navigate(cdp, URL);
+  await waitApp();
+  await beginWithSeedViaDraw(FULL_RUN_SEED);
+  await shot("16-main-1280x720", 700);
+  const fit = await js(`(() => {
+    const q = s => { const r = document.querySelector(s).getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), h: Math.round(r.height), w: Math.round(r.width) }; };
+    const colLeft = document.querySelector('.col-left');
+    return { vw: innerWidth, vh: innerHeight, topbar: q('.topbar'), scene: q('.scene'), tray: q('.action-tray'), left: q('.col-left'), right: q('.col-right'), grid: q('.game-grid'),
+      leftOverflow: colLeft.scrollHeight - colLeft.clientHeight, docScrollW: document.documentElement.scrollWidth, docScrollH: document.documentElement.scrollHeight };
+  })()`);
+  check("1280×720 下无横向溢出", fit.docScrollW <= fit.vw, JSON.stringify(fit.docScrollW));
+  check("1280×720 下行动区完整可见", fit.tray.bottom <= fit.vh + 1, `tray.bottom=${fit.tray.bottom}, vh=${fit.vh}`);
+  check("1280×720 下场景保持画面比例", Math.abs(fit.scene.w / fit.scene.h - 5 / 3) < 0.02, `${fit.scene.w}×${fit.scene.h}`);
+  check("1280×720 下左侧面板不被裁切", fit.leftOverflow <= 1, `overflow=${fit.leftOverflow}`);
+  check("1280×720 下中栏不超出视口", fit.scene.bottom <= fit.vh + 1 && fit.scene.right <= fit.vw + 1, JSON.stringify({ sceneBottom: fit.scene.bottom, vh: fit.vh }));
+
+  /* =====================================================
+     7b. 死亡结算与“再试一次”（构造低体力、无粮无水的夜晚）
+     ===================================================== */
+  await js(`(() => {
+    const s = window.__islandSlice.getState();
+    s.ap = 0; s.hp = 10; s.fire = false; s.status.sickness = null; s.status.injury = null;
+    s.res.water = 0; s.foods = [];
+    document.querySelector('.loc-tab[data-arg="reef"]').click();
+  })()`);
+  await sleep(250);
+  check("点击结束今日（空粮缺水）", await clickSel("#btn-end-day"));
+  await waitFor(async () => (await getUi()).modal?.type === "meal", "empty meal modal");
+  check("晚餐弹层提示没有食物", (await text("#modal-root .meal-modal")).includes("没有可以吃的东西"));
+  check("点击饿着入睡", await clickSel('[data-cmd="skip-meal"]'));
+  await waitFor(async () => (await getUi()).modal?.type === "settlement", "death settlement");
+  check("缺粮夜晚结算正确结束", await clickSel('[data-cmd="confirm-night"]'));
+  await waitFor(async () => (await getUi()).modal?.type === "end", "death end modal");
+  const deadText = await text("#modal-root .end-modal");
+  check("死亡结算弹层显示死因", (await js("!!document.querySelector('.end-modal.is-dead')")) && deadText.includes("死因：饥饿") && deadText.includes("没能撑到最后"));
+  check("死亡后自动存档已清除", (await saveExists()) === false);
+  await shot("17-death-end", 650);
+  check("死亡后可点击再试一次", await clickSel('#modal-root [data-cmd="retry"]'));
+  await waitFor(async () => (await getUi()).modal?.type === "draw", "draw modal after retry");
+  check("再试一次进入新的抽签且不提前写档", (await getUi()).pendingNew === true && (await saveExists()) === false);
+
+  /* =====================================================
+     8. 汇总
+     ===================================================== */
+  check("浏览器控制台 / 运行时无错误", pageErrors.length === 0, pageErrors.join(" | "));
+  check("没有加载失败的静态资源", badResponses.length === 0, badResponses.join(" | "));
+  check("所有本地资源文件存在", (() => {
+    const html = readFileSync(path.join(ROOT, "index.html"), "utf8");
+    const files = new Set();
+    for (const m of html.matchAll(/(?:src|href)="([^"#]+)"/g)) files.add(m[1]);
+    return [...files].every(f => existsSync(path.join(ROOT, f)));
+  })());
+
+  const report = { date: new Date().toISOString(), url: URL, viewport: "1440x900 & 1280x720", checks, runSummary, pageErrors, badResponses };
+  writeFileSync(REPORT, JSON.stringify(report, null, 2));
+  console.log(`\n${checks.filter(c => c.pass).length}/${checks.length} checks passed. Report: ${REPORT}`);
+  if (failed) process.exitCode = 1;
+} catch (err) {
+  console.error("E2E ERROR", err.stack || err);
+  console.error("pageErrors", pageErrors);
+  console.error("badResponses", badResponses);
+  process.exitCode = 1;
+} finally {
+  await browser.close().catch(() => {});
+}

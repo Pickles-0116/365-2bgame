@@ -1,0 +1,231 @@
+#!/usr/bin/env node
+/* 规则层关键路径单测（不依赖浏览器）。用法：node tools/test-rules.js */
+const assert = require("node:assert/strict");
+const D = require("../src/js/data.js");
+const R = require("../src/js/rules.js");
+
+let passed = 0;
+const failures = [];
+function test(name, fn) {
+  try { fn(); passed++; console.log("PASS ", name); }
+  catch (err) { failures.push({ name, error: err.message }); console.log("FAIL ", name, "::", err.message); }
+}
+function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
+function findSeedFor(originId) {
+  for (let seed = 1; seed < 800; seed++) {
+    const s = R.createNewGame(seed);
+    if (s.originId === originId) return seed;
+  }
+  throw new Error("no seed for origin " + originId);
+}
+function cleanState(originId = "soldier") {
+  const s = R.createNewGame(findSeedFor(originId));
+  s.day = 1; s.ap = 3; s.location = "camp"; s.over = null; s.pendingEvent = null;
+  s.fire = false; s.shelter = 0; s.smokeRack = false; s.traps = 0; s.tent = false; s.pelt = false;
+  s.res = { wood: 0, stone: 0, fiber: 0, herb: 0, water: 0, hide: 0, bandage: 0, antibiotic: 0 };
+  s.foods = []; s.nextFoodId = 1;
+  s.hp = 100; s.maxHp = 100; s.stress = 0; s.protein = 50; s.fat = 50;
+  s.status = { sickness: null, injury: null };
+  s.huntOffers = [];
+  s.flags = { wreckDone: true };
+  s.stats = { actions: 0, fruits: 0, herbs: 0, wood: 0, fish: 0, huntsWon: 0, huntsFailed: 0, meat: 0, hides: 0, meals: 0, smoked: 0, builds: 0, toolsCrafted: 0, fireLights: 0, waterBoiled: 0, nightRaids: 0, raidsWon: 0, trapsCaught: 0, events: 0 };
+  s.journal = [];
+  s.abilities = { plant: 0.5, meat: 0.5, purify: 0.5, fire: 0.5, defense: 0.5, building: 0.5, crafting: 0.5 };
+  s.abilityCaps = { plant: 0.65, meat: 0.65, purify: 0.65, fire: 0.65, defense: 0.65, building: 0.65, crafting: 0.65 };
+  s.tools = {}; s.fireTools = { flint: { uses: null } };
+  s.food = undefined;
+  return s;
+}
+function addFruit(s, count, acquiredDay = s.day) {
+  const stack = { id: s.nextFoodId++, kind: "fruit", label: "野果", grade: "-", preserve: "fresh", count, acquiredDay, shelfLife: 4 };
+  s.foods.push(stack);
+  return stack;
+}
+function addRawMeat(s, count = 1, day = s.day, grade = "A", label = "鹿肉") {
+  // 通过公开规则做出来的最好方式：直接构造与 addFoodStack 相同的字段；id 由 nextFoodId 管理。
+  const stack = { id: s.nextFoodId++, kind: "meat", label, grade, preserve: "raw", count, acquiredDay: day, shelfLife: 2 };
+  s.foods.push(stack);
+  return stack;
+}
+function findQuiet(st, fn, forbiddenTitles = ["海浪送来的物资", "春寒侵体", "野兽夜袭"]) {
+  for (let rng = 1; rng < 5000; rng++) {
+    const s = clone(st);
+    s.rngState = rng;
+    const res = fn(s);
+    if (res.ok && res.steps && !res.steps.some(step => forbiddenTitles.includes(step.title))) return { s, res };
+  }
+  throw new Error("no quiet RNG state found");
+}
+
+// ------------------------------------------------------------------
+test("同一随机种子生成完全相同的开局", () => {
+  assert.equal(JSON.stringify(R.createNewGame(12345)), JSON.stringify(R.createNewGame(12345)));
+});
+test("三池工具各抽 1 件且属于对应池", () => {
+  for (let seed = 1; seed <= 200; seed++) {
+    const s = R.createNewGame(seed);
+    assert.ok(D.firePool.includes(s.fireToolId));
+    assert.ok(D.foragePool.includes(s.forageToolId));
+    assert.ok(D.survivalPool.includes(s.survivalToolId));
+    assert.ok(Object.keys(s.fireTools).length === 1);
+  }
+});
+test("采摘成功率公式：C 档 72%，医生 84%", () => {
+  const a = cleanState("hunter"); a.abilities.plant = 0.5; a.stress = 0;
+  assert.ok(Math.abs(R.getGatherChance(a) - 0.72) < 1e-9);
+  const b = cleanState("doctor"); b.stress = 0; // 医生草木 +1 档 = 0.70
+  b.abilities.plant = 0.7;
+  assert.ok(Math.abs(R.getGatherChance(b) - 0.84) < 1e-9);
+});
+test("压力 ≥70 时采摘判定 ×0.9", () => {
+  const a = cleanState("hunter"); a.abilities.plant = 0.5; a.stress = 70;
+  assert.ok(Math.abs(R.getGatherChance(a) - 0.72 * 0.9) < 1e-9);
+});
+test("狩猎胜率 = 50% + 武力档 − 威胁档 + 武器加成（退役军人 + 石矛 vs 鹿 = 75%）", () => {
+  const s = cleanState("soldier"); s.tools = { spear: true };
+  assert.ok(Math.abs(R.getHuntChance(s, "deer") - 0.75) < 1e-9);
+});
+test("生火成功率：打火石/火柴/打火机/钻木取火", () => {
+  const s = cleanState();
+  s.stress = 0; s.abilities.fire = 0.5;
+  assert.ok(Math.abs(R.fireChance(s, "flint") - 0.70) < 1e-9);
+  assert.ok(Math.abs(R.fireChance(s, "matches") - 0.85) < 1e-9);
+  assert.equal(R.fireChance(s, "lighter"), 1);
+  assert.ok(Math.abs(R.fireChance(s, "drill") - 0.25) < 1e-9);
+  s.stress = 70;
+  assert.ok(Math.abs(R.fireChance(s, "flint") - 0.63) < 1e-9);
+  assert.ok(Math.abs(R.fireChance(s, "matches") - 0.765) < 1e-9);
+  assert.equal(R.fireChance(s, "lighter"), 1);
+});
+test("建造失败：消耗 1 AP，材料不损失", () => {
+  const s = cleanState("soldier"); s.tools = {}; s.res.wood = 3; s.abilities.building = 0; s.ap = 3;
+  const res = R.doAction(s, "craft", { recipeId: "shelter" });
+  assert.equal(res.ok, true); assert.equal(res.tone, "bad");
+  assert.equal(s.ap, 2); assert.equal(s.shelter, 0); assert.equal(s.res.wood, 3);
+});
+test("建造成功：居所落成并扣除木材", () => {
+  const s = cleanState("soldier"); s.res.wood = 3; s.abilities.building = 1;
+  const res = R.doAction(s, "craft", { recipeId: "shelter" });
+  assert.equal(res.ok, true); assert.equal(res.tone, "good"); assert.equal(s.shelter, 1); assert.equal(s.res.wood, 0);
+});
+test("陷阱：无需判定，猎人上限 2 个，其他人 1 个", () => {
+  const s = cleanState("hunter"); s.res.wood = 9; s.abilities.crafting = 0;
+  R.doAction(s, "craft", { recipeId: "trap" });
+  assert.equal(s.traps, 1);
+  const r2 = R.doAction(s, "craft", { recipeId: "trap" });
+  assert.equal(r2.ok, true); assert.equal(s.traps, 2);
+  assert.equal(R.getRecipes(s).find(x => x.id === "trap").available, false);
+  const o = cleanState("farmer"); o.res.wood = 9;
+  R.doAction(o, "craft", { recipeId: "trap" });
+  assert.equal(R.getRecipes(o).find(x => x.id === "trap").available, false);
+});
+test("烟熏：把生肉/生鱼转为保存 6 天的熏食", () => {
+  const s = cleanState(); s.fire = true; s.smokeRack = true; s.ap = 3;
+  s.foods = [addRawMeat(s, 3, 1, "A", "鹿肉"), addRawMeat(s, 1, 1, "B", "鱼肉")];
+  s.foods[1].kind = "fish";
+  const res = R.doAction(s, "smoke");
+  assert.equal(res.ok, true); assert.equal(s.ap, 2);
+  assert.equal(s.foods.filter(f => f.preserve === "raw").length, 0);
+  const smoked = s.foods.filter(f => f.preserve === "smoked");
+  assert.equal(smoked.length, 2); assert.equal(smoked[0].shelfLife, 6); assert.equal(smoked[0].acquiredDay, 1);
+  assert.ok(R.foodName(smoked[0]).startsWith("熏"));
+});
+test("有火时生肉自动烤熟（无生食风险），无火时生食 20% 风险", () => {
+  const s = cleanState(); const meat = addRawMeat(s, 1);
+  s.fire = true;
+  let p = R.getMealPreview(s, s.foods[0]);
+  assert.equal(p.methodLabel, "篝火烤熟"); assert.equal(p.rawRisk, 0);
+  s.fire = false;
+  p = R.getMealPreview(s, s.foods[0]);
+  assert.equal(p.methodLabel, "生食"); assert.equal(p.rawRisk, 0.2);
+  assert.equal(p.protein, 25); assert.equal(p.fat, 35);
+});
+test("治疗：草药判定失败净消耗 1 份草药且疾病未愈；成功治愈；抗生素必定治愈", () => {
+  const s = cleanState("hunter"); s.ap = 3; s.status.sickness = { daysLeft: 4 }; s.res.herb = 2; s.abilities.plant = 0;
+  let res = R.doAction(s, "treat", { method: "herbalSickness" });
+  assert.equal(res.ok, true); assert.equal(res.tone, "bad"); assert.equal(s.res.herb, 1); assert.ok(s.status.sickness); assert.equal(s.ap, 2);
+  s.res.herb = 2; s.abilities.plant = 1;
+  res = R.doAction(s, "treat", { method: "herbalSickness" });
+  assert.equal(res.tone, "good"); assert.equal(s.status.sickness, null); assert.equal(s.res.herb, 0);
+  s.ap = 3; s.status.sickness = { daysLeft: 4 }; s.res.antibiotic = 1;
+  res = R.doAction(s, "treat", { method: "antibiotic" });
+  assert.equal(res.tone, "good"); assert.equal(s.status.sickness, null); assert.equal(s.res.antibiotic, 0);
+  s.ap = 3; s.status.injury = { daysLeft: 3 }; s.res.bandage = 1;
+  res = R.doAction(s, "treat", { method: "bandage" });
+  assert.equal(res.tone, "good"); assert.equal(s.status.injury, null);
+});
+test("事件：稳妥搜刮获得木材+2、线材+2、淡水+1 并只触发一次", () => {
+  const s = cleanState(); s.pendingEvent = "wreckedBoat"; s.flags.wreckDone = false;
+  const res = R.resolveEvent(s, "surface");
+  assert.equal(res.ok, true); assert.equal(s.res.wood, 2); assert.equal(s.res.fiber, 2); assert.equal(s.res.water, 1);
+  assert.equal(s.pendingEvent, null); assert.equal(s.flags.wreckDone, true);
+  assert.equal(R.resolveEvent(s, "surface").ok, false);
+});
+test("夜晚：缺水 −30、缺粮 −20，死因按致命一击记录", () => {
+  const a = cleanState(); a.hp = 10; a.res = { ...a.res, water: 0 }; a.foods = [];
+  let res = R.finishDay(a, null);
+  assert.equal(a.over.type, "dead"); assert.equal(a.over.cause, "饥饿"); assert.equal(a.hp, 0);
+  const b = cleanState(); b.hp = 30; b.res = { ...b.res, water: 0 }; b.foods = [];
+  res = R.finishDay(b, null);
+  assert.equal(b.over.type, "dead"); assert.equal(b.over.cause, "脱水"); assert.equal(b.hp, 0);
+});
+test("夜晚：吃晚餐与喝水后进入下一天，火种续燃消耗 1 木材", () => {
+  const st = cleanState(); st.fire = true; st.res.wood = 1; st.res.water = 1; addFruit(st, 1); st.hp = 80;
+  const { s } = findQuiet(st, (x) => R.finishDay(x, x.foods[0].id));
+  assert.equal(s.over, null); assert.equal(s.day, 2); assert.equal(s.ap, 3);
+  assert.equal(s.res.water, 0); assert.equal(s.res.wood, 0); assert.equal(s.fire, true);
+  assert.equal(s.foods.length, 0); assert.equal(s.stats.meals, 1);
+});
+test("夜晚：木材为 0 时火种熄灭（没有免费续燃），并进入下一天", () => {
+  const st = cleanState(); st.fire = true; st.res.wood = 0; st.res.water = 1; addFruit(st, 1); st.hp = 80;
+  const { s, res } = findQuiet(st, (x) => R.finishDay(x, x.foods[0].id));
+  assert.equal(s.fire, false); assert.ok(res.steps.some(step => step.title === "火种熄灭")); assert.equal(s.day, 2);
+});
+test("夜晚：生肉保鲜 2 天（第 2 天结束腐坏），熏肉 6 天（第 6 天结束腐坏）", () => {
+  const st = cleanState(); st.hp = 80; st.res.wood = 0; st.res.water = 5; addFruit(st, 5);
+  const raw = addRawMeat(st, 2, 1);
+  const smoked = { id: st.nextFoodId++, kind: "meat", label: "熏鹿肉", grade: "A", preserve: "smoked", count: 2, acquiredDay: 1, shelfLife: 6 };
+  st.foods.push(smoked);
+  // 第 1 天吃果实：生肉仍应保留（剩 1 天）
+  const day1 = findQuiet(st, (x) => R.finishDay(x, x.foods.find(f => f.kind === "fruit").id));
+  assert.ok(day1.s.foods.some(f => f.kind === "meat" && f.preserve === "raw"));
+  assert.equal(R.foodDaysLeft(day1.s, day1.s.foods.find(f => f.preserve === "raw")), 1);
+  // 第 2 天再吃果实：生肉到期腐坏，熏肉仍在
+  const day2 = findQuiet(day1.s, (x) => R.finishDay(x, x.foods.find(f => f.kind === "fruit").id));
+  assert.ok(!day2.s.foods.some(f => f.preserve === "raw"));
+  assert.ok(day2.s.foods.some(f => f.preserve === "smoked"));
+  assert.equal(R.foodDaysLeft(day2.s, day2.s.foods.find(f => f.preserve === "smoked")), 4);
+});
+test("夜晚：压力 100 且有火，恢复后仍为 90 → 次日行动点 −1", () => {
+  const st = cleanState(); st.hp = 80; st.stress = 100; st.fire = true; st.res.wood = 3; st.res.water = 2; addFruit(st, 2);
+  const { s } = findQuiet(st, (x) => R.finishDay(x, x.foods[0].id), ["海浪送来的物资", "春寒侵体", "野兽夜袭"]);
+  // 压力从 100 降到 90（−5 基础，−5 篝火）；若触发夜袭，压力只高不低，因此仍应 ≥90
+  assert.ok(s.stress >= 90); assert.equal(s.day, 2); assert.equal(s.ap, 2);
+});
+test("夜晚：营养每日消耗 −8/−6，脂肪低于 20 进入营养不良且回血减半", () => {
+  const st = cleanState(); st.fat = 24; st.protein = 30; st.hp = 60; st.maxHp = 100; st.fire = false; st.res.water = 1; addFruit(st, 1);
+  const { s } = findQuiet(st, (x) => R.finishDay(x, x.foods[0].id), ["海浪送来的物资", "春寒侵体", "野兽夜袭"]);
+  assert.equal(s.fat, 24 + 4 - 6); // 24 + 4 − 6 = 22，未触发营养不良
+  // 再用一个更低脂肪的开局，确定进入营养不良
+  const st2 = cleanState(); st2.fat = 15; st2.hp = 60; st2.fire = false; st2.res.water = 1; addFruit(st2, 1);
+  const r2 = findQuiet(st2, (x) => R.finishDay(x, x.foods[0].id));
+  assert.equal(r2.s.fat, 15 + 4 - 6); // 13
+  const meal = addFruit(r2.s, 1);
+  const preview = R.getMealPreview(r2.s, meal);
+  assert.equal(preview.healHalved, true); assert.equal(preview.heal, 1);
+});
+test("第 14 天夜晚存活后通关：day 保持 14，over.type=win", () => {
+  const st = cleanState(); st.day = 14; st.hp = 80; st.fire = false; st.res.water = 2; addFruit(st, 2);
+  const { s } = findQuiet(st, (x) => R.finishDay(x, x.foods[0].id));
+  assert.equal(s.over.type, "win"); assert.equal(s.day, 14); assert.equal(s.ap, 3);
+});
+test("存档可序列化并保留随机数状态", () => {
+  const s = R.createNewGame(777);
+  R.doAction(s, "chop");
+  const copy = JSON.parse(JSON.stringify(s));
+  assert.deepEqual(copy, s);
+  assert.ok(Number.isInteger(copy.rngState));
+});
+
+console.log(`\n${passed} passed, ${failures.length} failed`);
+if (failures.length) { console.log(JSON.stringify(failures, null, 2)); process.exitCode = 1; }

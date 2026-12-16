@@ -1,0 +1,390 @@
+{
+  "date": "2026-12-16T07:02:57.841Z",
+  "url": "http://127.0.0.1:4173/",
+  "viewport": "1440x900 & 1280x720",
+  "checks": [
+    {
+      "name": "标题画面可见",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "首次进入无继续按钮",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "开始按钮文案为“开始求生”",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "标题在一行内显示且无横向溢出",
+      "pass": true,
+      "detail": "{\"lines\":1,\"width\":599,\"vw\":1440,\"sw\":1440}"
+    },
+    {
+      "name": "点击开始游戏按钮",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "开出抽签弹层",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "抽签弹层无提前存档",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "抽签包含三池工具卡",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "点击踏入荒岛",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "进入主界面并生成第 1 天状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "开局体力为上限",
+      "pass": true,
+      "detail": "80/80"
+    },
+    {
+      "name": "确认抽签后写入本地自动存档",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "存档版本与当前版本一致",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "打开玩法说明",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "玩法说明有内容",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "关闭玩法说明",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "打开营地日志",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "日志记录了开局",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "切换到礁石滩",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "地点切换写入状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "点击采石",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "采石消耗 1 AP 并获得石材",
+      "pass": true,
+      "detail": "ap=2, stone=1"
+    },
+    {
+      "name": "行动结果横幅出现",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "刷新后回到标题并显示“继续求生”",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "点击继续求生",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "继续后恢复到刷新前的状态",
+      "pass": true,
+      "detail": "{\"day\":1,\"ap\":2,\"stone\":1,\"location\":\"reef\"}"
+    },
+    {
+      "name": "继续后回到游戏界面",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "种子 8 抽到猎人与弓箭",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "切换到丛林",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "打开狩猎弹层",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "狩猎弹层展示 3 个猎物",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "豪猪在当前条件下可以出手",
+      "pass": true,
+      "detail": "胜率 75%"
+    },
+    {
+      "name": "点击狩猎豪猪",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "狩猎消耗 1 AP 并产生结算",
+      "pass": true,
+      "detail": "{\"ap\":2,\"stats\":{\"won\":1,\"failed\":0},\"hp\":100}"
+    },
+    {
+      "name": "种子 8 首次狩猎成功并得到肉",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "种子 20261216 抽到医生 / 火柴 / 石矛 / 抗生素",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "完整试玩循环正常结束",
+      "pass": true,
+      "detail": "循环次数 71"
+    },
+    {
+      "name": "14 天自动试玩通关",
+      "pass": true,
+      "detail": "{\"type\":\"win\",\"cause\":null,\"day\":14}"
+    },
+    {
+      "name": "终局弹层为通关样式",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "终局弹层包含关键统计与再试一次按钮",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "通关后自动存档已清除",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "自动试玩覆盖生火弹层",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "自动试玩覆盖建造/制作弹层",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "自动试玩覆盖晚餐弹层",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "自动试玩覆盖夜晚结算弹层",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "自动试玩覆盖第 4 天事件卡",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "点击回到标题",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "回到标题后无继续按钮",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "1280×720 下无横向溢出",
+      "pass": true,
+      "detail": "1280"
+    },
+    {
+      "name": "1280×720 下行动区完整可见",
+      "pass": true,
+      "detail": "tray.bottom=695, vh=720"
+    },
+    {
+      "name": "1280×720 下场景保持画面比例",
+      "pass": true,
+      "detail": "726×436"
+    },
+    {
+      "name": "1280×720 下左侧面板不被裁切",
+      "pass": true,
+      "detail": "overflow=0"
+    },
+    {
+      "name": "1280×720 下中栏不超出视口",
+      "pass": true,
+      "detail": "{\"sceneBottom\":554,\"vh\":720}"
+    },
+    {
+      "name": "点击结束今日（空粮缺水）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "晚餐弹层提示没有食物",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "点击饿着入睡",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "缺粮夜晚结算正确结束",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "死亡结算弹层显示死因",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "死亡后自动存档已清除",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "死亡后可点击再试一次",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "再试一次进入新的抽签且不提前写档",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "浏览器控制台 / 运行时无错误",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "没有加载失败的静态资源",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "所有本地资源文件存在",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "runSummary": {
+    "seed": 20261216,
+    "origin": "doctor",
+    "day": 14,
+    "over": {
+      "type": "win",
+      "cause": null,
+      "day": 14
+    },
+    "hp": 80,
+    "maxHp": 80,
+    "res": {
+      "wood": 3,
+      "stone": 0,
+      "fiber": 2,
+      "herb": 6,
+      "water": 2,
+      "hide": 1,
+      "bandage": 0,
+      "antibiotic": 1
+    },
+    "stats": {
+      "actions": 42,
+      "fruits": 14,
+      "herbs": 6,
+      "wood": 20,
+      "fish": 3,
+      "huntsWon": 0,
+      "huntsFailed": 0,
+      "meat": 2,
+      "hides": 1,
+      "meals": 14,
+      "smoked": 0,
+      "builds": 2,
+      "toolsCrafted": 1,
+      "fireLights": 1,
+      "waterBoiled": 15,
+      "nightRaids": 1,
+      "raidsWon": 0,
+      "trapsCaught": 2,
+      "events": 1
+    },
+    "abilities": {
+      "plant": 0.77,
+      "meat": 0.5,
+      "purify": 0.505,
+      "fire": 0.505,
+      "defense": 0.5,
+      "building": 0.505,
+      "crafting": 0.505
+    },
+    "flags": {
+      "fireSeen": true,
+      "craftSeen": true,
+      "treatSeen": false,
+      "eventSeen": true,
+      "mealSeen": true,
+      "settlementSeen": true
+    },
+    "nightRaidsSeen": 1
+  },
+  "pageErrors": [],
+  "badResponses": []
+}

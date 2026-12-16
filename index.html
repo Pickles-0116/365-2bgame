@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="荒岛求生 365 天 · 垂直切片：纸艺风轻量荒岛生存经营，撑过春季 14 天。">
+  <title>荒岛求生 365 天 · 垂直切片</title>
+  <link rel="icon" type="image/svg+xml" href="assets/art/icons/star.svg">
+  <link rel="stylesheet" href="src/css/style.css">
+  <script src="src/js/data.js" defer></script>
+  <script src="src/js/rules.js" defer></script>
+  <script src="src/js/app.js" defer></script>
+</head>
+<body class="is-title">
+  <div id="app">
+    <!-- ======================= 标题画面 ======================= -->
+    <section id="screen-title" class="screen title-screen" aria-label="标题画面">
+      <img class="title-bg" src="assets/art/scenes/title.svg" alt="夕阳下的荒岛、帆船与搁浅的木船">
+      <div class="title-shade" aria-hidden="true"></div>
+      <div class="title-content">
+        <p class="eyebrow">ISLAND SURVIVAL · 365 DAYS</p>
+        <h1 class="game-title">荒岛求生 <span class="title-number">365</span> 天</h1>
+        <p class="title-sub">撑过四季，等到归航的船。</p>
+        <div class="title-rule"><span></span><b>垂直切片 · 春季 14 天</b><span></span></div>
+        <p class="title-desc">生火、煮水、觅食、搭建营地。<br>每一天，都要为明天留一点余量。</p>
+        <div class="title-actions">
+          <button id="btn-continue" class="btn btn-primary btn-lg" data-cmd="continue" hidden>
+            <img src="assets/art/icons/rest.svg" alt=""><span>继续求生</span>
+          </button>
+          <button id="btn-start" class="btn btn-primary btn-lg" data-cmd="start-new">
+            <img src="assets/art/icons/star.svg" alt=""><span id="btn-start-label">开始求生</span>
+          </button>
+          <button class="btn btn-ghost btn-lg" data-cmd="help">
+            <img src="assets/art/icons/map.svg" alt=""><span>玩法说明</span>
+          </button>
+        </div>
+        <p class="title-foot">2D 纸艺风 · 桌面浏览器 · 每日自动存档</p>
+      </div>
+      <div class="title-credit">垂直切片 v0.1 · 春季篇</div>
+    </section>
+
+    <!-- ======================= 游戏主界面 ======================= -->
+    <main id="screen-game" class="screen game-screen" hidden>
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-seal" aria-hidden="true">365</div>
+          <div class="brand-text">
+            <strong>荒岛求生</strong>
+            <span>垂直切片 · 春季</span>
+          </div>
+        </div>
+
+        <div class="day-panel" aria-label="生存进度">
+          <div class="day-ring" id="day-ring">
+            <div class="day-ring-inner"><span id="day-ring-number">1</span><small>天</small></div>
+          </div>
+          <div class="day-copy">
+            <div class="day-title"><span id="day-label">第 1 天</span><span class="pill pill-season">春</span></div>
+            <div class="day-sub" id="day-sub">距切片结束还有 13 天</div>
+            <div class="day-progress">
+              <div class="day-progress-track"><div id="day-progress-fill"></div></div>
+              <div class="day-progress-labels"><span>上岸</span><span>第 14 天</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="top-actions">
+          <button class="ghost-btn" data-cmd="journal">营地日志</button>
+          <button class="ghost-btn" data-cmd="help">玩法说明</button>
+          <button class="ghost-btn" data-cmd="restart">重新开始</button>
+        </div>
+      </header>
+
+      <div class="game-grid">
+        <!-- ============ 左栏：求生者状态与营地 ============ -->
+        <aside class="col-left" aria-label="求生者状态">
+          <section class="panel survivor-panel">
+            <div class="panel-head">
+              <span class="panel-kicker">求生者</span>
+              <span class="origin-tag" id="origin-tag">—</span>
+            </div>
+            <div class="origin-name-row">
+              <h2 id="origin-name">—</h2>
+              <span class="tier-badges" id="origin-tiers"></span>
+            </div>
+            <p class="origin-skill" id="origin-skill"></p>
+
+            <div class="stat-block">
+              <div class="stat-row">
+                <span class="stat-label"><img src="assets/art/icons/heart.svg" alt="">体力</span>
+                <span class="stat-value" id="hp-value">100 / 100</span>
+              </div>
+              <div class="bar bar-hp"><div id="hp-fill" class="bar-fill"></div></div>
+            </div>
+
+            <div class="stat-block">
+              <div class="stat-row">
+                <span class="stat-label"><img src="assets/art/icons/stress.svg" alt="">压力</span>
+                <span class="stat-value" id="stress-value">20 / 100</span>
+              </div>
+              <div class="bar bar-stress">
+                <div id="stress-fill" class="bar-fill"></div>
+                <span class="bar-threshold" style="left:70%" title="70 起：不安"></span>
+                <span class="bar-threshold" style="left:90%" title="90 起：抑郁"></span>
+              </div>
+            </div>
+
+            <div class="nutrition-grid">
+              <div class="mini-stat">
+                <div class="mini-head">
+                  <span><img src="assets/art/icons/protein.svg" alt="">蛋白质</span><b id="protein-value">50</b>
+                </div>
+                <div class="bar bar-protein"><div id="protein-fill" class="bar-fill"></div></div>
+              </div>
+              <div class="mini-stat">
+                <div class="mini-head">
+                  <span><img src="assets/art/icons/fat.svg" alt="">脂肪</span><b id="fat-value">50</b>
+                </div>
+                <div class="bar bar-fat">
+                  <div id="fat-fill" class="bar-fill"></div>
+                  <span class="bar-threshold" style="left:20%" title="低于 20：营养不良"></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="chips" id="status-chips"></div>
+          </section>
+
+          <section class="panel camp-panel">
+            <div class="panel-head">
+              <span class="panel-kicker">营地</span>
+              <span class="panel-note" id="camp-fire-state">火种未点燃</span>
+            </div>
+            <div class="camp-facts">
+              <div class="fact" id="fact-fire">
+                <img src="assets/art/icons/fire.svg" alt="火种" class="fact-icon">
+                <span>火种</span><b id="fact-fire-text">—</b>
+              </div>
+              <div class="fact" id="fact-shelter">
+                <img src="assets/art/icons/shelter.svg" alt="居所" class="fact-icon">
+                <span>居所</span><b id="fact-shelter-text">—</b>
+              </div>
+              <div class="fact" id="fact-rack">
+                <img src="assets/art/icons/smoke.svg" alt="熏肉架" class="fact-icon">
+                <span>熏肉架</span><b id="fact-rack-text">—</b>
+              </div>
+              <div class="fact" id="fact-trap">
+                <img src="assets/art/icons/trap.svg" alt="陷阱" class="fact-icon">
+                <span>陷阱</span><b id="fact-trap-text">—</b>
+              </div>
+            </div>
+            <div class="tools-line" id="tools-line"></div>
+          </section>
+
+          <section class="panel tonight-panel">
+            <div class="panel-head">
+              <span class="panel-kicker">今晚提醒</span>
+              <span class="panel-note">入夜前看一眼</span>
+            </div>
+            <ul class="tonight-list" id="tonight-list"></ul>
+          </section>
+        </aside>
+
+        <!-- ============ 中栏：地点、场景与行动 ============ -->
+        <section class="stage" aria-label="探索与行动">
+          <nav class="location-tabs" id="location-tabs" aria-label="探索地点"></nav>
+
+          <div class="scene" id="scene" data-location="camp">
+            <img class="scene-bg" id="scene-bg" src="assets/art/scenes/camp.svg" alt="营地">
+            <div class="scene-veil scene-veil-day" aria-hidden="true"></div>
+            <div class="scene-veil scene-veil-dusk" id="scene-veil-dusk" aria-hidden="true"></div>
+
+            <div class="scene-objects" aria-hidden="true">
+              <img class="obj obj-shelter" id="obj-shelter" src="assets/art/objects/shelter.svg" alt="">
+              <img class="obj obj-smoke-rack" id="obj-smoke-rack" src="assets/art/objects/smoke-rack.svg" alt="">
+              <img class="obj obj-trap" id="obj-trap" src="assets/art/objects/trap.svg" alt="">
+              <img class="obj obj-survivor" id="obj-survivor" src="assets/art/objects/survivor.svg" alt="">
+              <img class="obj obj-fire" id="obj-fire" src="assets/art/objects/fire.svg" alt="">
+              <div class="smoke-fx" id="smoke-fx"><i></i><i></i><i></i></div>
+            </div>
+
+            <div class="scene-top">
+              <div class="location-caption">
+                <span class="caption-kicker" id="location-subtitle">背风的沙滩</span>
+                <h3 id="location-name">营地</h3>
+              </div>
+              <div class="scene-badges" id="scene-badges"></div>
+            </div>
+
+            <div class="outcome-banner" id="outcome-banner" role="status" aria-live="polite" hidden>
+              <div class="outcome-icon"><img id="outcome-icon" src="assets/art/icons/star.svg" alt=""></div>
+              <div class="outcome-copy">
+                <strong id="outcome-title"></strong>
+                <p id="outcome-text"></p>
+                <div class="outcome-lines" id="outcome-lines"></div>
+              </div>
+              <button class="outcome-close" data-cmd="dismiss-outcome" aria-label="关闭提示">×</button>
+            </div>
+          </div>
+
+          <div class="hint-row">
+            <div class="hint-copy">
+              <span class="hint-label">提示</span>
+              <span id="hint-text">新的一天开始了。</span>
+            </div>
+            <button class="btn btn-primary end-day-btn" id="btn-end-day" data-cmd="end-day">
+              <img src="assets/art/icons/sleep.svg" alt=""><span id="end-day-label">结束今日</span>
+            </button>
+          </div>
+
+          <div class="action-tray" id="action-tray" aria-label="今日行动"></div>
+        </section>
+
+        <!-- ============ 右栏：背包与食物 ============ -->
+        <aside class="col-right" aria-label="物资与食物">
+          <section class="panel inventory-panel">
+            <div class="panel-head">
+              <span class="panel-kicker">背包</span>
+              <span class="panel-note" id="seed-label">种子 —</span>
+            </div>
+            <div class="res-grid" id="res-grid"></div>
+          </section>
+
+          <section class="panel food-panel">
+            <div class="panel-head">
+              <span class="panel-kicker">食物</span>
+              <span class="panel-note" id="food-note">生食 2 天 · 烟熏 6 天</span>
+            </div>
+            <div class="food-list" id="food-list"></div>
+          </section>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" aria-live="polite"></div>
+  <noscript>
+    <div class="noscript">这个小游戏需要启用 JavaScript 才能运行。</div>
+  </noscript>
+</body>
+</html>
