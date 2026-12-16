@@ -22,6 +22,7 @@
       malnourishedSicknessPenalty: 0.02,
       rawFoodSickness: 0.20,
       nightRaidChance: 0.04,
+      raidFireChanceMult: 0.5,
       raidThreatTier: "B",
       raidDamageByShelter: { 0: 28, 1: 18 },
       driftChance: 0.06,
@@ -43,8 +44,6 @@
       abilityGrowthCap: 0.15,
       inventoryBase: 24,
       inventoryWarehouseBonus: 24,
-      huntTrainingMax: 3,
-      huntTrainingBonus: 0.05,
       fieldDressingHeal: 12,
       randomEventMinDay: 2,
       randomEventChance: 0.42
@@ -60,7 +59,7 @@
       purify: { name: "淡水净化", icon: "water", desc: "煮水时额外获得 1 份淡水的概率" },
       fire: { name: "生火", icon: "fire", desc: "打火石、钻木取火的成功率" },
       defense: { name: "防野兽", icon: "paw", desc: "夜袭时提供（当前成功率 − 50%）的胜率加成" },
-      building: { name: "建筑", icon: "shelter", desc: "搭建居所、仓库、练习靶、集雨器等的判定" },
+      building: { name: "建筑", icon: "shelter", desc: "搭建居所、仓库、生火装置、集雨器等的判定" },
       crafting: { name: "工具制造", icon: "craft", desc: "制作工具、装备、熏肉架的判定" }
     },
 
@@ -121,7 +120,8 @@
       matches: { id: "matches", name: "火柴一盒", icon: "matches", baseChance: 0.85, uses: 15, desc: "15 根火柴，每次 85% 成功；失败也会消耗 1 根" }
     },
     firePool: ["flint", "lighter", "matches"],
-    fireDrill: { id: "drill", name: "钻木取火", icon: "fire", chanceFactor: 0.5, desc: "没有工具时的笨办法：成功率 = 生火能力 × 50%" },
+      fireDrill: { id: "drill", name: "钻木取火", icon: "fire", chanceFactor: 0.5, desc: "没有工具时的笨办法：成功率 = 生火能力 × 50%" },
+      fireStarter: { id: "fireStarter", name: "营地生火装置", icon: "fire", desc: "已经搭好的取火装置：必定点燃火种，不消耗取火道具。" },
 
     tools: {
       spear: { id: "spear", name: "石矛", icon: "spear", weaponBonus: 0.10, desc: "狩猎胜率 +10%" },
@@ -167,8 +167,8 @@
     ],
 
     itemUses: [
-      { name: "木材", icon: "wood", uses: "生火与每晚续燃、搭建居所/仓库/练习靶/集雨器等设施、制作木制工具" },
-      { name: "石材", icon: "stone", uses: "制作石斧、石矛、石刀、弓箭，搭建练习靶、仓库、集雨器" },
+      { name: "木材", icon: "wood", uses: "生火与每晚续燃、搭建居所/仓库/生火装置/集雨器等设施、制作木制工具" },
+      { name: "石材", icon: "stone", uses: "制作石斧、石矛、石刀、弓箭，搭建生火装置、仓库、集雨器" },
       { name: "线材", icon: "fiber", uses: "制作武器、工具、兽皮护甲、皮毯，搭建营地设施" },
       { name: "兽皮", icon: "hide", uses: "缝制兽皮护甲（夜袭胜率 +10%、狩猎反伤 ×0.8）；缝制皮毯（每夜恢复 2 体力）" },
       { name: "绷带", icon: "bandage", uses: "负伤时包扎治愈；没有负伤但体力未满时可应急包扎（+12 体力）" },
@@ -251,9 +251,9 @@
         effect: "背包容量 +24（24 → 48）；工具与装备不占背包容量", once: true
       },
       {
-        id: "trainingPost", name: "搭建练习靶", icon: "paw", group: "营地", target: "trainingPost",
-        cost: { wood: 3, fiber: 3, stone: 1 }, skill: "building",
-        effect: "解锁「练习狩猎」：每次训练永久 +5% 狩猎胜率，最多 3 次", once: true
+        id: "fireStarter", name: "搭建生火装置", icon: "fire", group: "营地", target: "fireStarter",
+        cost: { wood: 2, stone: 2, fiber: 1 }, skill: "building",
+        effect: "解锁必定成功的取火方式「营地生火装置」，不再为生火失败浪费行动点", once: true
       },
       {
         id: "rainCollector", name: "搭建集雨器", icon: "water", group: "营地", target: "rainCollector",
@@ -302,7 +302,7 @@
         id: "camp", name: "营地", subtitle: "背风的沙滩", tabHint: "生火 · 煮水 · 拾柴 · 建造",
         scene: "assets/art/scenes/camp.webp",
         desc: "火种与居所所在的地方。生火、煮水、建造与休整都在这里；浮木堆可以直接点击拾柴（+1 木材），去丛林砍柴更快（+2）。",
-        actions: ["lightFire", "boil", "pickWood", "craft", "train", "smoke", "rest", "treat"],
+        actions: ["lightFire", "boil", "pickWood", "craft", "smoke", "rest", "treat"],
         hotspots: [
           { id: "hotspot-pickwood", type: "action", action: "pickWood", label: "拾浮木 +1", icon: "wood", x: 15, y: 69.5, pulse: true },
           { id: "hotspot-fire", type: "fire", icon: "fire", x: 54.2, y: 60.5 },
@@ -334,11 +334,10 @@
     ],
 
     actions: {
-      lightFire: { id: "lightFire", name: "生火", icon: "fire", desc: "选择一种取火方式点燃营地火种；火用来煮水、烤熟生食。" },
+      lightFire: { id: "lightFire", name: "生火", icon: "fire", desc: "选择一种取火方式点燃营地火种；搭好生火装置后可以必定点燃。" },
       boil: { id: "boil", name: "煮水", icon: "water", desc: "需要火种：必定获得 2 份淡水，并有机会额外 +1。" },
       pickWood: { id: "pickWood", name: "拾浮木", icon: "wood", desc: "在营地周围捡拾冲上沙滩的浮木：木材 +1。去丛林砍柴更高效（+2，石斧 +3）。" },
       craft: { id: "craft", name: "建造 / 制作", icon: "craft", desc: "用材料搭建居所、熏肉架、陷阱或制作工具。" },
-      train: { id: "train", name: "练习狩猎", icon: "paw", desc: "在练习靶上磨炼技巧：每消耗 1 行动点永久 +5% 狩猎胜率，最多练 3 次。需要练习靶与武器。" },
       smoke: { id: "smoke", name: "熏制", icon: "smoke", desc: "需要熏肉架和火：把生肉、生鱼熏制为可保存 6 天的熏食。" },
       rest: { id: "rest", name: "休整", icon: "rest", desc: "休息片刻：恢复体力并舒缓压力，消耗 1 行动点。" },
       treat: { id: "treat", name: "治疗", icon: "bandage", desc: "用绷带、草药或抗生素处理负伤与疾病，消耗 1 行动点。" },
@@ -346,7 +345,7 @@
       gatherHerb: { id: "gatherHerb", name: "采草药", icon: "herb", desc: "专门在草丛和树根旁找药：按草木识别判定，成功获得草药 +1。" },
       chop: { id: "chop", name: "砍柴", icon: "wood", desc: "收集木材 +2；拥有石斧时 +3。" },
       fiber: { id: "fiber", name: "剥藤", icon: "fiber", desc: "收集线材 +1。" },
-      hunt: { id: "hunt", name: "狩猎", icon: "paw", desc: "需要武器。选择今日遇见的猎物，胜率不足 55% 时无法出手；可先搭练习靶训练。" },
+      hunt: { id: "hunt", name: "狩猎", icon: "paw", desc: "需要武器。选择今日遇见的猎物，胜率不足 55% 时无法出手。" },
       fish: { id: "fish", name: "钓鱼", icon: "fish", desc: "需要鱼竿。成功获得一尾随机的鱼（白条/鲤鱼/草鱼/鲈鱼/石斑鱼）；鱼种与 C/B/A/S 品质会影响鱼肉份数和每份营养。" },
       mine: { id: "mine", name: "采石", icon: "stone", desc: "收集石材 +1。" }
     },
@@ -459,7 +458,7 @@
             id: "track", title: "循着足迹追猎", tone: "risky", chance: 0.55,
             desc: "有武器才追得动；成功会带回肉和兽皮，失败会受伤。",
             risk: "失败：体力 −12，负伤 3 天",
-            preview: "需要武器；胜率随武器与狩猎训练提高"
+            preview: "需要武器；武器越好胜率越高"
           }
         ]
       },

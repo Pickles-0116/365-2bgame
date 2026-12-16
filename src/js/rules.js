@@ -243,9 +243,6 @@
       lines: [`${inText} → ${outText}`, ...outputs.map(o => `${o.name} ×${o.got}`)], tone: "good", icon: "craft"
     };
   }
-  function getHuntTrainingBonus(state) {
-    return clamp(state.huntTraining || 0, 0, M.huntTrainingMax) * M.huntTrainingBonus;
-  }
   function getArmorBonus(state) {
     return hasTool(state, "armor") ? (D.tools.armor.defenseBonus || 0) : 0;
   }
@@ -396,9 +393,8 @@
       smokeRack: false,
       traps: 0,
       warehouse: false,
-      trainingPost: false,
+      fireStarter: false,
       rainCollector: false,
-      huntTraining: 0,
       res: {
         wood: M.startingWood, stone: 0, fiber: 0, herb: 0, water: 0,
         hide: 0, bandage: 0, antibiotic: 0
@@ -501,6 +497,12 @@
         reason: usable ? "" : "已经用完"
       });
     }
+    if (state.fireStarter) {
+      out.push({
+        id: "fireStarter", name: D.fireStarter.name, icon: D.fireStarter.icon,
+        desc: D.fireStarter.desc, chance: 1, uses: null, usable: true, reason: ""
+      });
+    }
     out.push({
       id: "drill", name: D.fireDrill.name, icon: D.fireDrill.icon,
       desc: D.fireDrill.desc, chance: fireChance(state, "drill"),
@@ -511,7 +513,7 @@
   function getHuntChance(state, beastOrId) {
     const b = typeof beastOrId === "string" ? getBeast(beastOrId) : beastOrId;
     if (!b) return 0;
-    return clamp(0.5 + getCombatTierValue(state) - D.tiers[b.threat] + getWeaponBonus(state) + getHuntTrainingBonus(state), 0, 0.95);
+    return clamp(0.5 + getCombatTierValue(state) - D.tiers[b.threat] + getWeaponBonus(state), 0, 0.95);
   }
   function getHuntOffers(state) {
     return state.huntOffers.map(id => getBeast(id)).filter(Boolean);
@@ -536,13 +538,6 @@
         return ok("+1 木材");
       case "craft":
         return ok("建造 / 制作");
-      case "train": {
-        if (!state.trainingPost) return no("需要练习靶");
-        if (state.status.injury) return no("负伤中，无法练习");
-        if (!hasAnyWeapon(state)) return no("需要武器");
-        if ((state.huntTraining || 0) >= M.huntTrainingMax) return no("已经练到极限");
-        return ok(`训练 ${state.huntTraining || 0}/${M.huntTrainingMax} · 狩猎 +${pct(getHuntTrainingBonus(state))}`);
-      }
       case "smoke":
         if (!state.smokeRack) return no("需要熏肉架");
         if (!state.fire) return no("需要火种");
@@ -597,7 +592,7 @@
       if (r.target === "shelter" && state.shelter >= 1) ownedReason = "已经拥有居所";
       else if (r.target === "smokeRack" && state.smokeRack) ownedReason = "已经拥有熏肉架";
       else if (r.target === "warehouse" && state.warehouse) ownedReason = "已经拥有储物仓库";
-      else if (r.target === "trainingPost" && state.trainingPost) ownedReason = "已经拥有练习靶";
+      else if (r.target === "fireStarter" && state.fireStarter) ownedReason = "已经拥有生火装置";
       else if (r.target === "rainCollector" && state.rainCollector) ownedReason = "已经拥有集雨器";
       else if (r.target === "tool" && hasTool(state, r.toolId)) ownedReason = "已经拥有";
       else if (r.target === "perk" && state[r.perk]) ownedReason = "已经拥有";
@@ -878,11 +873,11 @@
           log(state, "搭建好了储物仓库，背包容量增加了。", "good");
           return makeOutcome("储物仓库落成", "木架和棚布把营地收拾得井井有条，你能装下更多东西了。", [`背包容量 ${getInventoryCap(state)}`, "工具与装备不占容量"], "good", row.icon);
         }
-        if (row.target === "trainingPost") {
-          state.trainingPost = true;
+        if (row.target === "fireStarter") {
+          state.fireStarter = true;
           state.stats.builds += 1;
-          log(state, "在营地边立起了练习靶。", "good");
-          return makeOutcome("练习靶立好了", "靶心是用炭画在旧布上的。以后可以去营地练习狩猎。", ["解锁行动：练习狩猎"], "good", row.icon);
+          log(state, "搭好了营地生火装置。", "good");
+          return makeOutcome("生火装置搭好了", "石头、木杆和藤索组成一套取火装置。以后生火时可以稳稳地点燃火种。", ["生火时可选：营地生火装置（必定成功）"], "good", row.icon);
         }
         if (row.target === "rainCollector") {
           state.rainCollector = true;
@@ -897,21 +892,6 @@
           return makeOutcome(`${row.name}完成`, "手工虽然粗糙，但夜里多了一层软和的保护。", [row.effect], "good", row.icon);
         }
         return failure("未知配方。", "无法制作");
-      }
-      case "train": {
-        if (!state.trainingPost) return failure("需要先搭建练习靶。", "无法练习");
-        if (state.status.injury) return failure("负伤中，无法练习狩猎。", "无法练习");
-        if (!hasAnyWeapon(state)) return failure("你需要先有一把武器。", "无法练习");
-        if ((state.huntTraining || 0) >= M.huntTrainingMax) return failure("练习靶已经被你用得很顺手了，已经练到极限。", "无法练习");
-        beginAP(state);
-        state.huntTraining = (state.huntTraining || 0) + 1;
-        log(state, `在练习靶前反复练习，狩猎训练 +1（${state.huntTraining}/${M.huntTrainingMax}）。`, "good");
-        return makeOutcome(
-          "练习结束",
-          "你对着靶心反复练习出手的角度和时机，动作比之前更稳了。",
-          [`训练 ${state.huntTraining}/${M.huntTrainingMax}`, `狩猎胜率 +${pct(getHuntTrainingBonus(state))}`],
-          "good", "paw"
-        );
       }
       case "hunt": {
         if (state.status.injury) return failure("你负伤了，需要先养好伤。", "无法狩猎");
@@ -1016,8 +996,51 @@
     }
   }
 
+  // ------------------------------ 夜间事件 ------------------------------
+  function getNightRaidChance(state, fireForNight) {
+    const fireOn = fireForNight === undefined
+      ? (!!state.fire && (state.res.wood || 0) > 0)
+      : !!fireForNight;
+    return M.nightRaidChance * (fireOn ? (M.raidFireChanceMult || 0.5) : 1);
+  }
+  function getRaidBaseChance(state) {
+    return clamp(
+      0.5 + getCombatTierValue(state) - D.tiers[M.raidThreatTier] + getWeaponBonus(state) + getArmorBonus(state) + (state.abilities.defense - 0.5),
+      0.05, 0.95
+    );
+  }
+  function getRaidFood(state) {
+    return (state.foods || [])
+      .filter(f => (f.count || 0) > 0)
+      .sort((a, b) => foodDaysLeft(state, a) - foodDaysLeft(state, b) || a.id - b.id)[0] || null;
+  }
+  function getRaidOptions(state) {
+    const base = getRaidBaseChance(state);
+    const food = getRaidFood(state);
+    return [
+      {
+        id: "fire", name: "举火驱赶", icon: "fire", available: !!state.fire,
+        chance: clamp(base + 0.15, 0.05, 0.95),
+        desc: "营火还在燃烧。挥舞火把可以把野兽逼退，防守成功率更高。",
+        reason: state.fire ? "" : "今晚火种已经熄灭"
+      },
+      {
+        id: "food", name: "投食引开", icon: "meat", available: !!food, guaranteed: true,
+        chance: 1, sacrifice: food ? foodName(food) : "",
+        desc: food ? `把 1 份${foodName(food)}扔向远处，野兽会先去抢食，这一夜不会再袭击你。` : "需要至少 1 份食物。",
+        reason: food ? "" : "背包里没有可投喂的食物"
+      },
+      {
+        id: "hold", name: "据守营地", icon: "spear", available: true,
+        chance: base,
+        desc: "拿起武器守住营地。胜率取决于武力、武器、护甲与防野兽能力；居所可减轻失败伤害。",
+        reason: ""
+      }
+    ];
+  }
+
   // ------------------------------ 结束今日 ------------------------------
-  function finishDay(state, foodId) {
+  function beginNight(state, foodId) {
     if (state.over) return { ok: false, message: "这局求生已经结束。" };
     const endedDay = state.day;
     const steps = [];
@@ -1112,29 +1135,21 @@
       if (state.over) return finishNightResult(state, endedDay, steps);
     }
 
-    // 5. 夜袭
-    if (roll(state, M.nightRaidChance)) {
-      state.stats.nightRaids += 1;
-      const oldStress = state.stress;
-      state.stress = clamp(state.stress + 10, 0, 100);
-      const winChance = clamp(
-        0.5 + getCombatTierValue(state) - D.tiers[M.raidThreatTier] + getWeaponBonus(state) + getArmorBonus(state) + (state.abilities.defense - 0.5),
-        0.05, 0.95
-      );
-      if (roll(state, winChance)) {
-        growAbility(state, "defense");
-        state.stats.raidsWon += 1;
-        push("paw", "野兽夜袭", "有野兽在夜色中靠近营地，你举起武器把它赶走了。", [`压力 +${state.stress - oldStress}`], "bad");
-        log(state, "夜里击退了一只来袭的野兽。", "good");
-      } else {
-        const dmg = M.raidDamageByShelter[state.shelter] || 28;
-        applyDamage(state, dmg, "野兽袭击");
-        push("paw", "野兽夜袭", "野兽闯进营地，你没能挡住它。", [`体力 −${dmg}`, `压力 +${state.stress - oldStress}`, state.over ? "死因：野兽袭击" : null], "bad");
-        log(state, `夜里遭到野兽袭击，体力 −${dmg}。`, "bad");
-        if (state.over) return finishNightResult(state, endedDay, steps);
-      }
+    // 5. 夜袭：火种燃烧时风险减半；真正发生时暂停，交给玩家选择应对方式
+    if (roll(state, getNightRaidChance(state, fireForNight))) {
+      return {
+        ok: true, phase: "raid", endedDay, steps, fireForNight,
+        raid: { options: getRaidOptions(state) }
+      };
     }
 
+    return finishNightRest(state, endedDay, steps, fireForNight);
+  }
+
+  function finishNightRest(state, endedDay, steps, fireForNight) {
+    const push = (icon, title, text, lines, tone, random) => steps.push({
+      icon, title, text, lines: (lines || []).filter(Boolean), tone: tone || "neutral", random: !!random
+    });
     // 6. 海漂物资
     if (roll(state, getOrigin(state).driftChance || M.driftChance)) {
       const woodAdded = addRes(state, "wood", 2);
@@ -1147,7 +1162,7 @@
         const waterAdded = addRes(state, "water", 2);
         lines.push(waterAdded > 0 ? `淡水 +${waterAdded}` : "淡水：背包已满");
       }
-      push("supply", "海浪送来的物资", "退潮时，海浪把一些东西推上了沙滩。", lines, "good");
+      push("supply", "海浪送来的物资", "退潮时，海浪把一些东西推上了沙滩。", lines, "good", true);
       log(state, `海浪送来了物资：${lines.join("、")}。`, "good");
     }
 
@@ -1156,7 +1171,7 @@
       const sickChance = M.springSickness + (isMalnourished(state) ? M.malnourishedSicknessPenalty : 0);
       if (roll(state, sickChance)) {
         state.status.sickness = { daysLeft: 4 };
-        push("sick", "春寒侵体", "夜里转凉，你开始发热、发冷。", ["生病 4 天"], "bad");
+        push("sick", "春寒侵体", "夜里转凉，你开始发热、发冷。", ["生病 4 天"], "bad", true);
         log(state, "夜里染上了病，生病 4 天。", "bad");
       }
     }
@@ -1251,6 +1266,58 @@
     return finishNightResult(state, endedDay, steps);
   }
 
+  function resolveNightRaid(state, choiceId, partial) {
+    if (!state || state.over) return failure("这局求生已经结束。", "无法应对");
+    const options = getRaidOptions(state);
+    const opt = options.find(o => o.id === choiceId);
+    if (!opt || !opt.available) return failure("这个应对方式现在不可用。", "无法应对");
+    const endedDay = partial && partial.endedDay !== undefined ? partial.endedDay : state.day;
+    const steps = partial && Array.isArray(partial.steps) ? partial.steps : [];
+    const fireForNight = partial && partial.fireForNight !== undefined ? partial.fireForNight : !!state.fire;
+    const food = opt.id === "food" ? getRaidFood(state) : null;
+    if (opt.id === "food" && !food) return failure("没有可以投喂的食物。", "无法应对");
+    if (opt.id === "fire" && !state.fire) return failure("火种已经熄灭。", "无法应对");
+
+    const addStep = (icon, title, text, lines, tone) => steps.push({
+      icon, title, text, lines: (lines || []).filter(Boolean), tone: tone || "neutral", random: true, handled: true
+    });
+    const oldStress = state.stress;
+    state.stats.nightRaids += 1;
+    state.stress = clamp(state.stress + 10, 0, 100);
+    const stressLine = `压力 +${state.stress - oldStress}`;
+
+    if (opt.id === "food") {
+      const fname = foodName(food);
+      food.count -= 1;
+      if (food.count <= 0) state.foods = state.foods.filter(f => f.id !== food.id);
+      addStep("paw", "野兽夜袭", `你把一份${fname}远远扔向丛林。野兽叼起食物，消失在夜色里。`, [`${fname} −1`, stressLine], "good");
+      log(state, `野兽夜袭：用一份${fname}引开了野兽。`, "good");
+    } else {
+      const chance = opt.chance;
+      if (roll(state, chance)) {
+        growAbility(state, "defense");
+        state.stats.raidsWon += 1;
+        const text = opt.id === "fire" ? "你举起火把，火光和吼声把野兽逼退。" : "你握紧武器守到天亮，野兽最终退走。";
+        addStep("paw", "野兽夜袭", text, [stressLine, `防守成功率 ${pct(chance)}`], "good");
+        log(state, "夜里击退了一只来袭的野兽。", "good");
+      } else {
+        const dmg = M.raidDamageByShelter[state.shelter] || 28;
+        applyDamage(state, dmg, "野兽袭击");
+        addStep("paw", "野兽夜袭", opt.id === "fire" ? "火把没能挡住野兽，它闯进了营地。" : "野兽闯进营地，你没能挡住它。", [`体力 −${dmg}`, stressLine, state.over ? "死因：野兽袭击" : null], "bad");
+        log(state, `夜里遭到野兽袭击，体力 −${dmg}。`, "bad");
+        if (state.over) return finishNightResult(state, endedDay, steps);
+      }
+    }
+    return finishNightRest(state, endedDay, steps, fireForNight);
+  }
+
+  function finishDay(state, foodId) {
+    const first = beginNight(state, foodId);
+    if (!first.ok) return first;
+    if (first.phase === "raid") return resolveNightRaid(state, "hold", first);
+    return first;
+  }
+
   function finishNightResult(state, endedDay, steps) {
     if (!state.over) {
       if (state.day >= M.sliceDays) {
@@ -1268,7 +1335,7 @@
         scheduleMorningEvent(state);
       }
     }
-    return { ok: true, endedDay, steps, over: state.over || null };
+    return { ok: true, phase: "done", endedDay, steps, over: state.over || null };
   }
 
   function isRandomEventEligible(state, ev) {
@@ -1304,7 +1371,7 @@
     if (eventId === "tracks" && choiceId === "track") {
       if (state.status.injury) return 0;
       if (!hasAnyWeapon(state)) return 0.10;
-      return clamp(0.35 + getWeaponBonus(state) + getHuntTrainingBonus(state), 0.15, 0.90);
+      return clamp(0.35 + getWeaponBonus(state), 0.15, 0.90);
     }
     return choice.chance || 0;
   }
@@ -1582,7 +1649,6 @@
     hasAnyWeapon,
     getWeaponBonus,
     getCombatTierValue,
-    getHuntTrainingBonus,
     getArmorBonus,
     getInventoryCap,
     getInventoryUsed,
@@ -1616,6 +1682,10 @@
     getFishValues,
     rollFishCatch,
     doAction,
+    beginNight,
+    resolveNightRaid,
+    getNightRaidChance,
+    getRaidOptions,
     finishDay,
     getPendingEvent,
     getEventChoiceChance,

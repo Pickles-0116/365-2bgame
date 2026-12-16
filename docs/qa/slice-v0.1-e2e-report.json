@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-16T12:32:36.450Z",
+  "date": "2026-12-16T13:20:58.914Z",
   "url": "http://127.0.0.1:4173/",
   "viewport": "1440x900 & 1280x720",
   "checks": [
@@ -81,7 +81,7 @@
     {
       "name": "开局体力为上限",
       "pass": true,
-      "detail": "120/120"
+      "detail": "80/80"
     },
     {
       "name": "确认抽签后写入本地自动存档",
@@ -229,34 +229,29 @@
       "detail": ""
     },
     {
-      "name": "练习靶建成后营地出现可用的「练习狩猎」行动",
+      "name": "营地不再出现「练习狩猎」行动（练习靶已移除）",
       "pass": true,
       "detail": ""
     },
     {
-      "name": "三次练习狩猎将训练等级练到上限",
-      "pass": true,
-      "detail": "{\"huntTraining\":3,\"ap\":3}"
-    },
-    {
-      "name": "练满后「练习狩猎」行动卡禁用",
+      "name": "生火装置配方可用",
       "pass": true,
       "detail": ""
     },
     {
-      "name": "打开狩猎弹层（医生）",
+      "name": "搭建生火装置成功",
+      "pass": true,
+      "detail": "{\"fireStarter\":true,\"ap\":2,\"res\":{\"wood\":0,\"stone\":0,\"fiber\":0,\"herb\":0,\"water\":0,\"hide\":0,\"bandage\":0,\"antibiotic\":0}}"
+    },
+    {
+      "name": "生火弹层出现成功率 100% 的营地生火装置",
       "pass": true,
       "detail": ""
     },
     {
-      "name": "医生 + 石矛 + 满训练可达到 55% 狩猎门槛",
+      "name": "用营地生火装置必定点燃火种",
       "pass": true,
-      "detail": "鹿胜率 55%"
-    },
-    {
-      "name": "狩猎弹层中鹿的狩猎按钮已可用",
-      "pass": true,
-      "detail": ""
+      "detail": "{\"fire\":true,\"ap\":1}"
     },
     {
       "name": "种子 20261216 抽到医生 / 火柴 / 石矛 / 抗生素",
@@ -334,6 +329,11 @@
       "detail": ""
     },
     {
+      "name": "夜间随机事件使用专属弹窗提示",
+      "pass": true,
+      "detail": ""
+    },
+    {
       "name": "点击回到标题",
       "pass": true,
       "detail": ""
@@ -351,7 +351,7 @@
     {
       "name": "1280×720 下行动区完整可见",
       "pass": true,
-      "detail": "tray.bottom=705, vh=720"
+      "detail": "tray.bottom=695, vh=720"
     },
     {
       "name": "1280×720 下场景保持画面比例",
@@ -399,7 +399,7 @@
       "detail": ""
     },
     {
-      "name": "点击营地「转盘」打开转盘并可选择祈愿/转化",
+      "name": "点击顶部「幸运转盘」打开转盘并可选择祈愿/转化",
       "pass": true,
       "detail": ""
     },
@@ -452,6 +452,16 @@
       "name": "再试一次进入新的抽签且不提前写档",
       "pass": true,
       "detail": ""
+    },
+    {
+      "name": "夜袭以专属事件弹窗出现，并给出应对方式",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "投食引开夜袭后夜袭记录增加且继续夜晚流程",
+      "pass": true,
+      "detail": "{\"nightRaids\":1,\"foods\":1}"
     },
     {
       "name": "浏览器控制台 / 运行时无错误",

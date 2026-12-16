@@ -29,6 +29,7 @@
     outcomeTimer: null,
     prevRes: null,
     hintOverride: null,
+    raid: null,
     bagScroll: 0,
     craftTab: "营地",
     roulette: null
@@ -44,9 +45,8 @@
       const st = JSON.parse(raw);
       if (!st || st.version !== D.meta.saveVersion || st.over) return null;
       // 旧存档兼容：补齐新增的进度字段，避免升级后继续游戏报错。
-      if (st.huntTraining === undefined) st.huntTraining = 0;
       if (st.warehouse === undefined) st.warehouse = false;
-      if (st.trainingPost === undefined) st.trainingPost = false;
+      if (st.fireStarter === undefined) st.fireStarter = false;
       if (st.rainCollector === undefined) st.rainCollector = false;
       if (!st.flags) st.flags = { wreckDone: false, guideSeen: false, eventHistory: [] };
       if (!Array.isArray(st.flags.eventHistory)) st.flags.eventHistory = [];
@@ -523,7 +523,7 @@
     if (R.isMalnourished(S)) chips.push(`<span class="chip chip-warn">${icon("fat")}营养不良 · 回血减半</span>`);
     if (S.stress >= 90) chips.push(`<span class="chip chip-bad">${icon("stress")}抑郁 · 次日行动点或 −1</span>`);
     else if (S.stress >= 70) chips.push(`<span class="chip chip-warn">${icon("stress")}不安 · 生火/钓鱼/采摘 ×0.9</span>`);
-    if (S.trainingPost) chips.push(`<span class="chip chip-info">${icon("paw")}狩猎训练 ${S.huntTraining || 0}/${D.meta.huntTrainingMax} · +${pct(R.getHuntTrainingBonus(S))}</span>`);
+    if (S.fireStarter) chips.push(`<span class="chip chip-info">${icon("fire")}生火装置 · 必定点燃</span>`);
     if (!chips.length) chips.push(`<span class="chip chip-ok">${icon("check")}状态良好</span>`);
     $("#status-chips").innerHTML = chips.join("");
   }
@@ -566,6 +566,12 @@
     } else {
       rows.push(`<li class="is-neutral">${icon("fire")}<span><b>火种</b>：未点燃，不能煮水、烤熟生食或享受篝火安神。</span></li>`);
     }
+    const fireForNight = S.fire && woodForFireCheck();
+    const raidPct = Math.round(R.getNightRaidChance(S) * 1000) / 10;
+    const raidNote = fireForNight
+      ? "火种会继续燃烧，风险已减半；遭遇时可用火把驱赶，或投食引开。"
+      : (S.fire ? "没有木材续燃，火种今晚会熄灭；点亮火种可让夜袭风险减半。" : "点亮火种可让夜袭风险减半；遭遇时可用火把驱赶，或投食引开。");
+    rows.push(`<li class="${fireForNight ? "is-neutral" : "is-warn"}">${icon("paw")}<span><b>夜袭</b>：风险约 ${raidPct}%。${raidNote}</span></li>`);
     if (S.rainCollector) rows.push(`<li class="is-good">${icon("water")}<span><b>集雨器</b>：入夜后会自动收集 1 份淡水。</span></li>`);
     if (S.ap <= 0) rows.push(`<li class="is-warn">${icon("sleep")}<span><b>行动点</b>：已经用尽，点击「结束今日」安排晚餐。</span></li>`);
     $("#tonight-list").innerHTML = rows.join("");
@@ -770,7 +776,9 @@
     if (invFree <= 0) return `背包已满（${invUsed}/${invCap}）：点右上角「整理」丢弃不需要的物品，或去营地「建造 / 制作」搭储物仓库扩容。`;
     const wood = S.res.wood || 0;
     if (S.shelter < 1 && wood < 3) return `想搭居所还差 ${3 - wood} 木材：点营地浮木堆「拾浮木」（+1），或去丛林「砍柴」（+2，石斧 +3）。`;
-    if (!S.fire) return "火种已熄灭：点营地火堆生火后，才能煮水、烤熟生食，并获得篝火安神。";
+    if (!S.fire) return S.fireStarter
+      ? "火种已熄灭：点营地火堆，用「营地生火装置」必定点燃，才能煮水、烤熟生食。"
+      : "火种已熄灭：点营地火堆生火后，才能煮水、烤熟生食，并获得篝火安神。";
     if (S.day === 1 && S.stats.actions === 0) return "第一天上岛：先点浮木堆或去丛林砍柴，凑够 3 木材就能在营地「建造 / 制作」里搭居所。";
     if (invFree <= 3) return `背包快满了（${invUsed}/${invCap}）：去营地搭储物仓库扩容，或点「整理」丢弃一些物品。`;
     return "每晚消耗 1 淡水、1 份食物，火种续燃需要 1 木材。行动点用完后就安排晚餐入夜。";
@@ -932,7 +940,7 @@
         <header class="modal-head">
           <p class="eyebrow">营地 · 建造与制作</p>
           <h2>把材料变成工具</h2>
-          <p class="modal-lead">判定失败只会消耗 1 行动点，材料不会损失。居所、仓库、练习靶、集雨器、熏肉架和陷阱属于营地建筑；武器、工具与兽皮护甲、皮毯属于随身装备，不占背包容量。</p>
+          <p class="modal-lead">判定失败只会消耗 1 行动点，材料不会损失。居所、仓库、生火装置、集雨器、熏肉架和陷阱属于营地建筑；武器、工具与兽皮护甲、皮毯属于随身装备，不占背包容量。</p>
         </header>
         <div class="craft-tabs" role="tablist" aria-label="配方分类">${tabs}</div>
         <div class="modal-body">
@@ -961,7 +969,6 @@
     const origin = R.getOrigin(S);
     const offers = R.getHuntOffers(S);
     const weaponBonus = R.getWeaponBonus(S);
-    const trainingBonus = R.getHuntTrainingBonus(S);
     const gate = D.meta.huntGate;
     const weaponText = weaponBonus > 0 ? `武器加成 +${Math.round(weaponBonus * 100)}%` : "没有武器";
     const cards = offers.map(beast => {
@@ -990,7 +997,7 @@
         <header class="modal-head">
           <p class="eyebrow">丛林 · 狩猎</p>
           <h2>今天遇见了谁？</h2>
-          <p class="modal-lead">狩猎必定消耗 1 行动点。胜率不足 55% 的猎物无法出手；失败会按威胁档反伤并负伤 3 天，期间无法再次狩猎。胜率不够时，可先在营地搭建练习靶，用「练习狩猎」永久提高胜率。</p>
+          <p class="modal-lead">狩猎必定消耗 1 行动点。胜率不足 55% 的猎物无法出手；失败会按威胁档反伤并负伤 3 天，期间无法再次狩猎。武器与出身会影响胜率。</p>
         </header>
         <div class="modal-body">
           <div class="hunt-meta">
@@ -1000,7 +1007,6 @@
             ${origin.recoilMult ? `<span class="tag tag-grade">屠夫：反伤 ×${origin.recoilMult}</span>` : ""}
             ${R.hasTool(S, "bow") ? `<span class="tag tag-grade">弓箭：反伤 ×0.75</span>` : ""}
             ${R.hasTool(S, "armor") ? `<span class="tag tag-grade">兽皮护甲：反伤 ×0.8</span>` : ""}
-            ${trainingBonus > 0 ? `<span class="tag tag-grade">狩猎训练：+${pct(trainingBonus)}</span>` : ""}
           </div>
           <div class="hunt-grid">${cards}</div>
           <p class="hunt-foot-note">${icon("warning")} 狩猎成功获得的生肉只能保存 2 天；有火时可以烤熟再吃，有熏肉架时可以熏制保存 6 天。</p>
@@ -1119,14 +1125,107 @@
 
   function finishDayFlow(foodId) {
     if (!S || S.over) return;
-    const res = R.finishDay(S, foodId === null || foodId === undefined ? null : Number(foodId));
+    const res = R.beginNight(S, foodId === null || foodId === undefined ? null : Number(foodId));
     if (!res.ok) { showToast(res.message || "无法结束今天。", "bad"); return; }
     closeModal();
     hideOutcome();
+    if (res.phase === "raid") {
+      ui.raid = { partial: res };
+      ui.night = null;
+      renderAll();
+      showRaidModal();
+      return;
+    }
+    finalizeNight(res);
+  }
+
+  function finalizeNight(res) {
+    ui.raid = null;
     ui.night = { steps: res.steps, endedDay: res.endedDay };
     persistCurrent();
     renderAll();
+    const incidents = res.steps.filter(step => step.random && !step.handled);
+    if (!S.over && incidents.length) {
+      showNightReport(incidents);
+      return;
+    }
     showSettlementModal();
+  }
+
+  function showRaidModal() {
+    if (!ui.raid || !S) return;
+    const weapon = eventWeapon();
+    const options = R.getRaidOptions(S);
+    const cards = options.map(opt => {
+      const tag = opt.guaranteed ? "必定引开" : (opt.available ? `防守成功率 ${pct(opt.chance)}` : "不可用");
+      const preview = opt.id === "food"
+        ? (opt.available ? `消耗 ${opt.sacrifice} ×1 · 压力 +10` : opt.reason)
+        : (opt.id === "fire"
+          ? (opt.available ? `无需消耗物资 · 防守成功率 ${pct(opt.chance)}` : opt.reason)
+          : `无需消耗物资 · 失败伤害 ${D.meta.raidDamageByShelter[S.shelter] || 28}`);
+      return `
+        <button class="event-choice ${opt.available ? (opt.id === "hold" ? "risky" : "safe") : "is-disabled"}" data-cmd="raid-choice" data-arg="${opt.id}" ${opt.available ? "" : "disabled"}>
+          <span class="choice-head"><strong>${esc(opt.name)}</strong><em>${esc(tag)}</em></span>
+          <p>${esc(opt.desc)}</p>
+          <span class="choice-foot"><span class="choice-preview">${esc(preview)}</span></span>
+        </button>`;
+    }).join("");
+    openModal(`
+      <section class="modal event-modal raid-modal" role="dialog" aria-modal="true" aria-label="野兽夜袭">
+        <div class="event-hero">
+          <img src="assets/art/scenes/camp.webp" alt="">
+          <div class="event-hero-shade"></div>
+          <div class="event-hero-copy">
+            <p class="eyebrow">夜间随机事件</p>
+            <h2>野兽夜袭</h2>
+          </div>
+        </div>
+        <div class="modal-body">
+          <p class="event-text">营地外传来低沉的吼声，一双眼睛在夜色里发亮。你必须马上决定怎么应对。这一步不消耗行动点。</p>
+          <div class="event-inv" aria-label="当前守备">
+            <span class="event-inv-title">当前守备</span>
+            <span class="event-inv-item ${S.fire ? "is-ok" : "is-missing"}">${icon("fire")}<span>火种</span><b>${S.fire ? "燃烧中" : "已熄灭"}</b></span>
+            <span class="event-inv-item ${S.shelter >= 1 ? "is-ok" : "is-info"}">${icon("shelter")}<span>居所</span><b>${S.shelter >= 1 ? "已建" : "未建"}</b></span>
+            <span class="event-inv-item ${weapon ? "is-ok" : "is-missing"}">${icon(weapon ? weapon.icon : "warning")}<span>武器</span><b>${weapon ? weapon.name : "无"}</b></span>
+            <span class="event-inv-item ${S.foods.length ? "is-info" : "is-missing"}">${icon("meat")}<span>食物</span><b>${foodCount()} 份</b></span>
+          </div>
+          <div class="event-choices">${cards}</div>
+        </div>
+      </section>`, { type: "raid", dismissible: false });
+  }
+
+  function onRaidChoice(choiceId) {
+    if (!ui.raid) return;
+    const res = R.resolveNightRaid(S, choiceId, ui.raid.partial);
+    if (!res.ok) { showToast(res.text || "这个应对方式现在不可用。", "bad"); return; }
+    closeModal();
+    finalizeNight(res);
+  }
+
+  function showNightReport(incidents) {
+    const endedDay = ui.night ? ui.night.endedDay : S.day;
+    const cards = incidents.map(step => `
+      <div class="night-event-card ${esc(step.tone || "neutral")}">
+        <span class="night-event-icon">${icon(step.icon)}</span>
+        <div class="night-event-main">
+          <div class="night-event-head"><strong>${esc(step.title)}</strong><span class="step-random">随机事件</span></div>
+          <p>${esc(step.text)}</p>
+          ${step.lines && step.lines.length ? `<div class="step-lines">${step.lines.map(line => `<span>${esc(line)}</span>`).join("")}</div>` : ""}
+        </div>
+      </div>`).join("");
+    openModal(`
+      <section class="modal night-report-modal" role="dialog" aria-modal="true" aria-label="夜间随机事件">
+        <header class="modal-head">
+          <p class="eyebrow">第 ${endedDay} 天 · 夜间随机事件</p>
+          <h2>夜色里的动静</h2>
+          <p class="modal-lead">除了日常的消耗，这个夜晚还发生了一些意料之外的事。它们不是普通的结算条目。</p>
+        </header>
+        <div class="modal-body"><div class="night-event-list">${cards}</div></div>
+        <footer class="modal-foot">
+          <span class="foot-note">${icon("check")} 进度已自动保存</span>
+          <button class="btn btn-primary" data-cmd="night-report-continue">查看夜晚结算 →</button>
+        </footer>
+      </section>`, { type: "nightReport", dismissible: false });
   }
 
   function showSettlementModal() {
@@ -1137,7 +1236,7 @@
       <div class="night-step ${esc(step.tone || "neutral")}" style="animation-delay:${Math.min(i * 35, 350)}ms">
         <span class="step-icon">${icon(step.icon)}</span>
         <div>
-          <strong>${esc(step.title)}</strong>
+          <strong>${esc(step.title)}${step.random ? `<span class="step-random">随机事件</span>` : ""}</strong>
           <p>${esc(step.text)}</p>
           ${step.lines && step.lines.length ? `<div class="step-lines">${step.lines.map(l => `<span>${esc(l)}</span>`).join("")}</div>` : ""}
         </div>
@@ -1229,7 +1328,6 @@
       addRes("herb", 1);
     } else if (evId === "tracks") {
       items.push({ icon: weapon ? weapon.icon : "warning", label: "武器", value: weapon ? weapon.name : "无", tone: weapon ? "ok" : "missing" });
-      items.push({ icon: "paw", label: "狩猎训练", value: `${S.huntTraining || 0}/${D.meta.huntTrainingMax}`, tone: "info" });
       items.push({ icon: "trap", label: "陷阱", value: `${S.traps || 0} 个`, tone: "info" });
       items.push(eventBagChip());
     } else if (evId === "berries" || evId === "wreckedBoat") {
@@ -1268,7 +1366,7 @@
     if (evId === "tracks") {
       if (choiceId === "avoid") return { icon: "trap", tone: S.traps > 0 ? "ok" : "info", text: S.traps > 0 ? `陷阱 ${S.traps} 个` : "暂无陷阱" };
       if (choiceId === "track") return weapon
-        ? { icon: weapon.icon, tone: "ok", text: `${weapon.name} · 训练 ${S.huntTraining || 0}/${D.meta.huntTrainingMax}` }
+        ? { icon: weapon.icon, tone: "ok", text: `${weapon.name} · 可追踪` }
         : { icon: "warning", tone: "missing", text: "缺少武器" };
     }
     if (evId === "berries" || evId === "wreckedBoat") {
@@ -1378,7 +1476,7 @@
           <div class="help-grid">
             <div class="help-card">
               <h4>${icon("ap")}每天 3 行动点</h4>
-              <p>每天有 3 点行动点（AP），切片共有 15 种行动。每个行动消耗 1 AP；用完后点击「结束今日」安排晚餐并入夜。行动点用不完也可以提前结束。</p>
+              <p>每天有 3 点行动点（AP），切片共有 14 种行动。每个行动消耗 1 AP；用完后点击「结束今日」安排晚餐并入夜。行动点用不完也可以提前结束。</p>
             </div>
             <div class="help-card">
               <h4>${icon("map")}三个地点</h4>
@@ -1386,7 +1484,7 @@
             </div>
             <div class="help-card">
               <h4>${icon("fire")}火与熟食</h4>
-              <p>生火后可以煮水。火种每晚续燃消耗 1 木材；木材不足，火种会在夜里熄灭。有火时，生肉和生鱼会在晚餐时自动烤熟，不会触发生食风险；无火时生食有 20% 概率生病。熏肉架可以制作烟熏食物，保存更久。</p>
+              <p>生火后可以煮水。火种每晚续燃消耗 1 木材；木材不足，火种会在夜里熄灭。搭好生火装置后，生火时可直接选「营地生火装置」必定成功。有火时，生肉和生鱼会在晚餐时自动烤熟，不会触发生食风险；无火时生食有 20% 概率生病。熏肉架可以制作烟熏食物，保存更久。</p>
             </div>
             <div class="help-card">
               <h4>${icon("water")}每晚的消耗</h4>
@@ -1394,7 +1492,7 @@
             </div>
             <div class="help-card">
               <h4>${icon("paw")}狩猎与负伤</h4>
-              <p>狩猎需要武器。胜率 = 50% + 武力档与威胁档之差 + 武器加成 + 狩猎训练，上限 95%；胜率不足 55% 不能出手。武力较低的出身可以先在营地搭练习靶（需要武器），用「练习狩猎」永久提高胜率，最多 3 次。失败会按威胁档反伤并负伤 3 天；弓箭与兽皮护甲可减免反伤。</p>
+              <p>狩猎需要武器。胜率 = 50% + 武力档与威胁档之差 + 武器加成，上限 95%；胜率不足 55% 不能出手。失败会按威胁档反伤并负伤 3 天；弓箭与兽皮护甲可减免反伤。</p>
             </div>
             <div class="help-card">
               <h4>${icon("heart")}身体与精神</h4>
@@ -1410,11 +1508,11 @@
             </div>
             <div class="help-card">
               <h4>${icon("shelter")}建造与判定</h4>
-              <p>建筑和工具制作消耗 1 AP 并需要对应能力判定；失败不损失材料。居所让夜袭伤害从 28 降到 18，并每夜恢复 2 体力；仓库扩大背包；练习靶解锁「练习狩猎」；集雨器每夜收集 1 淡水；熏肉架解锁熏制；陷阱每夜概率捕猎。工具与装备（弓箭、兽皮护甲、皮毯等）不占容量，可同时持有。</p>
+              <p>建筑和工具制作消耗 1 AP 并需要对应能力判定；失败不损失材料。居所让夜袭伤害从 28 降到 18，并每夜恢复 2 体力；仓库扩大背包；生火装置在「生火」中提供必定成功的取火方式；集雨器每夜收集 1 淡水；熏肉架解锁熏制；陷阱每夜概率捕猎。工具与装备（弓箭、兽皮护甲、皮毯等）不占容量，可同时持有。</p>
             </div>
             <div class="help-card">
               <h4>${icon("star")}幸运转盘</h4>
-              <p>营地右上角「转盘」可以投入任意一种资源或食物（一次一种，可调整数量），每次消耗 1 AP。祈愿可能全部消失、原样返还、翻倍或变为三倍；随机转化会把投入的每份物品随机变成 8 种资源之一。每次转动有约 0.2% 的概率抽中救生船，直接通关。</p>
+              <p>界面右上角「幸运转盘」可以投入任意一种资源或食物（一次一种，可调整数量），每次消耗 1 AP。祈愿可能全部消失、原样返还、翻倍或变为三倍；随机转化会把投入的每份物品随机变成 8 种资源之一。每次转动有约 0.2% 的概率抽中救生船，直接通关。</p>
             </div>
             <div class="help-card">
               <h4>${icon("fish")}鱼种与品质</h4>
@@ -1422,7 +1520,7 @@
             </div>
             <div class="help-card">
               <h4>${icon("warning")}夜袭与意外</h4>
-              <p>每晚有 4% 概率发生野兽夜袭，夜袭判定采用武力、武器、防野兽与兽皮护甲加成；火种、居所与陷阱会改变夜晚的结果。除了第 4 天的旧船事件，从第 2 天起还会遇到随机事件（暴雨、发热、擦伤、兽踪、陌生果丛等），可用绷带、草药、抗生素与武器作出选择。</p>
+              <p>每晚基础有 4% 概率发生野兽夜袭；火种续燃时风险减半。真正发生时，会先弹出专属「野兽夜袭」事件：可以举火驱赶、投食引开或据守营地。防守受武力、武器、防野兽能力与兽皮护甲影响，居所减轻失败伤害。海漂物资、春寒侵体等其他夜间随机事件会先用「夜色里的动静」弹窗提示，再进入夜晚结算。白天还会遇到旧船、暴雨、发热、擦伤、兽踪、陌生果丛等随机事件。</p>
             </div>
             <div class="help-card">
               <h4>${icon("check")}存档与种子</h4>
@@ -1802,6 +1900,8 @@
     "end-day": () => openMealModal(),
     "eat-meal": (arg) => finishDayFlow(arg),
     "skip-meal": () => finishDayFlow(null),
+    "raid-choice": (arg) => onRaidChoice(arg),
+    "night-report-continue": () => showSettlementModal(),
     "confirm-night": () => confirmNight(),
     "event-choice": (arg) => onEventChoice(arg),
     "roulette": () => openRoulette(),

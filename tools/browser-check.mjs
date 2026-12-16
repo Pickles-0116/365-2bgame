@@ -216,29 +216,34 @@ try {
   await shot("08-hunt-success");
 
   /* =====================================================
-     4b. 低武力出身闭环：练习靶 + 练习狩猎，让医生也能出手
+     4b. 生火装置：替换练习靶，提供必定成功的取火方式
      ===================================================== */
   await beginWithSeedViaDraw(FULL_RUN_SEED);
-  await js(`(() => { const st = window.__islandSlice.getState(); st.trainingPost = true; st.huntTraining = 0; st.tools.spear = true; st.ap = 6; st.huntOffers = ["deer", "porcupine", "boar"]; })()`);
-  await clickSel('.loc-tab[data-arg="jungle"]'); await sleep(120);
-  await clickSel('.loc-tab[data-arg="camp"]'); await sleep(180);
-  check("练习靶建成后营地出现可用的「练习狩猎」行动", await js(`(() => { const b = document.querySelector('.action-card[data-arg="train"]'); return !!b && !b.disabled; })()`));
-  for (let i = 0; i < 3; i++) {
-    if (!(await clickSel('.action-card[data-arg="train"]'))) throw new Error("练习狩猎点击失败: 第 " + (i + 1) + " 次");
-    await sleep(160);
-  }
-  s = await getState();
-  check("三次练习狩猎将训练等级练到上限", s.huntTraining === 3, JSON.stringify({ huntTraining: s.huntTraining, ap: s.ap }));
-  check("练满后「练习狩猎」行动卡禁用", await js("document.querySelector('.action-card[data-arg=\"train\"]').disabled"));
-  await clickSel('.loc-tab[data-arg="jungle"]'); await sleep(250);
-  check("打开狩猎弹层（医生）", await clickSel('.action-card[data-arg="hunt"]'));
-  await waitFor(async () => (await getUi()).modal?.type === "hunt", "doctor hunt modal");
-  const doctorDeerChance = R.getHuntChance(s, "deer");
-  check("医生 + 石矛 + 满训练可达到 55% 狩猎门槛", doctorDeerChance >= D.meta.huntGate - 1e-9, `鹿胜率 ${Math.round(doctorDeerChance * 100)}%`);
-  check("狩猎弹层中鹿的狩猎按钮已可用", await js(`(() => { const b = document.querySelector('.hunt-modal [data-cmd="hunt-target"][data-arg="deer"]'); return !!b && !b.disabled; })()`));
-  await shot("09a-doctor-hunt-available");
-  if (!(await clickSel('.hunt-modal [data-cmd="close-modal"]'))) throw new Error("close doctor hunt modal failed");
+  await js(`(() => {
+    const st = window.__islandSlice.getState();
+    st.ap = 3; st.fire = false; st.fireStarter = false; st.abilities.building = 1;
+    st.res = { wood: 2, stone: 2, fiber: 1, herb: 0, water: 0, hide: 0, bandage: 0, antibiotic: 0 };
+  })()`);
+  await clickSel('.loc-tab[data-arg="reef"]'); await sleep(120);
+  await clickSel('.loc-tab[data-arg="camp"]'); await sleep(200);
+  check("营地不再出现「练习狩猎」行动（练习靶已移除）", await js("!document.querySelector('.action-card[data-arg=\"train\"]')"));
+  if (!(await clickSel('.action-card[data-arg="craft"]'))) throw new Error("open craft modal failed");
+  await waitFor(async () => (await getUi()).modal?.type === "craft", "craft modal (firestarter)");
+  if (await clickSel('.craft-tab[data-arg="营地"]')) await sleep(140);
+  check("生火装置配方可用", await js(`(() => { const b = document.querySelector('[data-cmd="recipe"][data-arg="fireStarter"]'); return !!b && !b.disabled; })()`));
+  if (!(await clickSel('[data-cmd="recipe"][data-arg="fireStarter"]'))) throw new Error("firestarter recipe click failed");
+  await sleep(500);
   await waitNoModal();
+  s = await getState();
+  check("搭建生火装置成功", s.fireStarter === true && s.res.wood === 0 && s.res.stone === 0, JSON.stringify({ fireStarter: s.fireStarter, ap: s.ap, res: s.res }));
+  if (!(await clickSel('.action-card[data-arg="lightFire"]'))) throw new Error("light fire action click failed");
+  await waitFor(async () => (await getUi()).modal?.type === "fire", "fire modal (firestarter)");
+  check("生火弹层出现成功率 100% 的营地生火装置", await js(`(() => { const b = document.querySelector('[data-cmd="fire-method"][data-arg="fireStarter"]'); return !!b && !b.disabled && !!b.closest('.option-card')?.innerText.includes('100%'); })()`));
+  await shot("09a-firestarter", 650);
+  if (!(await clickSel('[data-cmd="fire-method"][data-arg="fireStarter"]'))) throw new Error("firestarter method click failed");
+  await sleep(450);
+  s = await getState();
+  check("用营地生火装置必定点燃火种", s.fire === true && s.ap === 1, JSON.stringify({ fire: s.fire, ap: s.ap }));
 
   /* =====================================================
      5. 14 天完整 UI 自动试玩（种子 20261216）
@@ -248,6 +253,25 @@ try {
   check("种子 20261216 抽到医生 / 火柴 / 石矛 / 抗生素", s.originId === "doctor" && s.fireToolId === "matches" && s.forageToolId === "spear" && s.survivalToolId === "antibiotics");
   await shot("09-main-deterministic");
   shotFlags.fire = false; shotFlags.craft = false; shotFlags.treat = false; shotFlags.meal = false; shotFlags.settlement = false; shotFlags.event = false; shotFlags.randomEvent = false;
+
+  async function resolveRaidModal() {
+    const picked = await js(`(() => {
+      for (const id of ["fire", "food", "hold"]) {
+        const b = document.querySelector('.raid-modal [data-cmd="raid-choice"][data-arg="' + id + '"]:not([disabled])');
+        if (b) { b.click(); return id; }
+      }
+      return null;
+    })()`);
+    if (!picked) throw new Error("no available raid choice");
+    await sleep(280);
+    return picked;
+  }
+  async function continueNightReport() {
+    nightReportSeen = true;
+    await captureOnce("nightReport", "13a-night-report", 600);
+    if (!(await clickSel('.night-report-modal [data-cmd="night-report-continue"]'))) throw new Error("night report continue failed");
+    await sleep(180);
+  }
 
   async function endDayFlow(stateNow) {
     const okEnd = await clickSel("#btn-end-day");
@@ -262,8 +286,15 @@ try {
     else ok = await clickSel('[data-cmd="skip-meal"]');
     if (!ok) throw new Error("meal selection click failed, mealId=" + mealId);
     await sleep(150);
-    u = await getUi();
-    if (!u.modal || u.modal.type !== "settlement") throw new Error("expected settlement modal, got " + JSON.stringify(u));
+    for (let i = 0; i < 5; i++) {
+      u = await getUi();
+      if (!u.modal) throw new Error("expected a night modal, got " + JSON.stringify(u));
+      if (u.modal.type === "raid") { await resolveRaidModal(); continue; }
+      if (u.modal.type === "nightReport") { await continueNightReport(); continue; }
+      if (u.modal.type === "settlement") return;
+      throw new Error("expected settlement modal, got " + JSON.stringify(u));
+    }
+    throw new Error("night modal chain did not reach settlement");
   }
 
   let guard = 0;
@@ -274,12 +305,21 @@ try {
   let eventSupplySeen = false;
   let craftTabsSeen = false;
   let craftTabSwitchSeen = false;
+  let nightReportSeen = false;
   while (guard++ < 2000) {
     s = await getState();
     const u = await getUi();
 
     if (u.modal) {
       if (u.modal.type === "end") break;
+      if (u.modal.type === "raid") {
+        await resolveRaidModal();
+        continue;
+      }
+      if (u.modal.type === "nightReport") {
+        await continueNightReport();
+        continue;
+      }
       if (u.modal.type === "settlement") {
         if (!shotFlags.settlement) await captureOnce("settlement", "13-settlement-modal", 600);
         if (!(await clickSel('[data-cmd="confirm-night"]'))) throw new Error("confirm-night click failed at day " + s.day);
@@ -410,6 +450,7 @@ try {
   check("自动试玩覆盖第 4 天事件卡", !!shotFlags.event);
   check("自动试玩覆盖随机事件卡", randomEventSeen);
   check("事件卡显示当前随身物品与持有/缺少提示", eventSupplySeen);
+  check("夜间随机事件使用专属弹窗提示", nightReportSeen);
 
   /* =====================================================
      6. 终局操作：回到标题
@@ -491,7 +532,7 @@ try {
      ===================================================== */
   if (!(await clickSel('[data-cmd="roulette"]'))) throw new Error("roulette open click failed");
   await waitFor(async () => (await getUi()).modal?.type === "roulette", "roulette modal");
-  check("点击营地「转盘」打开转盘并可选择祈愿/转化", await js("!!document.querySelector('.roulette-wheel') && document.querySelectorAll('.roulette-mode').length === 2 && document.querySelectorAll('.roulette-item').length > 0"));
+  check("点击顶部「幸运转盘」打开转盘并可选择祈愿/转化", await js("!!document.querySelector('.roulette-wheel') && document.querySelectorAll('.roulette-mode').length === 2 && document.querySelectorAll('.roulette-item').length > 0"));
   await clickSel('.roulette-item[data-arg="res:wood"]'); await sleep(160);
   await clickSel('.roulette-mode[data-arg="convert"]'); await sleep(160);
   check("转盘可选择物品并切换到随机转化模式", await js("!!document.querySelector('.roulette-item.is-selected[data-arg=\"res:wood\"]') && !!document.querySelector('.roulette-mode.is-active[data-arg=\"convert\"]')"));
@@ -526,6 +567,42 @@ try {
   check("死亡后可点击再试一次", await clickSel('#modal-root [data-cmd="retry"]'));
   await waitFor(async () => (await getUi()).modal?.type === "draw", "draw modal after retry");
   check("再试一次进入新的抽签且不提前写档", (await getUi()).pendingNew === true && (await saveExists()) === false);
+
+  /* =====================================================
+     7c. 野兽夜袭专属弹窗与应对
+     ===================================================== */
+  await beginWithSeedViaDraw(FULL_RUN_SEED);
+  await js(`(() => {
+    const s = window.__islandSlice.getState();
+    const R = window.__islandSlice.getRules();
+    s.day = 1; s.over = null; s.pendingEvent = null; s.ap = 3; s.hp = 80; s.maxHp = 80;
+    s.fire = true; s.res.wood = 2; s.res.water = 1;
+    s.status = { sickness: null, injury: null }; s.traps = 0; s.rainCollector = false; s.shelter = 0;
+    s.foods = s.foods.filter(f => f.kind === "fruit" && f.count > 0);
+    if (!s.foods.length) s.foods.push({ id: s.nextFoodId++, kind: "fruit", label: "野果", grade: "-", preserve: "fresh", count: 1, acquiredDay: 1, shelfLife: 4 });
+    let found = 0;
+    for (let r = 1; r < 5000; r++) {
+      const t = JSON.parse(JSON.stringify(s)); t.rngState = r;
+      const check = R.beginNight(t, null);
+      if (check.ok && check.phase === "raid") { found = r; break; }
+    }
+    s.rngState = found;
+  })()`);
+  await clickSel('.loc-tab[data-arg="reef"]'); await sleep(120);
+  await clickSel('.loc-tab[data-arg="camp"]'); await sleep(200);
+  if (!(await clickSel("#btn-end-day"))) throw new Error("end-day (raid test) click failed");
+  await waitFor(async () => (await getUi()).modal?.type === "meal", "meal modal (raid test)");
+  if (!(await clickSel('[data-cmd="skip-meal"]'))) throw new Error("skip-meal (raid test) click failed");
+  await waitFor(async () => (await getUi()).modal?.type === "raid", "raid modal");
+  check("夜袭以专属事件弹窗出现，并给出应对方式", (await js("!!document.querySelector('.raid-modal')")) && (await text(".raid-modal")).includes("野兽夜袭") && (await js(`document.querySelectorAll('.raid-modal [data-cmd="raid-choice"]').length`)) === 3);
+  await shot("13b-raid-modal", 650);
+  if (!(await clickSel('.raid-modal [data-cmd="raid-choice"][data-arg="food"]'))) throw new Error("raid food choice click failed");
+  await waitFor(async () => {
+    const u = await getUi();
+    return u.modal && (u.modal.type === "settlement" || u.modal.type === "nightReport");
+  }, "night flow after raid");
+  s = await getState();
+  check("投食引开夜袭后夜袭记录增加且继续夜晚流程", s.stats.nightRaids === 1, JSON.stringify({ nightRaids: s.stats.nightRaids, foods: s.foods.length }));
 
   /* =====================================================
      8. 汇总

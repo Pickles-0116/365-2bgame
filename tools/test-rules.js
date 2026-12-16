@@ -22,7 +22,7 @@ function cleanState(originId = "soldier") {
   const s = R.createNewGame(findSeedFor(originId));
   s.day = 1; s.ap = 3; s.location = "camp"; s.over = null; s.pendingEvent = null;
   s.fire = false; s.shelter = 0; s.smokeRack = false; s.traps = 0; s.tent = false; s.pelt = false;
-  s.warehouse = false; s.trainingPost = false; s.rainCollector = false; s.huntTraining = 0;
+  s.warehouse = false; s.fireStarter = false; s.rainCollector = false;
   s.res = { wood: 0, stone: 0, fiber: 0, herb: 0, water: 0, hide: 0, bandage: 0, antibiotic: 0 };
   s.foods = []; s.nextFoodId = 1;
   s.hp = 100; s.maxHp = 100; s.stress = 0; s.protein = 50; s.fat = 50;
@@ -123,24 +123,22 @@ test("新开局带未读新手引导标记，阅读后由界面写入存档", ()
   s.flags.guideSeen = true;
   assert.equal(JSON.parse(JSON.stringify(s)).flags.guideSeen, true);
 });
-test("练习狩猎：低武力出身也能靠练习靶与训练达到狩猎门槛", () => {
-  const s = cleanState("doctor"); s.ap = 3; s.tools = { spear: true }; s.stress = 0; s.huntOffers = ["deer"];
-  assert.ok(R.getHuntChance(s, "deer") < D.meta.huntGate);
-  assert.equal(R.getActionInfo(s, "train").enabled, false);
-  s.res = { ...s.res, wood: 3, fiber: 3, stone: 1 };
-  s.abilities.building = 1;
-  assert.equal(R.getRecipes(s).find(r => r.id === "trainingPost").available, true);
-  s.res = { wood: 0, stone: 0, fiber: 0, herb: 0, water: 0, hide: 0, bandage: 0, antibiotic: 0 };
-  s.trainingPost = true;
-  for (let i = 0; i < 3; i++) {
-    s.ap = 3;
-    const res = R.doAction(s, "train");
-    assert.equal(res.ok, true); assert.equal(res.tone, "good");
-    assert.equal(s.huntTraining, i + 1);
-  }
-  assert.ok(R.getHuntChance(s, "deer") >= D.meta.huntGate - 1e-9);
+test("生火装置：搭建后提供必定成功的取火方式；练习靶与练习狩猎已移除", () => {
+  const s = cleanState("soldier"); s.abilities.building = 1; s.ap = 3;
+  s.res = { wood: 2, stone: 2, fiber: 1, herb: 0, water: 0, hide: 0, bandage: 0, antibiotic: 0 };
+  assert.equal(R.getRecipes(s).some(r => r.id === "trainingPost"), false);
+  assert.equal(D.actions.train, undefined);
+  assert.equal(R.getRecipes(s).find(r => r.id === "fireStarter").available, true);
+  const res = R.doAction(s, "craft", { recipeId: "fireStarter" });
+  assert.equal(res.ok, true); assert.equal(s.fireStarter, true); assert.equal(s.fire, false);
+  assert.equal(R.getRecipes(s).find(r => r.id === "fireStarter").available, false);
+  const dev = R.getFireOptions(s).find(o => o.id === "fireStarter");
+  assert.ok(dev && dev.usable && dev.chance === 1);
   s.ap = 3;
-  assert.equal(R.getActionInfo(s, "train").enabled, false);
+  const lit = R.doAction(s, "lightFire", { method: "fireStarter" });
+  assert.equal(lit.ok, true); assert.equal(s.fire, true); assert.equal(s.stats.fireLights, 1);
+  const doctor = cleanState("doctor"); doctor.tools = { spear: true };
+  assert.ok(R.getHuntChance(doctor, "deer") < D.meta.huntGate);
 });
 test("背包容量 24 格：满包时阻止采集；储物仓库扩容到 48 格", () => {
   const base = cleanState("soldier");
@@ -199,14 +197,12 @@ test("随机事件闭环：擦伤用绷带、发热用抗生素，消耗物品�
   assert.equal(fr.ok, true); assert.equal(f.res.antibiotic, 0); assert.equal(f.status.sickness, null);
   assert.ok(f.flags.eventHistory.includes("fever"));
 });
-test("兽踪事件追猎成功率会随武器与狩猎训练提高", () => {
+test("兽踪事件追猎成功率会随武器提高", () => {
   const s = cleanState("doctor"); s.tools = {};
   const unarmed = R.getEventChoiceChance(s, "tracks", "track");
   s.tools = { spear: true };
   const armed = R.getEventChoiceChance(s, "tracks", "track");
-  s.huntTraining = 3;
-  const trained = R.getEventChoiceChance(s, "tracks", "track");
-  assert.ok(armed > unarmed); assert.ok(trained > armed);
+  assert.ok(armed > unarmed);
   assert.equal(R.getEventChoiceChance(s, "wreckedBoat", "risky"), 0.65);
 });
 test("背包整理：可以丢弃资源与食物腾出空间，不消耗行动点", () => {
@@ -340,6 +336,40 @@ test("事件：稳妥搜刮获得木材+2、线材+2、淡水+1 并只触发一�
   assert.equal(res.ok, true); assert.equal(s.res.wood, 2); assert.equal(s.res.fiber, 2); assert.equal(s.res.water, 1);
   assert.equal(s.pendingEvent, null); assert.equal(s.flags.wreckDone, true);
   assert.equal(R.resolveEvent(s, "surface").ok, false);
+});
+test("夜袭联动：火种燃烧时风险减半，并提供举火/投食/据守选项", () => {
+  const dark = cleanState("soldier"); dark.fire = false; dark.res.water = 1; dark.foods = [];
+  const lit = clone(dark); lit.fire = true; lit.res.wood = 2;
+  assert.ok(R.getNightRaidChance(lit) < R.getNightRaidChance(dark));
+  const options = R.getRaidOptions(lit);
+  const fire = options.find(o => o.id === "fire");
+  const food = options.find(o => o.id === "food");
+  const hold = options.find(o => o.id === "hold");
+  assert.ok(fire.available && fire.chance > hold.chance);
+  assert.equal(food.available, false);
+  assert.ok(hold.available);
+  lit.foods = [addFruit(lit, 1, lit.day)];
+  assert.equal(R.getRaidOptions(lit).find(o => o.id === "food").available, true);
+});
+test("夜袭事件：暂停等待应对，投食可无伤引开并继续夜结算", () => {
+  const base = cleanState("soldier"); base.hp = 100; base.maxHp = 100; base.fire = false;
+  base.res = { wood: 0, stone: 0, fiber: 0, herb: 0, water: 1, hide: 0, bandage: 0, antibiotic: 0 };
+  base.foods = [addFruit(base, 1, base.day)]; base.nextFoodId = 2;
+  base.rainCollector = false; base.shelter = 0; base.traps = 0;
+  let found = null;
+  for (let rng = 1; rng < 2000 && !found; rng++) {
+    const t = clone(base); t.rngState = rng;
+    const first = R.beginNight(t, null);
+    if (first.ok && first.phase === "raid") found = { t, first };
+  }
+  assert.ok(found);
+  assert.ok(found.first.raid && found.first.raid.options.some(o => o.id === "food" && o.available));
+  const res = R.resolveNightRaid(found.t, "food", found.first);
+  assert.equal(res.ok, true); assert.equal(res.phase, "done");
+  assert.equal(found.t.stats.nightRaids, 1);
+  assert.equal(found.t.foods.length, 0);
+  assert.equal(found.t.day, 2);
+  assert.ok(res.steps.some(step => step.title === "野兽夜袭" && step.random && step.handled));
 });
 test("夜晚：缺水 −30、缺粮 −20，死因按致命一击记录", () => {
   const a = cleanState(); a.hp = 10; a.res = { ...a.res, water: 0 }; a.foods = [];
