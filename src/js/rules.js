@@ -93,8 +93,28 @@
     state.journal.push({ day: state.day, text, kind: kind || "info" });
     if (state.journal.length > 160) state.journal.shift();
   }
+  function getInventoryCap(state) {
+    return M.inventoryBase + (state.warehouse ? M.inventoryWarehouseBonus : 0);
+  }
+  function getInventoryUsed(state) {
+    let used = 0;
+    for (const key of D.resourceOrder) used += Math.max(0, state.res[key] || 0);
+    for (const f of state.foods || []) used += Math.max(0, f.count || 0);
+    return used;
+  }
+  function getInventoryFree(state) {
+    return Math.max(0, getInventoryCap(state) - getInventoryUsed(state));
+  }
+  function getHuntTrainingBonus(state) {
+    return clamp(state.huntTraining || 0, 0, M.huntTrainingMax) * M.huntTrainingBonus;
+  }
+  function getArmorBonus(state) {
+    return hasTool(state, "armor") ? (D.tools.armor.defenseBonus || 0) : 0;
+  }
   function addRes(state, key, n) {
-    state.res[key] = (state.res[key] || 0) + n;
+    const added = Math.min(Math.max(0, Math.floor(n)), getInventoryFree(state));
+    if (added > 0) state.res[key] = (state.res[key] || 0) + added;
+    return added;
   }
   function applyGrant(state, grant) {
     if (!grant) return;
@@ -128,21 +148,23 @@
     return kind === "fish" ? D.foods.shelfLife.rawFish : D.foods.shelfLife.rawMeat;
   }
   function addFoodStack(state, opts) {
-    const count = opts.count;
-    if (!count || count <= 0) return null;
+    let count = Math.max(0, Math.floor(Number(opts.count) || 0));
+    if (count <= 0) return 0;
+    count = Math.min(count, getInventoryFree(state));
+    if (count <= 0) return 0;
     const life = opts.shelfLife || shelfLifeFor(opts.kind, opts.preserve);
     const acquiredDay = opts.acquiredDay || state.day;
     const existing = state.foods.find(f =>
       f.kind === opts.kind && f.label === opts.label && f.grade === opts.grade &&
       f.preserve === opts.preserve && f.acquiredDay === acquiredDay && f.shelfLife === life
     );
-    if (existing) { existing.count += count; return existing; }
+    if (existing) { existing.count += count; return count; }
     const stack = {
       id: state.nextFoodId++, kind: opts.kind, label: opts.label, grade: opts.grade,
       preserve: opts.preserve, count, acquiredDay, shelfLife: life
     };
     state.foods.push(stack);
-    return stack;
+    return count;
   }
   function foodName(stack) {
     return (stack.preserve === "smoked" ? "熏" : "") + stack.label;
@@ -216,6 +238,10 @@
       shelter: 0,
       smokeRack: false,
       traps: 0,
+      warehouse: false,
+      trainingPost: false,
+      rainCollector: false,
+      huntTraining: 0,
       res: {
         wood: M.startingWood, stone: 0, fiber: 0, herb: 0, water: 0,
         hide: 0, bandage: 0, antibiotic: 0
@@ -231,7 +257,7 @@
       abilityCaps: {},
       status: { sickness: null, injury: null },
       huntOffers: [],
-      flags: { wreckDone: false, guideSeen: false },
+      flags: { wreckDone: false, guideSeen: false, eventHistory: [] },
       stats: {
         actions: 0, fruits: 0, herbs: 0, wood: 0, fish: 0, huntsWon: 0, huntsFailed: 0,
         meat: 0, hides: 0, meals: 0, smoked: 0, builds: 0, toolsCrafted: 0,
@@ -327,7 +353,7 @@
   function getHuntChance(state, beastOrId) {
     const b = typeof beastOrId === "string" ? getBeast(beastOrId) : beastOrId;
     if (!b) return 0;
-    return clamp(0.5 + getCombatTierValue(state) - D.tiers[b.threat] + getWeaponBonus(state), 0, 0.95);
+    return clamp(0.5 + getCombatTierValue(state) - D.tiers[b.threat] + getWeaponBonus(state) + getHuntTrainingBonus(state), 0, 0.95);
   }
   function getHuntOffers(state) {
     return state.huntOffers.map(id => getBeast(id)).filter(Boolean);
@@ -338,15 +364,27 @@
     if (state.ap <= 0) return { enabled: false, reason: "今日行动点已用尽", meta: "行动点不足" };
     const ok = meta => ({ enabled: true, reason: "", meta });
     const no = reason => ({ enabled: false, reason, meta: reason });
+    const free = getInventoryFree(state);
+    const spaceNo = () => no("背包已满，建造储物仓库扩容");
     switch (actionId) {
       case "lightFire":
         return state.fire ? no("火种正在燃烧") : ok("选择取火方式");
       case "boil":
-        return state.fire ? ok(`2 水 · ${pct(getBoilExtraChance(state))} 额外 +1`) : no("需要火种");
+        if (!state.fire) return no("需要火种");
+        if (free <= 0) return spaceNo();
+        return ok(`2 水 · ${pct(getBoilExtraChance(state))} 额外 +1`);
       case "pickWood":
+        if (free <= 0) return spaceNo();
         return ok("+1 木材");
       case "craft":
         return ok("建造 / 制作");
+      case "train": {
+        if (!state.trainingPost) return no("需要练习靶");
+        if (state.status.injury) return no("负伤中，无法练习");
+        if (!hasAnyWeapon(state)) return no("需要武器");
+        if ((state.huntTraining || 0) >= M.huntTrainingMax) return no("已经练到极限");
+        return ok(`训练 ${state.huntTraining || 0}/${M.huntTrainingMax} · 狩猎 +${pct(getHuntTrainingBonus(state))}`);
+      }
       case "smoke":
         if (!state.smokeRack) return no("需要熏肉架");
         if (!state.fire) return no("需要火种");
@@ -358,24 +396,30 @@
         return ok(`+${heal} 体力 · 压力 −5`);
       }
       case "treat": {
-        if (!state.status.sickness && !state.status.injury) return no("当前无需治疗");
         const opts = getTreatOptions(state);
+        if (!opts.length) return no(state.hp < state.maxHp ? "没有可用药品" : "当前无需治疗");
         return opts.some(o => o.available) ? ok("处理状态") : no("没有可用药品");
       }
       case "gather":
+        if (free <= 0) return spaceNo();
         return ok(`成功率 ${pct(getGatherChance(state))}`);
       case "chop":
+        if (free <= 0) return spaceNo();
         return ok(`+${getChopYield(state)} 木材`);
       case "fiber":
+        if (free <= 0) return spaceNo();
         return ok("+1 线材");
       case "mine":
+        if (free <= 0) return spaceNo();
         return ok("+1 石材");
       case "hunt":
         if (state.status.injury) return no("负伤中，无法狩猎");
         if (!hasAnyWeapon(state)) return no("需要武器");
+        if (free <= 0) return spaceNo();
         return ok("选择今日猎物");
       case "fish":
         if (!hasTool(state, "rod")) return no("需要鱼竿");
+        if (free <= 0) return spaceNo();
         return ok(`成功率 ${pct(getFishChance(state))}`);
       default:
         return no("未知行动");
@@ -391,7 +435,11 @@
       let ownedReason = "";
       if (r.target === "shelter" && state.shelter >= 1) ownedReason = "已经拥有居所";
       else if (r.target === "smokeRack" && state.smokeRack) ownedReason = "已经拥有熏肉架";
+      else if (r.target === "warehouse" && state.warehouse) ownedReason = "已经拥有储物仓库";
+      else if (r.target === "trainingPost" && state.trainingPost) ownedReason = "已经拥有练习靶";
+      else if (r.target === "rainCollector" && state.rainCollector) ownedReason = "已经拥有集雨器";
       else if (r.target === "tool" && hasTool(state, r.toolId)) ownedReason = "已经拥有";
+      else if (r.target === "perk" && state[r.perk]) ownedReason = "已经拥有";
       else if (r.target === "trap" && state.traps >= getTrapMax(state)) ownedReason = `陷阱已达上限（${getTrapMax(state)} 个）`;
       const costOk = costItems.every(c => c.ok);
       const available = !ownedReason && costOk;
@@ -406,6 +454,14 @@
 
   function getTreatOptions(state) {
     const opts = [];
+    if (!state.status.injury && state.hp < state.maxHp && (state.res.bandage || 0) > 0) {
+      opts.push({
+        method: "fieldDressing", target: "field", name: "应急包扎", icon: "bandage",
+        available: true, chance: 1,
+        desc: `没有负伤时用绷带处理擦伤，恢复 ${M.fieldDressingHeal} 点体力；不治疗疾病`,
+        reason: ""
+      });
+    }
     if (state.status.injury) {
       const hasBandage = (state.res.bandage || 0) > 0;
       const hasHerb = (state.res.herb || 0) > 0;
@@ -452,6 +508,10 @@
     params = params || {};
     if (state.over) return failure("这局求生已经结束。", "无法行动");
     if (state.ap <= 0) return failure("今日行动点已用尽，先结束今天吧。", "行动点不足");
+    const spaceActions = ["boil", "gather", "chop", "pickWood", "fiber", "mine", "fish", "hunt"];
+    if (spaceActions.includes(actionId) && getInventoryFree(state) <= 0) {
+      return failure("背包已满，先消耗或制作些物品，或建造储物仓库扩容。", "背包已满");
+    }
 
     switch (actionId) {
       case "lightFire": {
@@ -474,19 +534,25 @@
       case "boil": {
         if (!state.fire) return failure("需要火种。", "无法煮水");
         beginAP(state);
-        let gained = 2;
-        addRes(state, "water", 2);
-        let extra = false;
+        let gained = addRes(state, "water", 2);
+        let extra = false, lost = gained < 2;
         if (roll(state, getBoilExtraChance(state))) {
-          extra = true; gained += 1; addRes(state, "water", 1);
-          growAbility(state, "purify");
+          const more = addRes(state, "water", 1);
+          if (more > 0) {
+            extra = true; gained += more;
+            growAbility(state, "purify");
+          } else {
+            lost = true;
+          }
         }
         state.stats.waterBoiled += gained;
-        log(state, `煮沸淡水，得到 ${gained} 份。`, "good");
+        const lines = [`淡水 +${gained}${extra ? "（净化额外 +1）" : ""}`];
+        if (lost) lines.push("背包已满，多余的淡水没能带走");
+        log(state, `煮沸淡水，得到 ${gained} 份${lost ? "（背包已满，有溢出）" : ""}。`, "good");
         return makeOutcome(
           "煮水完成",
-          extra ? "火焰把水煮沸，还多蒸馏出了一份。" : "火焰把水煮沸，淡水装满了容器。",
-          [`淡水 +${gained}${extra ? "（净化额外 +1）" : ""}`], "good", "water"
+          lost ? "火焰把水煮沸了，但背包已经塞不下更多。" : (extra ? "火焰把水煮沸，还多蒸馏出了一份。" : "火焰把水煮沸，淡水装满了容器。"),
+          lines, "good", "water"
         );
       }
       case "gather": {
@@ -496,58 +562,61 @@
           return makeOutcome("两手空空", "枝叶间没有找到能吃的果实。", [], "bad", "fruit");
         }
         const n = 1 + (getOrigin(state).fruitBonus || 0);
-        addFoodStack(state, {
+        const fruitAdded = addFoodStack(state, {
           kind: "fruit", label: "野果", grade: "-", preserve: "fresh",
           count: n, acquiredDay: state.day, shelfLife: D.foods.shelfLife.fruit
         });
         let herbN = 0;
-        if (roll(state, M.springHerbChance)) { herbN = 1; addRes(state, "herb", 1); }
+        if (roll(state, M.springHerbChance)) { herbN = addRes(state, "herb", 1); }
         growAbility(state, "plant");
-        state.stats.fruits += n;
+        state.stats.fruits += fruitAdded;
         state.stats.herbs += herbN;
-        const lines = [`野果 +${n}`];
+        const lines = [`野果 +${fruitAdded}`];
+        if (fruitAdded < n) lines.push("背包已满，多出的野果没能带走");
         if (herbN) lines.push("草药 +1");
-        log(state, `采摘成功：野果 +${n}${herbN ? "，草药 +1" : ""}。`, "good");
+        log(state, `采摘成功：野果 +${fruitAdded}${herbN ? "，草药 +1" : ""}。`, "good");
         return makeOutcome("采摘成功", "丛林没有辜负你，藤蔓和灌木间藏着食物。", lines, "good", "fruit");
       }
       case "chop": {
         beginAP(state);
-        const n = getChopYield(state);
-        addRes(state, "wood", n);
-        state.stats.wood += n;
-        log(state, `砍柴：木材 +${n}。`, "good");
-        return makeOutcome("砍柴归来", "枯枝和倒木被拖回了营地。", [`木材 +${n}`], "good", "wood");
+        const wanted = getChopYield(state);
+        const added = addRes(state, "wood", wanted);
+        state.stats.wood += added;
+        log(state, `砍柴：木材 +${added}。`, "good");
+        const lines = [`木材 +${added}`];
+        if (added < wanted) lines.push("背包已满，多余的木材没能带回");
+        return makeOutcome("砍柴归来", "枯枝和倒木被拖回了营地。", lines, "good", "wood");
       }
       case "pickWood": {
         beginAP(state);
-        addRes(state, "wood", 1);
-        state.stats.wood += 1;
-        log(state, "在营地边捡到一块冲上岸的浮木：木材 +1。", "good");
-        return makeOutcome("捡到浮木", "一块被潮水冲上岸的浮木，正好当柴烧或搭棚子。", ["木材 +1"], "good", "wood");
+        const added = addRes(state, "wood", 1);
+        state.stats.wood += added;
+        log(state, `在营地边捡到一块冲上岸的浮木：木材 +${added}。`, "good");
+        return makeOutcome("捡到浮木", "一块被潮水冲上岸的浮木，正好当柴烧或搭棚子。", [`木材 +${added}`], "good", "wood");
       }
       case "fiber": {
         beginAP(state);
-        addRes(state, "fiber", 1);
-        log(state, "剥下了一些结实的藤蔓。", "good");
-        return makeOutcome("线材 +1", "藤蔓被撕成柔韧的纤维。", ["线材 +1"], "good", "fiber");
+        const added = addRes(state, "fiber", 1);
+        log(state, `剥下了一些结实的藤蔓：线材 +${added}。`, "good");
+        return makeOutcome(`线材 +${added}`, "藤蔓被撕成柔韧的纤维。", [`线材 +${added}`], "good", "fiber");
       }
       case "mine": {
         beginAP(state);
-        addRes(state, "stone", 1);
-        log(state, "在礁石滩敲下一块可用的石头。", "good");
-        return makeOutcome("采石完成", "石头沉甸甸的，正好用来做工具。", ["石材 +1"], "good", "stone");
+        const added = addRes(state, "stone", 1);
+        log(state, `在礁石滩敲下一块可用的石头：石材 +${added}。`, "good");
+        return makeOutcome("采石完成", "石头沉甸甸的，正好用来做工具。", [`石材 +${added}`], "good", "stone");
       }
       case "fish": {
         if (!hasTool(state, "rod")) return failure("需要鱼竿。", "无法钓鱼");
         beginAP(state);
         if (roll(state, getFishChance(state))) {
-          addFoodStack(state, {
+          const added = addFoodStack(state, {
             kind: "fish", label: "鱼肉", grade: "B", preserve: "raw",
             count: 1, acquiredDay: state.day, shelfLife: D.foods.shelfLife.rawFish
           });
-          state.stats.fish += 1;
-          log(state, "钓到了一条鱼。", "good");
-          return makeOutcome("钓到鱼了", "鱼线猛地一沉，你提起一条银亮的鱼。", ["鱼肉 ×1（B 级，生鲜 2 天）"], "good", "fish");
+          state.stats.fish += added;
+          log(state, `钓到了一条鱼${added ? "" : "，但背包已经装不下了"}。`, "good");
+          return makeOutcome("钓到鱼了", added ? "鱼线猛地一沉，你提起一条银亮的鱼。" : "鱼线猛地一沉，但背包已经满了。", [`鱼肉 ×${added}（B 级，生鲜 2 天）`], "good", "fish");
         }
         log(state, "在水边等了很久，鱼没有上钩。", "bad");
         return makeOutcome("鱼儿跑了", "浮漂动了一下，又安静下来。", [], "bad", "fish");
@@ -624,7 +693,46 @@
           log(state, `制作了${row.name}。`, "good");
           return makeOutcome(`${row.name}制作完成`, "新工具握在手里，你能做的事情更多了。", [row.effect], "good", row.icon);
         }
+        if (row.target === "warehouse") {
+          state.warehouse = true;
+          state.stats.builds += 1;
+          log(state, "搭建好了储物仓库，背包容量增加了。", "good");
+          return makeOutcome("储物仓库落成", "木架和棚布把营地收拾得井井有条，你能装下更多东西了。", [`背包容量 ${getInventoryCap(state)}`, "工具与装备不占容量"], "good", row.icon);
+        }
+        if (row.target === "trainingPost") {
+          state.trainingPost = true;
+          state.stats.builds += 1;
+          log(state, "在营地边立起了练习靶。", "good");
+          return makeOutcome("练习靶立好了", "靶心是用炭画在旧布上的。以后可以去营地练习狩猎。", ["解锁行动：练习狩猎"], "good", row.icon);
+        }
+        if (row.target === "rainCollector") {
+          state.rainCollector = true;
+          state.stats.builds += 1;
+          log(state, "搭建好了集雨器。", "good");
+          return makeOutcome("集雨器搭好了", "倾斜的叶片和竹槽能把夜里的潮气汇进容器。", ["每夜自动收集 1 份淡水"], "good", row.icon);
+        }
+        if (row.target === "perk") {
+          state[row.perk] = true;
+          state.stats.toolsCrafted += 1;
+          log(state, `缝制了${row.name}。`, "good");
+          return makeOutcome(`${row.name}完成`, "手工虽然粗糙，但夜里多了一层软和的保护。", [row.effect], "good", row.icon);
+        }
         return failure("未知配方。", "无法制作");
+      }
+      case "train": {
+        if (!state.trainingPost) return failure("需要先搭建练习靶。", "无法练习");
+        if (state.status.injury) return failure("负伤中，无法练习狩猎。", "无法练习");
+        if (!hasAnyWeapon(state)) return failure("你需要先有一把武器。", "无法练习");
+        if ((state.huntTraining || 0) >= M.huntTrainingMax) return failure("练习靶已经被你用得很顺手了，已经练到极限。", "无法练习");
+        beginAP(state);
+        state.huntTraining = (state.huntTraining || 0) + 1;
+        log(state, `在练习靶前反复练习，狩猎训练 +1（${state.huntTraining}/${M.huntTrainingMax}）。`, "good");
+        return makeOutcome(
+          "练习结束",
+          "你对着靶心反复练习出手的角度和时机，动作比之前更稳了。",
+          [`训练 ${state.huntTraining}/${M.huntTrainingMax}`, `狩猎胜率 +${pct(getHuntTrainingBonus(state))}`],
+          "good", "paw"
+        );
       }
       case "hunt": {
         if (state.status.injury) return failure("你负伤了，需要先养好伤。", "无法狩猎");
@@ -636,31 +744,35 @@
         beginAP(state);
         const origin = getOrigin(state);
         if (roll(state, chance)) {
-          let meatN = beast.meatQty + (origin.meatBonus || 0);
+          let meatWanted = beast.meatQty + (origin.meatBonus || 0);
           let extra = 0;
-          if (roll(state, state.abilities.meat * 0.5)) { extra = 1; meatN += 1; }
-          addFoodStack(state, {
+          if (roll(state, state.abilities.meat * 0.5)) { extra = 1; meatWanted += 1; }
+          const meatAdded = addFoodStack(state, {
             kind: "meat", label: `${beast.name}肉`, grade: beast.meatGrade, preserve: "raw",
-            count: meatN, acquiredDay: state.day, shelfLife: D.foods.shelfLife.rawMeat
+            count: meatWanted, acquiredDay: state.day, shelfLife: D.foods.shelfLife.rawMeat
           });
-          let hideN = 0;
+          let hideWanted = 0, hideAdded = 0, skinOk = false;
           if (hasTool(state, "knife") || roll(state, M.skinChance)) {
-            hideN = beast.hideQty;
-            addRes(state, "hide", hideN);
+            skinOk = true;
+            hideWanted = beast.hideQty;
+            hideAdded = addRes(state, "hide", hideWanted);
           }
           growAbility(state, "meat");
           state.stats.huntsWon += 1;
-          state.stats.meat += meatN;
-          state.stats.hides += hideN;
-          const lines = [`${beast.name}肉 ×${meatN}（${beast.meatGrade} 级 · 生鲜 2 天）`];
-          if (hideN > 0) lines.push(`兽皮 ×${hideN}`);
+          state.stats.meat += meatAdded;
+          state.stats.hides += hideAdded;
+          const lines = [`${beast.name}肉 ×${meatAdded}（${beast.meatGrade} 级 · 生鲜 2 天）`];
+          if (meatAdded < meatWanted) lines.push("背包已满，多出的肉没能带走");
+          if (hideAdded > 0) lines.push(`兽皮 ×${hideAdded}`);
+          else if (skinOk) lines.push("背包已满，兽皮没能带走");
           else lines.push("剥皮失败，没有拿到兽皮");
           if (extra) lines.push("肉类识别：额外分出了 1 份肉");
-          log(state, `猎到${beast.name}：肉 ×${meatN}${hideN ? `，兽皮 ×${hideN}` : ""}。`, "good");
+          log(state, `猎到${beast.name}：肉 ×${meatAdded}${hideAdded ? `，兽皮 ×${hideAdded}` : ""}。`, "good");
           return makeOutcome("狩猎成功", `你击败了${beast.name}，带着收获回到营地。`, lines, "good", beast.icon);
         }
         let dmg = D.threatDamage[beast.threat];
         if (hasTool(state, "bow")) dmg *= D.tools.bow.recoilMult;
+        if (hasTool(state, "armor")) dmg *= D.tools.armor.recoilMult;
         if (origin.recoilMult) dmg *= origin.recoilMult;
         dmg = Math.max(1, Math.round(dmg));
         state.stats.huntsFailed += 1;
@@ -681,6 +793,14 @@
         const opt = getTreatOptions(state).find(o => o.method === params.method);
         if (!opt || !opt.available) return failure(opt ? opt.reason + "。" : "没有可用的治疗方式。", "无法治疗");
         beginAP(state);
+        if (opt.method === "fieldDressing") {
+          state.res.bandage -= 1;
+          const before = state.hp;
+          state.hp = Math.min(state.maxHp, state.hp + M.fieldDressingHeal);
+          const healed = state.hp - before;
+          log(state, `用绷带简单包扎了一下，体力 +${healed}。`, "good");
+          return makeOutcome("包扎完成", "你用绷带处理了身上的擦伤，感觉好受了一些。", [`体力 +${healed}`, "绷带 −1"], "good", "bandage");
+        }
         if (opt.method === "bandage") {
           state.res.bandage -= 1;
           state.status.injury = null;
@@ -706,7 +826,7 @@
             log(state, "草药煎剂起效，病好了。", "good");
             return makeOutcome("草药起效", "苦涩的药汁喝下去，身体渐渐轻松了。", ["疾病已治愈", "草药 −2"], "good", "herb");
           }
-          state.res.herb += 1;
+          addRes(state, "herb", 1);
           log(state, "草药没有对症，只浪费了一份。", "bad");
           return makeOutcome("药不对症", "草药没有起效。你只损失了 1 份草药，但病还在。", ["草药 −1", "疾病未愈"], "bad", "herb");
         }
@@ -788,6 +908,17 @@
       if (state.over) return finishNightResult(state, endedDay, steps);
     }
 
+    // 3.5 集雨器：从夜里潮气中收集淡水
+    if (state.rainCollector) {
+      const added = addRes(state, "water", 1);
+      if (added > 0) {
+        push("water", "集雨器", "夜里的潮气凝成水珠，顺着槽流进了容器。", [`淡水 +${added}`], "good");
+        log(state, "集雨器收集到了 1 份淡水。", "good");
+      } else {
+        push("water", "集雨器", "集雨器里积了一点水，但背包已经满了。", ["背包已满，没能收集"], "neutral");
+      }
+    }
+
     // 4. 疾病发作
     if (state.status.sickness) {
       const before = state.status.sickness.daysLeft;
@@ -808,7 +939,7 @@
       const oldStress = state.stress;
       state.stress = clamp(state.stress + 10, 0, 100);
       const winChance = clamp(
-        0.5 + getCombatTierValue(state) - D.tiers[M.raidThreatTier] + getWeaponBonus(state) + (state.abilities.defense - 0.5),
+        0.5 + getCombatTierValue(state) - D.tiers[M.raidThreatTier] + getWeaponBonus(state) + getArmorBonus(state) + (state.abilities.defense - 0.5),
         0.05, 0.95
       );
       if (roll(state, winChance)) {
@@ -827,10 +958,16 @@
 
     // 6. 海漂物资
     if (roll(state, getOrigin(state).driftChance || M.driftChance)) {
-      addRes(state, "wood", 2);
-      addRes(state, "fiber", 2);
-      const lines = ["木材 +2", "线材 +2"];
-      if (roll(state, 0.5)) { addRes(state, "water", 2); lines.push("淡水 +2"); }
+      const woodAdded = addRes(state, "wood", 2);
+      const fiberAdded = addRes(state, "fiber", 2);
+      const lines = [
+        woodAdded > 0 ? `木材 +${woodAdded}` : "木材：背包已满",
+        fiberAdded > 0 ? `线材 +${fiberAdded}` : "线材：背包已满"
+      ];
+      if (roll(state, 0.5)) {
+        const waterAdded = addRes(state, "water", 2);
+        lines.push(waterAdded > 0 ? `淡水 +${waterAdded}` : "淡水：背包已满");
+      }
       push("supply", "海浪送来的物资", "退潮时，海浪把一些东西推上了沙滩。", lines, "good");
       log(state, `海浪送来了物资：${lines.join("、")}。`, "good");
     }
@@ -849,16 +986,24 @@
     for (let i = 0; i < state.traps; i++) {
       if (!roll(state, M.trapChance)) continue;
       const prey = roll(state, D.trapPrey[0].chance) ? D.trapPrey[0] : D.trapPrey[1];
-      addFoodStack(state, {
+      const meatAdded = addFoodStack(state, {
         kind: "meat", label: prey.label, grade: prey.meatGrade, preserve: "raw",
         count: prey.meatQty, acquiredDay: state.day + 1, shelfLife: D.foods.shelfLife.rawMeat
       });
-      addRes(state, "hide", prey.hideQty);
-      state.stats.trapsCaught += prey.meatQty;
-      state.stats.hides += prey.hideQty;
-      state.stats.meat += prey.meatQty;
-      push("trap", "陷阱有收获", `陷阱里传来了动静：一只${prey.name}落网了。`, [`${prey.label} ×${prey.meatQty}（${prey.meatGrade} 级）`, `兽皮 ×${prey.hideQty}`], "good");
-      log(state, `陷阱捕获${prey.name}：${prey.label} ×${prey.meatQty}，兽皮 ×${prey.hideQty}。`, "good");
+      const hideAdded = addRes(state, "hide", prey.hideQty);
+      state.stats.trapsCaught += meatAdded;
+      state.stats.hides += hideAdded;
+      state.stats.meat += meatAdded;
+      if (meatAdded === 0 && hideAdded === 0) {
+        push("trap", "陷阱有收获", `陷阱里传来了动静：一只${prey.name}落网了，但背包已经满了。`, ["背包已满，没能带回收获"], "neutral");
+        log(state, `陷阱捕获${prey.name}，但背包已满，没能带回。`, "bad");
+      } else {
+        const trapLines = [`${prey.label} ×${meatAdded}（${prey.meatGrade} 级）`];
+        if (hideAdded > 0) trapLines.push(`兽皮 ×${hideAdded}`);
+        if (meatAdded < prey.meatQty || hideAdded < prey.hideQty) trapLines.push("背包已满，多出的部分没能带回");
+        push("trap", "陷阱有收获", `陷阱里传来了动静：一只${prey.name}落网了。`, trapLines, "good");
+        log(state, `陷阱捕获${prey.name}：${prey.label} ×${meatAdded}，兽皮 ×${hideAdded}。`, "good");
+      }
     }
 
     // 9. 食物腐坏（只处理今晚到期、且不是今晚新捕获的）
@@ -941,16 +1086,48 @@
         state.day += 1;
         state.ap = M.apPerDay - (isDepressed(state) ? 1 : 0);
         state.huntOffers = generateHuntOffers(state);
-        if (state.day === 4 && !state.flags.wreckDone) state.pendingEvent = "wreckedBoat";
+        scheduleMorningEvent(state);
       }
     }
     return { ok: true, endedDay, steps, over: state.over || null };
+  }
+
+  function isRandomEventEligible(state, ev) {
+    if (!ev.random) return false;
+    if (ev.id === "fever" && state.status.sickness) return false;
+    if ((ev.id === "scratch" || ev.id === "tracks") && state.status.injury) return false;
+    if (ev.id === "berries" && state.status.sickness) return false;
+    return true;
+  }
+  function scheduleMorningEvent(state) {
+    if (state.day === 4 && !state.flags.wreckDone) {
+      state.pendingEvent = "wreckedBoat";
+      return;
+    }
+    if (state.day < (M.randomEventMinDay || 2)) return;
+    const history = Array.isArray(state.flags.eventHistory) ? state.flags.eventHistory : [];
+    const candidates = Object.values(D.events).filter(ev => isRandomEventEligible(state, ev) && !history.includes(ev.id));
+    if (!candidates.length) return;
+    if (rand(state) < M.randomEventChance) {
+      state.pendingEvent = pick(state, candidates).id;
+    }
   }
 
   // ------------------------------ 事件 ------------------------------
   function getPendingEvent(state) {
     if (!state.pendingEvent) return null;
     return D.events[state.pendingEvent] || null;
+  }
+  function getEventChoiceChance(state, eventId, choiceId) {
+    const ev = D.events[eventId];
+    const choice = ev && ev.choices.find(c => c.id === choiceId);
+    if (!choice) return 0;
+    if (eventId === "tracks" && choiceId === "track") {
+      if (state.status.injury) return 0;
+      if (!hasAnyWeapon(state)) return 0.10;
+      return clamp(0.35 + getWeaponBonus(state) + getHuntTrainingBonus(state), 0.15, 0.90);
+    }
+    return choice.chance || 0;
   }
   function resolveEvent(state, choiceId) {
     const ev = getPendingEvent(state);
@@ -959,38 +1136,263 @@
     const choice = ev.choices.find(c => c.id === choiceId);
     if (!choice) return failure("未知选项。", "无法处理");
     let title, text, lines, tone, icon = "supply";
-    if (ev.id === "wreckedBoat" && choiceId === "surface") {
-      addRes(state, "wood", 2); addRes(state, "fiber", 2); addRes(state, "water", 1);
+    const complete = () => {
+      state.pendingEvent = null;
+      if (ev.id === "wreckedBoat") state.flags.wreckDone = true;
+      else {
+        if (!Array.isArray(state.flags.eventHistory)) state.flags.eventHistory = [];
+        if (!state.flags.eventHistory.includes(ev.id)) state.flags.eventHistory.push(ev.id);
+      }
       state.stats.events += 1;
+      log(state, `事件「${ev.title}」：${title}。`, tone === "bad" ? "bad" : "good");
+      return { ok: true, title, text, lines: lines.filter(Boolean), tone, icon, over: state.over || null, eventId: ev.id, choiceId };
+    };
+    const gainRes = (entries) => {
+      let lost = false;
+      for (const [key, n, label] of entries) {
+        const added = addRes(state, key, n);
+        if (added > 0) lines.push(`${label} +${added}`);
+        if (added < n) lost = true;
+      }
+      if (lost) lines.push("背包已满，没能带走全部物资");
+    };
+    const gainFood = (opts, label) => {
+      const added = addFoodStack(state, opts);
+      if (added > 0) lines.push(`${label} +${added}`);
+      if (added < opts.count) lines.push(added > 0 ? "背包已满，多出的部分没能带走" : "背包已满，没能带走");
+      return added;
+    };
+    const markSick = () => {
+      if (!state.status.sickness) state.status.sickness = { daysLeft: 4 };
+    };
+    const markInjury = (hpLoss, cause) => {
+      if (hpLoss > 0) {
+        applyDamage(state, hpLoss, cause);
+        lines.push(`体力 −${hpLoss}`);
+      }
+      if (!state.over) {
+        if (!state.status.injury) state.status.injury = { daysLeft: 3 };
+        lines.push("负伤 3 天");
+      } else {
+        lines.push(`死因：${cause}`);
+      }
+    };
+
+    if (ev.id === "wreckedBoat" && choiceId === "surface") {
+      lines = [];
+      gainRes([["wood", 2, "木材"], ["fiber", 2, "线材"], ["water", 1, "淡水"]]);
       title = "稳妥的收获";
       text = "你把能拿的东西都搬回了营地。虽然没有惊喜，但足够撑过接下来几天。";
-      lines = ["木材 +2", "线材 +2", "淡水 +1"];
       tone = "good";
-      log(state, "搜刮了旧船的表层物资：木材 +2、线材 +2、淡水 +1。", "good");
     } else if (ev.id === "wreckedBoat" && choiceId === "risky") {
-      state.stats.events += 1;
-      if (roll(state, choice.chance)) {
-        addRes(state, "wood", 3); addRes(state, "stone", 2); addRes(state, "bandage", 1); addRes(state, "antibiotic", 1);
+      lines = [];
+      if (roll(state, getEventChoiceChance(state, ev.id, choiceId))) {
+        gainRes([["wood", 3, "木材"], ["stone", 2, "石材"], ["bandage", 1, "绷带"], ["antibiotic", 1, "抗生素"]]);
         title = "底舱的宝藏";
         text = "你撬开了腐朽的木板，底舱里竟然还藏着一只干燥的补给箱。";
-        lines = ["木材 +3", "石材 +2", "绷带 +1", "抗生素 +1"];
         tone = "good";
-        log(state, "冒险撬开旧船底舱，找到了补给箱：木材 +3、石材 +2、绷带 +1、抗生素 +1。", "good");
       } else {
-        addRes(state, "wood", 1);
+        gainRes([["wood", 1, "木材"]]);
         applyDamage(state, 10, "冒险受伤");
+        lines.push("体力 −10");
+        if (state.over) lines.push("死因：冒险受伤");
         title = "底舱塌了";
         text = state.over ? "腐朽的木板突然塌落，你被压在下面，再也没能站起来。" : "腐朽的木板突然塌落，你被砸中，只抢出一根还能用的木料。";
-        lines = ["体力 −10", "木材 +1", state.over ? "死因：冒险受伤" : null];
         tone = "bad";
-        log(state, "撬底舱时木板塌落，体力 −10，只拿到木材 +1。", "bad");
+      }
+    } else if (ev.id === "storm" && choiceId === "reinforce") {
+      lines = [];
+      if (state.shelter >= 1) {
+        const oldStress = state.stress;
+        state.stress = clamp(state.stress - 5, 0, 100);
+        if (oldStress > state.stress) lines.push(`压力 −${oldStress - state.stress}`);
+        title = "暴雨之夜";
+        text = "你检查了披屋的棚顶，又加固了两处绳索。风雨再大，屋檐下始终是干燥的。";
+        tone = "good";
+        icon = "shelter";
+      } else if ((state.res.wood || 0) >= 2) {
+        state.res.wood -= 2;
+        lines.push("木材 −2");
+        title = "临时雨棚";
+        text = "你用木材压住棚布，勉强搭出一个能遮雨的角落。雨点砸在棚布上，但没淋到你。";
+        tone = "good";
+        icon = "shelter";
+      } else {
+        applyDamage(state, 6, "暴雨受寒");
+        lines.push("体力 −6");
+        if (!state.over && roll(state, 0.35)) {
+          markSick();
+          lines.push("生病 4 天");
+        }
+        if (state.over) lines.push("死因：暴雨受寒");
+        title = "雨夜难熬";
+        text = state.over ? "冰冷的雨水带走了你最后一点体温，你没能等到天亮。" : "没有居所也没有多余的木料，你只能缩在岩壁下淋了一夜雨。";
+        tone = "bad";
+      }
+    } else if (ev.id === "storm" && choiceId === "endure") {
+      lines = [];
+      if (roll(state, getEventChoiceChance(state, ev.id, choiceId))) {
+        title = "暴雨之夜";
+        text = "你裹紧衣服缩在背风处，冷得发抖，但总算挨到了天亮。";
+        tone = "neutral";
+      } else {
+        applyDamage(state, 4, "暴雨受寒");
+        lines.push("体力 −4");
+        if (!state.over && roll(state, 0.5)) {
+          markSick();
+          lines.push("生病 4 天");
+        }
+        if (state.over) lines.push("死因：暴雨受寒");
+        title = "雨夜难熬";
+        text = "雨水顺着衣领往下灌，你熬到天亮时已经浑身发冷。";
+        tone = "bad";
+      }
+    } else if (ev.id === "fever" && (choiceId === "herbal" || choiceId === "antibiotic")) {
+      lines = [];
+      const key = choiceId === "herbal" ? "herb" : "antibiotic";
+      const label = choiceId === "herbal" ? "草药" : "抗生素";
+      if ((state.res[key] || 0) > 0) {
+        state.res[key] -= 1;
+        lines.push(`${label} −1`);
+        title = "热度退了";
+        text = choiceId === "herbal" ? "苦涩的药汁喝下去，汗水慢慢发出来，热度退了。" : "药片吞下去，发热和酸痛很快退去。";
+        tone = "good";
+        icon = choiceId === "herbal" ? "herb" : "medicine";
+      } else if (roll(state, 0.5)) {
+        markSick();
+        lines.push("生病 4 天");
+        title = "退烧失败";
+        text = `背包里没有${label}。你烧了一整夜，天亮时已经病倒了。`;
+        tone = "bad";
+        icon = "sick";
+      } else {
+        title = "退烧失败";
+        text = `背包里没有${label}。你多喝了些热水，熬到天亮时热度终于退了一些。`;
+        tone = "neutral";
+        icon = "sick";
+      }
+    } else if (ev.id === "fever" && choiceId === "endure") {
+      lines = [];
+      if (roll(state, getEventChoiceChance(state, ev.id, choiceId))) {
+        title = "扛过去了";
+        text = "你硬扛了一夜，天亮时热度退了下去。";
+        tone = "neutral";
+        icon = "sick";
+      } else {
+        markSick();
+        lines.push("生病 4 天");
+        title = "病倒了";
+        text = "高热一直没有退，天亮时你已经开始发抖、咳嗽。";
+        tone = "bad";
+        icon = "sick";
+      }
+    } else if (ev.id === "scratch" && choiceId === "wash") {
+      lines = [];
+      if (roll(state, getEventChoiceChance(state, ev.id, choiceId))) {
+        title = "伤口冲洗干净";
+        text = "清水冲掉了泥和碎叶，伤口没有再恶化。";
+        tone = "good";
+      } else {
+        markInjury(4, "伤口发炎");
+        title = "伤口发炎";
+        text = "没有包扎的伤口沾了泥水，很快就红肿发热。";
+        tone = "bad";
+        icon = "injury";
+      }
+    } else if (ev.id === "scratch" && (choiceId === "bandage" || choiceId === "herb")) {
+      lines = [];
+      const key = choiceId;
+      const label = choiceId === "bandage" ? "绷带" : "草药";
+      if ((state.res[key] || 0) > 0) {
+        state.res[key] -= 1;
+        lines.push(`${label} −1`);
+        title = "伤口处理好了";
+        text = choiceId === "bandage" ? "你用绷带把伤口包好，至少不再怕沾上泥水。" : "你把草药敷在伤口上，清凉的汁液让疼痛慢慢退去。";
+        tone = "good";
+        icon = choiceId === "bandage" ? "bandage" : "herb";
+      } else if (roll(state, 0.75)) {
+        title = "草草包扎";
+        text = `背包里没有${label}，你只好用衣角草草裹住伤口。暂时没有大碍。`;
+        tone = "neutral";
+      } else {
+        markInjury(4, "伤口发炎");
+        title = "伤口发炎";
+        text = `背包里没有${label}，伤口沾了泥水，很快就红肿发热。`;
+        tone = "bad";
+        icon = "injury";
+      }
+    } else if (ev.id === "tracks" && choiceId === "avoid") {
+      lines = [];
+      title = "绕开兽径";
+      text = "你放轻脚步绕开了那片灌木，回到营地时又检查了一遍陷阱。";
+      tone = "neutral";
+      icon = "paw";
+      if ((state.traps || 0) > 0) {
+        if (roll(state, 0.4)) {
+          gainRes([["hide", 1, "兽皮"]]);
+          text = "你放轻脚步绕开了那片灌木，回到营地时在陷阱边捡到一块被撕下的兽皮。";
+        } else {
+          lines.push("陷阱里暂时没有新的收获");
+        }
+      }
+    } else if (ev.id === "tracks" && choiceId === "track") {
+      lines = [];
+      if (state.status.injury) {
+        title = "带伤追猎";
+        text = "你刚迈出两步，伤处就疼得厉害，只好放弃追踪。";
+        tone = "neutral";
+        icon = "injury";
+      } else if (roll(state, getEventChoiceChance(state, ev.id, choiceId))) {
+        gainFood({
+          kind: "meat", label: "猎物肉", grade: "B", preserve: "raw",
+          count: 3, acquiredDay: state.day, shelfLife: D.foods.shelfLife.rawMeat
+        }, "猎物肉");
+        gainRes([["hide", 2, "兽皮"]]);
+        title = "追踪得手";
+        text = "你顺着蹄印追进林子深处，终于在一处矮坡前堵住了那头野兽。";
+        tone = "good";
+        icon = "meat";
+      } else {
+        markInjury(12, "追踪受伤");
+        title = "追猎失手";
+        text = "你低估了那头野兽，被它反身撞倒在地。";
+        tone = "bad";
+        icon = "injury";
+      }
+    } else if (ev.id === "berries" && choiceId === "safe") {
+      lines = [];
+      const added = gainFood({
+        kind: "fruit", label: "野果", grade: "-", preserve: "fresh",
+        count: 1, acquiredDay: state.day, shelfLife: D.foods.shelfLife.fruit
+      }, "野果");
+      title = "只采认识的";
+      text = "你没有碰那些陌生的紫黑浆果，只把旁边认识的野果摘了下来。";
+      tone = added > 0 ? "good" : "neutral";
+      icon = "fruit";
+    } else if (ev.id === "berries" && choiceId === "taste") {
+      lines = [];
+      if (roll(state, getEventChoiceChance(state, ev.id, choiceId))) {
+        gainFood({
+          kind: "fruit", label: "野果", grade: "-", preserve: "fresh",
+          count: 2, acquiredDay: state.day, shelfLife: D.foods.shelfLife.fruit
+        }, "野果");
+        title = "酸甜的惊喜";
+        text = "你小心地尝了一颗，酸甜的汁水在嘴里爆开。看来这些果子没有毒。";
+        tone = "good";
+        icon = "fruit";
+      } else {
+        markSick();
+        state.stress = clamp(state.stress + 5, 0, 100);
+        lines.push("压力 +5");
+        title = "吃坏了肚子";
+        text = "浆果的涩味在舌根化开，没过多久你的胃就开始绞痛。";
+        tone = "bad";
+        icon = "sick";
       }
     } else {
       return failure("未知选项。", "无法处理");
     }
-    state.pendingEvent = null;
-    state.flags.wreckDone = true;
-    return { ok: true, title, text, lines: lines.filter(Boolean), tone, icon, over: state.over || null, eventId: ev.id, choiceId };
+    return complete();
   }
 
   return {
@@ -1001,6 +1403,11 @@
     hasAnyWeapon,
     getWeaponBonus,
     getCombatTierValue,
+    getHuntTrainingBonus,
+    getArmorBonus,
+    getInventoryCap,
+    getInventoryUsed,
+    getInventoryFree,
     getTrapMax,
     isMalnourished,
     isAnxious,
@@ -1026,6 +1433,7 @@
     doAction,
     finishDay,
     getPendingEvent,
+    getEventChoiceChance,
     resolveEvent,
     hashSeed
   };

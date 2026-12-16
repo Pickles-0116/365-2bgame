@@ -7,6 +7,12 @@ const D = require("../src/js/data.js");
 const R = require("../src/js/rules.js");
 const { decide, chooseMeal } = require("./autoplayer.js");
 
+function resolvePendingEvent(s) {
+  const ev = R.getPendingEvent(s);
+  if (!ev || !ev.choices || !ev.choices.length) return { ok: false, title: "无法读取事件选项" };
+  return R.resolveEvent(s, ev.choices[0].id);
+}
+
 function runOne(seed) {
   const s = R.createNewGame(seed);
   const usage = {};
@@ -14,7 +20,8 @@ function runOne(seed) {
   let illegal = null;
   while (!s.over && guard++ < 3000) {
     if (s.pendingEvent) {
-      R.resolveEvent(s, "surface");
+      const evRes = resolvePendingEvent(s);
+      if (!evRes.ok) { illegal = { type: "event", event: s.pendingEvent, res: evRes.text, day: s.day }; break; }
       continue;
     }
     const d = decide(s, R, D);
@@ -82,7 +89,8 @@ if (!isTrace) {
     console.log("winner averages", JSON.stringify({
       hp: avg(s => s.hp), water: avg(s => s.res.water), wood: avg(s => s.res.wood), foodStacks: avg(s => s.foods.reduce((a, b) => a + b.count, 0)),
       meals: avg(s => s.stats.meals), hunts: avg(s => s.stats.huntsWon), builds: avg(s => s.stats.builds), toolsCrafted: avg(s => s.stats.toolsCrafted),
-      nightRaids: avg(s => s.stats.nightRaids), trapsCaught: avg(s => s.stats.trapsCaught), smoked: avg(s => s.stats.smoked)
+      nightRaids: avg(s => s.stats.nightRaids), trapsCaught: avg(s => s.stats.trapsCaught), smoked: avg(s => s.stats.smoked),
+      events: avg(s => s.stats.events), randomEvents: avg(s => (s.flags.eventHistory || []).length), warehouse: avg(s => (s.warehouse ? 1 : 0))
     }));
   }
   const actionTotals = {};
@@ -97,7 +105,15 @@ if (isTrace) {
   console.log("origin", R.getOrigin(s).name, "tools", s.fireToolId, s.forageToolId, s.survivalToolId);
   let guard = 0;
   while (!s.over && guard++ < 3000) {
-    if (s.pendingEvent) { console.log("-- event", s.pendingEvent); R.resolveEvent(s, "surface"); continue; }
+    if (s.pendingEvent) {
+      const eventId = s.pendingEvent;
+      const ev = R.getPendingEvent(s);
+      const choiceId = ev && ev.choices[0] ? ev.choices[0].id : null;
+      const evRes = choiceId ? R.resolveEvent(s, choiceId) : { ok: false, text: "没有事件选项" };
+      console.log(`-- event day ${s.day} ${eventId} choice=${choiceId} => ${evRes.ok ? evRes.title + " | " + (evRes.lines || []).join(",") : "FAIL " + evRes.text}`);
+      if (!evRes.ok) break;
+      continue;
+    }
     const d = decide(s, R, D);
     if (d.type === "endDay") {
       const meal = chooseMeal(s, R);

@@ -357,6 +357,36 @@ img { user-select: none; -webkit-user-drag: none; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .panel-kicker { font-size: .71rem; font-weight: 800; letter-spacing: .16em; color: var(--coral-dark); }
 .panel-note { overflow: hidden; font-size: .66rem; color: var(--ink-faint); text-overflow: ellipsis; white-space: nowrap; }
+.panel-head-tools { display: flex; align-items: center; gap: 6px; }
+.panel-mini {
+  padding: 2px 7px;
+  border: 1px solid rgba(47, 42, 36, .22);
+  border-radius: 999px;
+  background: #f5ead6;
+  color: #6b4b33;
+  font-family: inherit;
+  font-size: .62rem;
+  font-weight: 800;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.panel-mini:hover { background: #fff8ea; }
+.bag-cap-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -2px 0 7px;
+  padding: 5px 8px;
+  border: 1px solid rgba(47, 42, 36, .14);
+  border-radius: 8px;
+  background: rgba(236, 223, 198, .44);
+  color: #6b5744;
+  font-size: .65rem;
+}
+.bag-cap-row b { color: #3c2d21; font-size: .72rem; }
+.bag-cap-row.is-near { border-color: rgba(202, 150, 50, .5); background: #f6e7c3; color: #7b5a1a; }
+.bag-cap-row.is-full { border-color: rgba(199, 74, 50, .5); background: #f6dccf; color: #8a3320; }
 
 /* ---------- 求生者 ---------- */
 .origin-tag {
@@ -555,7 +585,7 @@ img { user-select: none; -webkit-user-drag: none; }
 .obj-shelter { left: 28%; bottom: 13%; z-index: 2; width: 33%; }
 .obj-smoke-rack { left: 64%; bottom: 10%; z-index: 3; width: 17%; }
 .obj-trap { left: 21%; bottom: 8%; z-index: 4; width: 8%; }
-.obj-survivor { left: 33.8%; bottom: 2.8%; z-index: 4; width: 14.5%; }
+.obj-survivor { left: 33.8%; bottom: 2.8%; z-index: 4; height: 53.5%; width: auto; max-width: 18%; object-fit: contain; object-position: bottom center; }
 .obj-fire { left: 47.5%; bottom: 6.5%; z-index: 5; width: 13.5%; }
 .obj-woodpile { left: 8.5%; bottom: 10%; z-index: 3; width: 13%; }
 .obj-fire.is-visible { animation: fireFlicker 2.2s ease-in-out infinite alternate; }

@@ -11,6 +11,7 @@
   assets/art/scenes/jungle.webp   1200×720
   assets/art/scenes/reef.webp     1200×720
   assets/art/events/wrecked-boat.webp 900×520
+  assets/art/events/storm.webp    900×520
 """
 from pathlib import Path
 from PIL import Image, ImageOps
@@ -26,6 +27,7 @@ JOBS = [
     ("jungle-arena-bay-middle-b.png", "scenes/jungle.webp", (1200, 720), (0.5, 0.72), 88),
     ("hawaiian-tropical-beach-background.png", "scenes/reef.webp", (1200, 720), (0.5, 0.5), 88),
     ("sandy-atoll-with-shipwreck-parts.png", "events/wrecked-boat.webp", (900, 520), (0.58, 0.45), 88),
+    ("stormy-island-menu-background.png", "events/storm.webp", (900, 520), (0.5, 0.5), 88),
 ]
 
 

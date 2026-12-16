@@ -77,7 +77,10 @@
           <section class="panel survivor-panel">
             <div class="panel-head">
               <span class="panel-kicker">求生者</span>
-              <span class="origin-tag" id="origin-tag">—</span>
+              <span class="panel-head-tools">
+                <span class="origin-tag" id="origin-tag">—</span>
+                <button class="panel-mini" type="button" data-cmd="portrait-upload" title="用本地图片替换场景中的求生者">换形象</button>
+              </span>
             </div>
             <div class="origin-name-row">
               <h2 id="origin-name">—</h2>
@@ -221,6 +224,10 @@
               <span class="panel-kicker">背包</span>
               <span class="panel-note" id="seed-label">种子 —</span>
             </div>
+            <div class="bag-cap-row" id="bag-cap-row">
+              <span>容量 <b id="bag-cap">0 / 24</b></span>
+              <span id="bag-cap-note">工具不占容量</span>
+            </div>
             <div class="res-grid" id="res-grid"></div>
           </section>
 
@@ -237,6 +244,7 @@
   </div>
 
   <div id="modal-root"></div>
+  <input type="file" id="survivor-upload" accept="image/png,image/jpeg,image/webp" hidden>
   <div id="toast-root" aria-live="polite"></div>
   <noscript>
     <div class="noscript">这个小游戏需要启用 JavaScript 才能运行。</div>

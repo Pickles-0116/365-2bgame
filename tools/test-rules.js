@@ -22,12 +22,13 @@ function cleanState(originId = "soldier") {
   const s = R.createNewGame(findSeedFor(originId));
   s.day = 1; s.ap = 3; s.location = "camp"; s.over = null; s.pendingEvent = null;
   s.fire = false; s.shelter = 0; s.smokeRack = false; s.traps = 0; s.tent = false; s.pelt = false;
+  s.warehouse = false; s.trainingPost = false; s.rainCollector = false; s.huntTraining = 0;
   s.res = { wood: 0, stone: 0, fiber: 0, herb: 0, water: 0, hide: 0, bandage: 0, antibiotic: 0 };
   s.foods = []; s.nextFoodId = 1;
   s.hp = 100; s.maxHp = 100; s.stress = 0; s.protein = 50; s.fat = 50;
   s.status = { sickness: null, injury: null };
   s.huntOffers = [];
-  s.flags = { wreckDone: true };
+  s.flags = { wreckDone: true, guideSeen: true, eventHistory: [] };
   s.stats = { actions: 0, fruits: 0, herbs: 0, wood: 0, fish: 0, huntsWon: 0, huntsFailed: 0, meat: 0, hides: 0, meals: 0, smoked: 0, builds: 0, toolsCrafted: 0, fireLights: 0, waterBoiled: 0, nightRaids: 0, raidsWon: 0, trapsCaught: 0, events: 0 };
   s.journal = [];
   s.abilities = { plant: 0.5, meat: 0.5, purify: 0.5, fire: 0.5, defense: 0.5, building: 0.5, crafting: 0.5 };
@@ -121,6 +122,92 @@ test("新开局带未读新手引导标记，阅读后由界面写入存档", ()
   assert.equal(s.flags.guideSeen, false);
   s.flags.guideSeen = true;
   assert.equal(JSON.parse(JSON.stringify(s)).flags.guideSeen, true);
+});
+test("练习狩猎：低武力出身也能靠练习靶与训练达到狩猎门槛", () => {
+  const s = cleanState("doctor"); s.ap = 3; s.tools = { spear: true }; s.stress = 0; s.huntOffers = ["deer"];
+  assert.ok(R.getHuntChance(s, "deer") < D.meta.huntGate);
+  assert.equal(R.getActionInfo(s, "train").enabled, false);
+  s.res = { ...s.res, wood: 3, fiber: 3, stone: 1 };
+  s.abilities.building = 1;
+  assert.equal(R.getRecipes(s).find(r => r.id === "trainingPost").available, true);
+  s.res = { wood: 0, stone: 0, fiber: 0, herb: 0, water: 0, hide: 0, bandage: 0, antibiotic: 0 };
+  s.trainingPost = true;
+  for (let i = 0; i < 3; i++) {
+    s.ap = 3;
+    const res = R.doAction(s, "train");
+    assert.equal(res.ok, true); assert.equal(res.tone, "good");
+    assert.equal(s.huntTraining, i + 1);
+  }
+  assert.ok(R.getHuntChance(s, "deer") >= D.meta.huntGate - 1e-9);
+  s.ap = 3;
+  assert.equal(R.getActionInfo(s, "train").enabled, false);
+});
+test("背包容量 24 格：满包时阻止采集；储物仓库扩容到 48 格", () => {
+  const base = cleanState("soldier");
+  assert.equal(R.getInventoryCap(base), 24);
+  assert.equal(R.getInventoryFree(base), 24);
+  const full = cleanState("soldier"); full.res.wood = 24; full.ap = 3;
+  assert.equal(R.getInventoryUsed(full), 24);
+  assert.equal(R.getActionInfo(full, "pickWood").enabled, false);
+  const fail = R.doAction(full, "pickWood");
+  assert.equal(fail.ok, false); assert.equal(full.res.wood, 24);
+  const partial = cleanState("soldier"); partial.res.wood = 23; partial.ap = 3;
+  assert.equal(R.doAction(partial, "pickWood").ok, true);
+  assert.equal(partial.res.wood, 24);
+  const w = cleanState("soldier"); w.abilities.building = 1; w.ap = 3;
+  w.res = { wood: 5, stone: 3, fiber: 3, herb: 0, water: 0, hide: 0, bandage: 0, antibiotic: 0 };
+  const wr = R.doAction(w, "craft", { recipeId: "warehouse" });
+  assert.equal(wr.tone, "good"); assert.equal(w.warehouse, true);
+  assert.equal(R.getInventoryCap(w), 48); assert.equal(R.getInventoryUsed(w), 0);
+});
+test("兽皮闭环：护甲、皮毯可用兽皮制作并提供效果；弓箭可制作", () => {
+  const s = cleanState("soldier"); s.abilities.crafting = 1; s.ap = 3;
+  s.res = { wood: 0, stone: 0, fiber: 2, herb: 0, water: 0, hide: 2, bandage: 0, antibiotic: 0 };
+  assert.equal(R.getRecipes(s).find(r => r.id === "armor").available, true);
+  const ar = R.doAction(s, "craft", { recipeId: "armor" });
+  assert.equal(ar.tone, "good"); assert.equal(R.hasTool(s, "armor"), true);
+  assert.ok(R.getArmorBonus(s) > 0);
+  const p = cleanState("soldier"); p.abilities.crafting = 1; p.ap = 3;
+  p.res = { wood: 0, stone: 0, fiber: 2, herb: 0, water: 0, hide: 3, bandage: 0, antibiotic: 0 };
+  assert.equal(R.getRecipes(p).find(r => r.id === "pelt").available, true);
+  const pr = R.doAction(p, "craft", { recipeId: "pelt" });
+  assert.equal(pr.tone, "good"); assert.equal(p.pelt, true);
+  assert.equal(R.getRecipes(p).find(r => r.id === "pelt").available, false);
+  const b = cleanState("soldier"); b.abilities.crafting = 1; b.ap = 3;
+  b.res = { wood: 2, stone: 1, fiber: 3, herb: 0, water: 0, hide: 0, bandage: 0, antibiotic: 0 };
+  assert.equal(R.getRecipes(b).find(r => r.id === "bow").available, true);
+  const br = R.doAction(b, "craft", { recipeId: "bow" });
+  assert.equal(br.tone, "good"); assert.equal(R.hasTool(b, "bow"), true);
+});
+test("绷带应急包扎：无伤但体力未满时可用，满血时不可用", () => {
+  const s = cleanState("soldier"); s.hp = 50; s.maxHp = 100; s.res.bandage = 1; s.ap = 3;
+  s.status = { sickness: null, injury: null };
+  const opt = R.getTreatOptions(s).find(o => o.method === "fieldDressing");
+  assert.ok(opt && opt.available);
+  const res = R.doAction(s, "treat", { method: "fieldDressing" });
+  assert.equal(res.tone, "good"); assert.equal(s.hp, 62); assert.equal(s.res.bandage, 0);
+  const full = cleanState("soldier"); full.res.bandage = 1;
+  assert.equal(R.getTreatOptions(full).some(o => o.method === "fieldDressing"), false);
+});
+test("随机事件闭环：擦伤用绷带、发热用抗生素，消耗物品并记录事件历史", () => {
+  const s = cleanState("doctor"); s.pendingEvent = "scratch"; s.flags.eventHistory = []; s.res.bandage = 1;
+  const r = R.resolveEvent(s, "bandage");
+  assert.equal(r.ok, true); assert.equal(s.res.bandage, 0); assert.equal(s.status.injury, null);
+  assert.ok(s.flags.eventHistory.includes("scratch")); assert.equal(s.pendingEvent, null);
+  const f = cleanState("doctor"); f.pendingEvent = "fever"; f.res.antibiotic = 1; f.flags.eventHistory = [];
+  const fr = R.resolveEvent(f, "antibiotic");
+  assert.equal(fr.ok, true); assert.equal(f.res.antibiotic, 0); assert.equal(f.status.sickness, null);
+  assert.ok(f.flags.eventHistory.includes("fever"));
+});
+test("兽踪事件追猎成功率会随武器与狩猎训练提高", () => {
+  const s = cleanState("doctor"); s.tools = {};
+  const unarmed = R.getEventChoiceChance(s, "tracks", "track");
+  s.tools = { spear: true };
+  const armed = R.getEventChoiceChance(s, "tracks", "track");
+  s.huntTraining = 3;
+  const trained = R.getEventChoiceChance(s, "tracks", "track");
+  assert.ok(armed > unarmed); assert.ok(trained > armed);
+  assert.equal(R.getEventChoiceChance(s, "wreckedBoat", "risky"), 0.65);
 });
 test("陷阱：无需判定，猎人上限 2 个，其他人 1 个", () => {
   const s = cleanState("hunter"); s.res.wood = 9; s.abilities.crafting = 0;

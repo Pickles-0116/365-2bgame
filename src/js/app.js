@@ -8,6 +8,8 @@
   const D = window.GAME_DATA;
   const R = window.IslandRules;
   const ICONS = "assets/art/icons/";
+  const DEFAULT_SURVIVOR_SRC = "assets/art/objects/survivor.webp";
+  const CUSTOM_SURVIVOR_KEY = D.meta.customSurvivorKey || "island365_custom_survivor_v1";
   const $ = (sel, root) => (root || document).querySelector(sel);
   const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
   const icon = (name, cls) => `<img class="ico ${cls || ""}" src="${ICONS}${name}.svg" alt="">`;
@@ -38,6 +40,13 @@
       if (!raw) return null;
       const st = JSON.parse(raw);
       if (!st || st.version !== D.meta.saveVersion || st.over) return null;
+      // 旧存档兼容：补齐新增的进度字段，避免升级后继续游戏报错。
+      if (st.huntTraining === undefined) st.huntTraining = 0;
+      if (st.warehouse === undefined) st.warehouse = false;
+      if (st.trainingPost === undefined) st.trainingPost = false;
+      if (st.rainCollector === undefined) st.rainCollector = false;
+      if (!st.flags) st.flags = { wreckDone: false, guideSeen: false, eventHistory: [] };
+      if (!Array.isArray(st.flags.eventHistory)) st.flags.eventHistory = [];
       return st;
     } catch (err) {
       return null;
@@ -121,6 +130,67 @@
       el.style.transition = "opacity .2s ease, transform .2s ease";
       setTimeout(() => el.remove(), 240);
     }, 3000);
+  }
+
+  /* 角色外观：允许玩家用本地图片替换场景中的求生者，只保存在本机浏览器。 */
+  function applyCustomSurvivor() {
+    const img = $("#obj-survivor");
+    if (!img) return;
+    let custom = null;
+    try { custom = localStorage.getItem(CUSTOM_SURVIVOR_KEY); } catch (err) { custom = null; }
+    img.src = custom || DEFAULT_SURVIVOR_SRC;
+  }
+  function resetCustomSurvivor() {
+    try { localStorage.removeItem(CUSTOM_SURVIVOR_KEY); } catch (err) { /* 忽略 */ }
+    applyCustomSurvivor();
+    showToast("已恢复默认人物形象。", "good");
+  }
+  function handleSurvivorUpload(file) {
+    if (!file) return;
+    if (!/^image\//.test(file.type)) {
+      showToast("请选择图片文件（PNG / JPG / WebP）。", "bad");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => showToast("图片读取失败。", "bad");
+    reader.onload = () => {
+      const pic = new Image();
+      pic.onerror = () => showToast("这张图片无法解码，请换一张试试。", "bad");
+      pic.onload = () => {
+        const maxHeight = 900;
+        const scale = Math.min(1, maxHeight / pic.height);
+        const w = Math.max(1, Math.round(pic.width * scale));
+        const h = Math.max(1, Math.round(pic.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        canvas.getContext("2d").drawImage(pic, 0, 0, w, h);
+        let data;
+        try { data = canvas.toDataURL("image/webp", 0.88); } catch (err) { data = ""; }
+        if (!data || !data.startsWith("data:image/webp")) data = canvas.toDataURL("image/png");
+        try {
+          localStorage.setItem(CUSTOM_SURVIVOR_KEY, data);
+        } catch (err) {
+          showToast("图片太大，浏览器无法保存。请换一张更小的图片。", "bad");
+          return;
+        }
+        applyCustomSurvivor();
+        showToast("人物形象已替换，下次打开页面也会保留。", "good");
+      };
+      pic.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+  function bindPortraitUploader() {
+    const input = $("#survivor-upload");
+    if (input) {
+      input.addEventListener("change", () => {
+        const file = input.files && input.files[0];
+        handleSurvivorUpload(file);
+        input.value = "";
+      });
+    }
+    applyCustomSurvivor();
   }
 
   function hideOutcome() {
@@ -448,6 +518,7 @@
     if (R.isMalnourished(S)) chips.push(`<span class="chip chip-warn">${icon("fat")}营养不良 · 回血减半</span>`);
     if (S.stress >= 90) chips.push(`<span class="chip chip-bad">${icon("stress")}抑郁 · 次日行动点或 −1</span>`);
     else if (S.stress >= 70) chips.push(`<span class="chip chip-warn">${icon("stress")}不安 · 生火/钓鱼/采摘 ×0.9</span>`);
+    if (S.trainingPost) chips.push(`<span class="chip chip-info">${icon("paw")}狩猎训练 ${S.huntTraining || 0}/${D.meta.huntTrainingMax} · +${pct(R.getHuntTrainingBonus(S))}</span>`);
     if (!chips.length) chips.push(`<span class="chip chip-ok">${icon("check")}状态良好</span>`);
     $("#status-chips").innerHTML = chips.join("");
   }
@@ -490,6 +561,7 @@
     } else {
       rows.push(`<li class="is-neutral">${icon("fire")}<span><b>火种</b>：未点燃，不能煮水、烤熟生食或享受篝火安神。</span></li>`);
     }
+    if (S.rainCollector) rows.push(`<li class="is-good">${icon("water")}<span><b>集雨器</b>：入夜后会自动收集 1 份淡水。</span></li>`);
     if (S.ap <= 0) rows.push(`<li class="is-warn">${icon("sleep")}<span><b>行动点</b>：已经用尽，点击「结束今日」安排晚餐。</span></li>`);
     $("#tonight-list").innerHTML = rows.join("");
   }
@@ -624,6 +696,15 @@
 
   function renderInventory() {
     const prev = ui.prevRes;
+    const cap = R.getInventoryCap(S);
+    const used = R.getInventoryUsed(S);
+    $("#bag-cap").textContent = `${used} / ${cap}`;
+    const capRow = $("#bag-cap-row");
+    capRow.classList.toggle("is-full", used >= cap);
+    capRow.classList.toggle("is-near", used < cap && used >= cap - 3);
+    $("#bag-cap-note").textContent = used >= cap
+      ? "已满：建造仓库扩容"
+      : (S.warehouse ? "仓库已扩容 +24" : "工具不占容量 · 仓库可扩容");
     $("#res-grid").innerHTML = D.resourceOrder.map(key => {
       const def = D.resources[key];
       const count = S.res[key] || 0;
@@ -678,10 +759,15 @@
       }
       return warnings[0] + "。";
     }
+    const invCap = R.getInventoryCap(S);
+    const invUsed = R.getInventoryUsed(S);
+    const invFree = invCap - invUsed;
+    if (invFree <= 0) return `背包已满（${invUsed}/${invCap}）：去营地「建造 / 制作」搭储物仓库扩容，或消耗、制作物品腾出空间。`;
     const wood = S.res.wood || 0;
     if (S.shelter < 1 && wood < 3) return `想搭居所还差 ${3 - wood} 木材：点营地浮木堆「拾浮木」（+1），或去丛林「砍柴」（+2，石斧 +3）。`;
     if (!S.fire) return "火种已熄灭：点营地火堆生火后，才能煮水、烤熟生食，并获得篝火安神。";
     if (S.day === 1 && S.stats.actions === 0) return "第一天上岛：先点浮木堆或去丛林砍柴，凑够 3 木材就能在营地「建造 / 制作」里搭居所。";
+    if (invFree <= 3) return `背包快满了（${invUsed}/${invCap}）：去营地搭储物仓库扩容，或先消耗、制作一些物品。`;
     return "每晚消耗 1 淡水、1 份食物，火种续燃需要 1 木材。行动点用完后就安排晚餐入夜。";
   }
 
@@ -808,7 +894,7 @@
 
   function showCraftModal() {
     const rows = R.getRecipes(S);
-    const groups = ["营地", "工具"];
+    const groups = ["营地", "装备", "工具"];
     const containers = groups.map(group => {
       const list = rows.filter(r => r.group === group);
       if (!list.length) return "";
@@ -841,7 +927,7 @@
         <header class="modal-head">
           <p class="eyebrow">营地 · 建造与制作</p>
           <h2>把材料变成工具</h2>
-          <p class="modal-lead">判定失败只会消耗 1 行动点，材料不会损失。居所、熏肉架和陷阱属于营地建筑；石斧、石矛、石刀和鱼竿属于随身工具。</p>
+          <p class="modal-lead">判定失败只会消耗 1 行动点，材料不会损失。居所、仓库、练习靶、集雨器、熏肉架和陷阱属于营地建筑；武器、工具与兽皮护甲、皮毯属于随身装备，不占背包容量。</p>
         </header>
         <div class="modal-body">
           <div class="gather-box">
@@ -867,6 +953,7 @@
     const origin = R.getOrigin(S);
     const offers = R.getHuntOffers(S);
     const weaponBonus = R.getWeaponBonus(S);
+    const trainingBonus = R.getHuntTrainingBonus(S);
     const gate = D.meta.huntGate;
     const weaponText = weaponBonus > 0 ? `武器加成 +${Math.round(weaponBonus * 100)}%` : "没有武器";
     const cards = offers.map(beast => {
@@ -884,7 +971,7 @@
             <span class="tag">皮 ×${beast.hideQty}</span>
           </div>
           <p class="beast-desc">${esc(beast.desc)}</p>
-          <div class="beast-loot">基础反伤 <b>${recoil}</b> 点，实际按弓箭与出身减免<br>剥皮 ${R.hasTool(S, "knife") ? "必定成功" : "70% 成功"}</div>
+          <div class="beast-loot">基础反伤 <b>${recoil}</b> 点，实际按弓箭、兽皮护甲与出身减免<br>剥皮 ${R.hasTool(S, "knife") ? "必定成功" : "70% 成功"}</div>
           <div class="beast-chance ${allowed ? "is-ok" : "is-bad"}">狩猎胜率 ${pct(chance)}${allowed ? "" : " · 不足 55%"}</div>
           <button class="btn btn-primary btn-small" data-cmd="hunt-target" data-arg="${beast.id}" ${canHunt ? "" : "disabled"}>${allowed ? "狩猎 · 1 AP" : "胜率不足"}</button>
         </div>`;
@@ -895,7 +982,7 @@
         <header class="modal-head">
           <p class="eyebrow">丛林 · 狩猎</p>
           <h2>今天遇见了谁？</h2>
-          <p class="modal-lead">狩猎必定消耗 1 行动点。胜率不足 55% 的猎物无法出手；失败会按威胁档反伤并负伤 3 天，期间无法再次狩猎。</p>
+          <p class="modal-lead">狩猎必定消耗 1 行动点。胜率不足 55% 的猎物无法出手；失败会按威胁档反伤并负伤 3 天，期间无法再次狩猎。胜率不够时，可先在营地搭建练习靶，用「练习狩猎」永久提高胜率。</p>
         </header>
         <div class="modal-body">
           <div class="hunt-meta">
@@ -904,6 +991,8 @@
             ${origin.meatBonus ? `<span class="tag tag-grade">屠夫：获肉 +${origin.meatBonus}</span>` : ""}
             ${origin.recoilMult ? `<span class="tag tag-grade">屠夫：反伤 ×${origin.recoilMult}</span>` : ""}
             ${R.hasTool(S, "bow") ? `<span class="tag tag-grade">弓箭：反伤 ×0.75</span>` : ""}
+            ${R.hasTool(S, "armor") ? `<span class="tag tag-grade">兽皮护甲：反伤 ×0.8</span>` : ""}
+            ${trainingBonus > 0 ? `<span class="tag tag-grade">狩猎训练：+${pct(trainingBonus)}</span>` : ""}
           </div>
           <div class="hunt-grid">${cards}</div>
           <p class="hunt-foot-note">${icon("warning")} 狩猎成功获得的生肉只能保存 2 天；有火时可以烤熟再吃，有熏肉架时可以熏制保存 6 天。</p>
@@ -932,20 +1021,20 @@
             </div>
             <div class="option-side">
               <span class="chance-pill ${o.chance >= 0.55 ? "" : "bad"}">${o.chance >= 1 ? "必定成功" : "成功率 " + pct(o.chance)}</span>
-              <button class="btn btn-primary btn-small" data-cmd="treat-method" data-arg="${o.method}" ${canDo ? "" : "disabled"}>治疗 · 1 AP</button>
+              <button class="btn btn-primary btn-small" data-cmd="treat-method" data-arg="${o.method}" ${canDo ? "" : "disabled"}>${o.method === "fieldDressing" ? "包扎" : "治疗"} · 1 AP</button>
             </div>
           </div>`;
       }).join("");
       return `<div class="treat-group"><h4>${esc(label)}</h4><div class="option-list">${cards}</div></div>`;
     };
-    const html = group("injury", "处理负伤") + group("sickness", "处理疾病");
+    const html = group("field", "应急包扎") + group("injury", "处理负伤") + group("sickness", "处理疾病");
     openModal(`
       <section class="modal treat-modal" role="dialog" aria-modal="true" aria-label="治疗">
         ${modalX()}
         <header class="modal-head">
           <p class="eyebrow">营地 · 治疗</p>
           <h2>处理伤势与疾病</h2>
-          <p class="modal-lead">治疗消耗 1 行动点。煎服草药失败时只损失 1 份草药并保留疾病，可以再次尝试。</p>
+          <p class="modal-lead">治疗消耗 1 行动点。绷带可治愈负伤，也可在无伤但体力未满时应急包扎（+${D.meta.fieldDressingHeal} 体力）；抗生素用于治愈疾病。煎服草药失败时只损失 1 份草药并保留疾病。</p>
         </header>
         <div class="modal-body">${html}</div>
         <footer class="modal-foot">
@@ -1106,7 +1195,8 @@
     const ev = R.getPendingEvent(S);
     if (!ev) return;
     const choices = ev.choices.map(c => {
-      const em = c.chance ? `${Math.round(c.chance * 100)}% 成功` : "无风险";
+      const chance = R.getEventChoiceChance(S, ev.id, c.id);
+      const em = chance > 0 ? `${Math.round(chance * 100)}% 成功` : "无风险";
       const detail = c.tone === "risky" ? `<span class="choice-risk">${c.risk}</span>` : `<span class="choice-preview">${esc(c.preview || c.risk)}</span>`;
       return `
         <button class="event-choice ${esc(c.tone || "safe")}" data-cmd="event-choice" data-arg="${esc(c.id)}">
@@ -1185,6 +1275,10 @@
             <h4>${icon("map")}材料与食物在哪里获取</h4>
             <table class="help-table"><tbody>${D.materialSources.map(row => `<tr><td>${icon(row.icon)}${esc(row.name)}</td><td>${esc(row.sources)}</td></tr>`).join("")}</tbody></table>
           </div>
+          <div class="help-sources">
+            <h4>${icon("supply")}背包物品怎么用</h4>
+            <table class="help-table"><tbody>${D.itemUses.map(row => `<tr><td>${icon(row.icon)}${esc(row.name)}</td><td>${esc(row.uses)}</td></tr>`).join("")}</tbody></table>
+          </div>
           <div class="help-grid">
             <div class="help-card">
               <h4>${icon("ap")}每天 3 行动点</h4>
@@ -1204,7 +1298,7 @@
             </div>
             <div class="help-card">
               <h4>${icon("paw")}狩猎与负伤</h4>
-              <p>狩猎需要武器。胜率 = 50% + 武力档与威胁档之差 + 武器加成，上限 95%；胜率不足 55% 不能出手。失败会按威胁档反伤（10/18/30）并负伤 3 天，负伤期间无法狩猎。力量之外，也可以靠陷阱慢慢获得肉和皮。</p>
+              <p>狩猎需要武器。胜率 = 50% + 武力档与威胁档之差 + 武器加成 + 狩猎训练，上限 95%；胜率不足 55% 不能出手。武力较低的出身可以先在营地搭练习靶（需要武器），用「练习狩猎」永久提高胜率，最多 3 次。失败会按威胁档反伤并负伤 3 天；弓箭与兽皮护甲可减免反伤。</p>
             </div>
             <div class="help-card">
               <h4>${icon("heart")}身体与精神</h4>
@@ -1212,19 +1306,31 @@
             </div>
             <div class="help-card">
               <h4>${icon("sick")}疾病与治疗</h4>
-              <p>生病每晚 −10 体力并持续 4 天；春季每天有 3% 概率染病。抗生素可以立即治愈；草药 ×2 可以治病（医生必定成功，其他人需要草木识别判定，失败只消耗 1 份草药）。负伤可用绷带或 1 份草药治疗，治疗消耗 1 AP。</p>
+              <p>生病每晚 −10 体力并持续 4 天；春季每天有 3% 概率染病，部分随机事件也会让人生病。抗生素可以立即治愈；草药 ×2 可以治病（医生必定成功，其他人需要草木识别判定，失败只消耗 1 份草药）。负伤可用绷带或 1 份草药治疗；没有负伤但体力未满时，可用绷带应急包扎恢复 ${D.meta.fieldDressingHeal} 体力。治疗消耗 1 AP。</p>
+            </div>
+            <div class="help-card">
+              <h4>${icon("supply")}背包容量与仓库</h4>
+              <p>材料和食物每 1 份占 1 格，初始 ${D.meta.inventoryBase} 格；工具与装备不占容量。建造储物仓库后容量提升到 ${D.meta.inventoryBase + D.meta.inventoryWarehouseBonus} 格。背包满时采集类行动会提示并无法继续获得资源；部分夜间或事件收获会因空间不足而装不下。</p>
             </div>
             <div class="help-card">
               <h4>${icon("shelter")}建造与判定</h4>
-              <p>建筑和工具制作消耗 1 AP 并需要对应能力判定；失败不损失材料。居所让夜袭伤害从 28 降到 18，并每夜恢复 2 体力；小帐篷每夜恢复 5 体力，皮毯每夜恢复 2 体力，三者可叠加。</p>
+              <p>建筑和工具制作消耗 1 AP 并需要对应能力判定；失败不损失材料。居所让夜袭伤害从 28 降到 18，并每夜恢复 2 体力；仓库扩大背包；练习靶解锁「练习狩猎」；集雨器每夜收集 1 淡水；熏肉架解锁熏制；陷阱每夜概率捕猎。工具与装备（弓箭、兽皮护甲、皮毯等）不占容量，可同时持有。</p>
             </div>
             <div class="help-card">
               <h4>${icon("warning")}夜袭与意外</h4>
-              <p>每晚有 4% 概率发生野兽夜袭，夜袭判定采用武力、武器和防野兽能力；火种、居所与陷阱会改变夜晚的结果。第 4 天早晨，你会遇到一处需要作出选择的旧船残骸。</p>
+              <p>每晚有 4% 概率发生野兽夜袭，夜袭判定采用武力、武器、防野兽与兽皮护甲加成；火种、居所与陷阱会改变夜晚的结果。除了第 4 天的旧船事件，从第 2 天起还会遇到随机事件（暴雨、发热、擦伤、兽踪、陌生果丛等），可用绷带、草药、抗生素与武器作出选择。</p>
             </div>
             <div class="help-card">
               <h4>${icon("check")}存档与种子</h4>
               <p>每次行动与夜晚结算后都会自动保存；关闭页面后，下次可以从标题页「继续求生」。右上角显示本局种子，同一版本下可复现同一局。这是垂直切片，完整版的四季、365 天、周度大事件等会在后续加入。</p>
+            </div>
+            <div class="help-card">
+              <h4>${icon("star")}替换人物形象</h4>
+              <p>可以用自己的图片替换场景里的求生者。建议使用透明背景的竖版 PNG/WebP；图片只保存在本机浏览器，不会上传。默认人物会保留，可随时恢复。也可以在营地场景的「换形象」按钮直接更换。</p>
+              <div class="gather-links" style="margin-top:7px">
+                <button class="btn btn-ghost btn-small" data-cmd="portrait-upload">选择图片</button>
+                <button class="btn btn-ghost btn-small" data-cmd="portrait-reset">恢复默认</button>
+              </div>
             </div>
           </div>
           <div class="help-note">${icon("star")} <b>建议节奏</b>：先保证今晚有火、有水、有饭吃，再考虑扩大储备。不要空着肚子入夜，也不要把所有行动点都花在砍柴上。</div>
@@ -1310,6 +1416,8 @@
     "skip-meal": () => finishDayFlow(null),
     "confirm-night": () => confirmNight(),
     "event-choice": (arg) => onEventChoice(arg),
+    "portrait-upload": () => { const input = $("#survivor-upload"); if (input) input.click(); },
+    "portrait-reset": () => resetCustomSurvivor(),
     "dismiss-outcome": () => hideOutcome(),
     "retry": () => { if (ui.modal && ui.modal.type === "end") { closeModal(); beginNew(); } },
     "back-title": () => { closeModal(); showTitle(); }
@@ -1357,6 +1465,7 @@
     });
     bindActionHover();
     ensureAmbient();
+    bindPortraitUploader();
     showTitle();
 
     // 给自动化测试与调试使用的最小只读接口；正常玩法不需要访问。

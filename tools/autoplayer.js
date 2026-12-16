@@ -56,7 +56,11 @@ function decide(state, R, D) {
   const water = state.res.water || 0;
   const wood = state.res.wood || 0;
   const fiber = state.res.fiber || 0;
+  const stone = state.res.stone || 0;
   const fire = !!state.fire;
+  const invUsed = R.getInventoryUsed(state);
+  const invCap = R.getInventoryCap(state);
+  const invFree = invCap - invUsed;
   const options = R.getMealOptions(state);
   const foodCount = options.reduce((sum, f) => sum + f.count, 0);
   const safeMeals = options.filter(m => m.rawRisk === 0);
@@ -69,11 +73,18 @@ function decide(state, R, D) {
   const boil = () => ({ type: "action", location: "camp", actionId: "boil" });
   const chop = () => ({ type: "action", location: "jungle", actionId: "chop" });
   const fiberAct = () => ({ type: "action", location: "jungle", actionId: "fiber" });
+  const mine = () => ({ type: "action", location: "reef", actionId: "mine" });
 
   // 生病时尽量优先治疗，避免每晚 −10 体力拖垮整局。
   if (state.status.sickness) {
     const method = chooseSicknessTreatment(state, R);
     if (method) return { type: "action", location: "camp", actionId: "treat", params: { method } };
+  }
+
+  // 背包已满：先想办法扩容，否则结束今天，让消耗腾出空间。
+  if (invFree <= 0) {
+    if (!state.warehouse && can("warehouse")) return craft("warehouse");
+    return { type: "endDay" };
   }
 
   // 1) 今晚的饮水与火种
@@ -92,6 +103,17 @@ function decide(state, R, D) {
 
   // 4) 居所：有火时多留 2 份木材作缓冲
   if (state.shelter < 1 && can("shelter") && wood >= (fire ? 5 : 3)) return craft("shelter");
+
+  // 4b) 储物仓库：容量吃紧或进入中盘后，开始准备扩容。
+  if (!state.warehouse) {
+    const pressure = invFree <= 8 || state.day >= 5;
+    if (pressure) {
+      if (can("warehouse")) return craft("warehouse");
+      if (stone < 3) return mine();
+      if (fiber < 3) return fiberAct();
+      if (wood < 5) return chop();
+    }
+  }
 
   // 5) 陷阱：提供被动肉食与兽皮
   const trapAvailable = rec("trap") && rec("trap").available;

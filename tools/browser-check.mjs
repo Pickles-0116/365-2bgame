@@ -215,13 +215,38 @@ try {
   await shot("08-hunt-success");
 
   /* =====================================================
+     4b. 低武力出身闭环：练习靶 + 练习狩猎，让医生也能出手
+     ===================================================== */
+  await beginWithSeedViaDraw(FULL_RUN_SEED);
+  await js(`(() => { const st = window.__islandSlice.getState(); st.trainingPost = true; st.huntTraining = 0; st.tools.spear = true; st.ap = 6; st.huntOffers = ["deer", "porcupine", "boar"]; })()`);
+  await clickSel('.loc-tab[data-arg="jungle"]'); await sleep(120);
+  await clickSel('.loc-tab[data-arg="camp"]'); await sleep(180);
+  check("练习靶建成后营地出现可用的「练习狩猎」行动", await js(`(() => { const b = document.querySelector('.action-card[data-arg="train"]'); return !!b && !b.disabled; })()`));
+  for (let i = 0; i < 3; i++) {
+    if (!(await clickSel('.action-card[data-arg="train"]'))) throw new Error("练习狩猎点击失败: 第 " + (i + 1) + " 次");
+    await sleep(160);
+  }
+  s = await getState();
+  check("三次练习狩猎将训练等级练到上限", s.huntTraining === 3, JSON.stringify({ huntTraining: s.huntTraining, ap: s.ap }));
+  check("练满后「练习狩猎」行动卡禁用", await js("document.querySelector('.action-card[data-arg=\"train\"]').disabled"));
+  await clickSel('.loc-tab[data-arg="jungle"]'); await sleep(250);
+  check("打开狩猎弹层（医生）", await clickSel('.action-card[data-arg="hunt"]'));
+  await waitFor(async () => (await getUi()).modal?.type === "hunt", "doctor hunt modal");
+  const doctorDeerChance = R.getHuntChance(s, "deer");
+  check("医生 + 石矛 + 满训练可达到 55% 狩猎门槛", doctorDeerChance >= D.meta.huntGate - 1e-9, `鹿胜率 ${Math.round(doctorDeerChance * 100)}%`);
+  check("狩猎弹层中鹿的狩猎按钮已可用", await js(`(() => { const b = document.querySelector('.hunt-modal [data-cmd="hunt-target"][data-arg="deer"]'); return !!b && !b.disabled; })()`));
+  await shot("09a-doctor-hunt-available");
+  if (!(await clickSel('.hunt-modal [data-cmd="close-modal"]'))) throw new Error("close doctor hunt modal failed");
+  await waitNoModal();
+
+  /* =====================================================
      5. 14 天完整 UI 自动试玩（种子 20261216）
      ===================================================== */
   await beginWithSeedViaDraw(FULL_RUN_SEED);
   s = await getState();
   check("种子 20261216 抽到医生 / 火柴 / 石矛 / 抗生素", s.originId === "doctor" && s.fireToolId === "matches" && s.forageToolId === "spear" && s.survivalToolId === "antibiotics");
   await shot("09-main-deterministic");
-  shotFlags.fire = false; shotFlags.craft = false; shotFlags.treat = false; shotFlags.meal = false; shotFlags.settlement = false; shotFlags.event = false;
+  shotFlags.fire = false; shotFlags.craft = false; shotFlags.treat = false; shotFlags.meal = false; shotFlags.settlement = false; shotFlags.event = false; shotFlags.randomEvent = false;
 
   async function endDayFlow(stateNow) {
     const okEnd = await clickSel("#btn-end-day");
@@ -244,6 +269,7 @@ try {
   let lastDay = 0;
   let nightRaidsSeen = 0;
   let treatedModalSeen = false;
+  let randomEventSeen = false;
   while (guard++ < 2000) {
     s = await getState();
     const u = await getUi();
@@ -257,8 +283,20 @@ try {
         continue;
       }
       if (u.modal.type === "event") {
-        await captureOnce("event", "14-event-modal", 650);
-        if (!(await clickSel('[data-cmd="event-choice"][data-arg="surface"]'))) throw new Error("event choice click failed");
+        const eventId = await js("window.__islandSlice.getState().pendingEvent");
+        const ev = D.events[eventId];
+        const choiceId = ev && ev.choices && ev.choices[0] ? ev.choices[0].id : null;
+        if (!choiceId) throw new Error("event has no choices: " + eventId);
+        if (eventId === "wreckedBoat") {
+          await captureOnce("event", "14-event-modal", 650);
+        } else {
+          randomEventSeen = true;
+          if (!shotFlags.randomEvent) {
+            shotFlags.randomEvent = true;
+            await shot("14b-random-event", 650);
+          }
+        }
+        if (!(await clickSel(`[data-cmd="event-choice"][data-arg="${choiceId}"]`))) throw new Error("event choice click failed: " + eventId + "/" + choiceId);
         await sleep(180);
         continue;
       }
@@ -339,7 +377,7 @@ try {
   const runSummary = {
     seed: FULL_RUN_SEED, origin: s.originId, day: s.day, over: s.over, hp: s.hp, maxHp: s.maxHp,
     res: s.res, stats: s.stats, abilities: s.abilities,
-    flags: { fireSeen: !!shotFlags.fire, craftSeen: !!shotFlags.craft, treatSeen: !!shotFlags.treat || treatedModalSeen, eventSeen: !!shotFlags.event, mealSeen: !!shotFlags.meal, settlementSeen: !!shotFlags.settlement },
+    flags: { fireSeen: !!shotFlags.fire, craftSeen: !!shotFlags.craft, treatSeen: !!shotFlags.treat || treatedModalSeen, eventSeen: !!shotFlags.event, randomEventSeen: !!shotFlags.randomEvent, mealSeen: !!shotFlags.meal, settlementSeen: !!shotFlags.settlement },
     nightRaidsSeen
   };
   console.log("run summary", JSON.stringify(runSummary));
@@ -348,6 +386,7 @@ try {
   check("自动试玩覆盖晚餐弹层", !!shotFlags.meal);
   check("自动试玩覆盖夜晚结算弹层", !!shotFlags.settlement);
   check("自动试玩覆盖第 4 天事件卡", !!shotFlags.event);
+  check("自动试玩覆盖随机事件卡", randomEventSeen);
 
   /* =====================================================
      6. 终局操作：回到标题
@@ -401,6 +440,32 @@ try {
   check("死亡后可点击再试一次", await clickSel('#modal-root [data-cmd="retry"]'));
   await waitFor(async () => (await getUi()).modal?.type === "draw", "draw modal after retry");
   check("再试一次进入新的抽签且不提前写档", (await getUi()).pendingNew === true && (await saveExists()) === false);
+
+  /* =====================================================
+     7c. 角色外观自定义：本地图片替换与恢复默认
+     ===================================================== */
+  const uploadResult = await js(`(async () => {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 128;
+    const g = c.getContext('2d'); g.fillStyle = '#c45a3a'; g.fillRect(0, 0, 64, 128);
+    const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+    const file = new File([blob], 'custom.png', { type: 'image/png' });
+    const dt = new DataTransfer(); dt.items.add(file);
+    const input = document.getElementById('survivor-upload');
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    for (let i = 0; i < 80; i++) {
+      await new Promise(r => setTimeout(r, 50));
+      if (localStorage.getItem(${JSON.stringify(D.meta.customSurvivorKey)})) break;
+    }
+    const img = document.getElementById('obj-survivor');
+    const stored = !!localStorage.getItem(${JSON.stringify(D.meta.customSurvivorKey)});
+    return { stored, data: (img.getAttribute('src') || '').startsWith('data:image/') };
+  })()`);
+  check("可上传本地图片替换求生者形象并保存到浏览器", uploadResult.stored && uploadResult.data, JSON.stringify(uploadResult));
+  await js(`(() => { const b = document.createElement('button'); b.dataset.cmd = 'portrait-reset'; document.body.appendChild(b); b.click(); b.remove(); })()`);
+  await sleep(120);
+  const resetResult = await js(`({ src: document.getElementById('obj-survivor').getAttribute('src'), stored: !!localStorage.getItem(${JSON.stringify(D.meta.customSurvivorKey)}) })`);
+  check("恢复默认人物形象会清除本机自定义图片", !resetResult.stored && resetResult.src.endsWith("survivor.webp"), JSON.stringify(resetResult));
 
   /* =====================================================
      8. 汇总

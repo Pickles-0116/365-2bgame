@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-16T10:30:33.846Z",
+  "date": "2026-12-16T11:11:54.077Z",
   "url": "http://127.0.0.1:4173/",
   "viewport": "1440x900 & 1280x720",
   "checks": [
@@ -81,7 +81,7 @@
     {
       "name": "开局体力为上限",
       "pass": true,
-      "detail": "120/120"
+      "detail": "80/80"
     },
     {
       "name": "确认抽签后写入本地自动存档",
@@ -224,6 +224,36 @@
       "detail": ""
     },
     {
+      "name": "练习靶建成后营地出现可用的「练习狩猎」行动",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "三次练习狩猎将训练等级练到上限",
+      "pass": true,
+      "detail": "{\"huntTraining\":3,\"ap\":3}"
+    },
+    {
+      "name": "练满后「练习狩猎」行动卡禁用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "打开狩猎弹层（医生）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "医生 + 石矛 + 满训练可达到 55% 狩猎门槛",
+      "pass": true,
+      "detail": "鹿胜率 55%"
+    },
+    {
+      "name": "狩猎弹层中鹿的狩猎按钮已可用",
+      "pass": true,
+      "detail": ""
+    },
+    {
       "name": "种子 20261216 抽到医生 / 火柴 / 石矛 / 抗生素",
       "pass": true,
       "detail": ""
@@ -231,7 +261,7 @@
     {
       "name": "完整试玩循环正常结束",
       "pass": true,
-      "detail": "循环次数 71"
+      "detail": "循环次数 72"
     },
     {
       "name": "14 天自动试玩通关",
@@ -279,6 +309,11 @@
       "detail": ""
     },
     {
+      "name": "自动试玩覆盖随机事件卡",
+      "pass": true,
+      "detail": ""
+    },
+    {
       "name": "点击回到标题",
       "pass": true,
       "detail": ""
@@ -296,7 +331,7 @@
     {
       "name": "1280×720 下行动区完整可见",
       "pass": true,
-      "detail": "tray.bottom=695, vh=720"
+      "detail": "tray.bottom=705, vh=720"
     },
     {
       "name": "1280×720 下场景保持画面比例",
@@ -354,6 +389,16 @@
       "detail": ""
     },
     {
+      "name": "可上传本地图片替换求生者形象并保存到浏览器",
+      "pass": true,
+      "detail": "{\"stored\":true,\"data\":true}"
+    },
+    {
+      "name": "恢复默认人物形象会清除本机自定义图片",
+      "pass": true,
+      "detail": "{\"src\":\"assets/art/objects/survivor.webp\",\"stored\":false}"
+    },
+    {
       "name": "浏览器控制台 / 运行时无错误",
       "pass": true,
       "detail": ""
@@ -381,54 +426,55 @@
     "hp": 80,
     "maxHp": 80,
     "res": {
-      "wood": 3,
+      "wood": 2,
       "stone": 0,
-      "fiber": 2,
-      "herb": 6,
-      "water": 2,
-      "hide": 1,
+      "fiber": 3,
+      "herb": 3,
+      "water": 3,
+      "hide": 0,
       "bandage": 0,
-      "antibiotic": 1
+      "antibiotic": 0
     },
     "stats": {
       "actions": 42,
-      "fruits": 14,
-      "herbs": 6,
-      "wood": 20,
-      "fish": 3,
+      "fruits": 10,
+      "herbs": 5,
+      "wood": 16,
+      "fish": 2,
       "huntsWon": 0,
       "huntsFailed": 0,
-      "meat": 2,
-      "hides": 1,
+      "meat": 0,
+      "hides": 0,
       "meals": 14,
       "smoked": 0,
       "builds": 2,
       "toolsCrafted": 1,
-      "fireLights": 1,
-      "waterBoiled": 15,
-      "nightRaids": 1,
+      "fireLights": 2,
+      "waterBoiled": 14,
+      "nightRaids": 0,
       "raidsWon": 0,
-      "trapsCaught": 2,
-      "events": 1
+      "trapsCaught": 0,
+      "events": 2
     },
     "abilities": {
-      "plant": 0.77,
+      "plant": 0.75,
       "meat": 0.5,
-      "purify": 0.505,
-      "fire": 0.505,
+      "purify": 0.52,
+      "fire": 0.51,
       "defense": 0.5,
-      "building": 0.505,
+      "building": 0.51,
       "crafting": 0.505
     },
     "flags": {
       "fireSeen": true,
       "craftSeen": true,
-      "treatSeen": false,
+      "treatSeen": true,
       "eventSeen": true,
+      "randomEventSeen": true,
       "mealSeen": true,
       "settlementSeen": true
     },
-    "nightRaidsSeen": 1
+    "nightRaidsSeen": 0
   },
   "pageErrors": [],
   "badResponses": []

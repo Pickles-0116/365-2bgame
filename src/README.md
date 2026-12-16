@@ -21,8 +21,9 @@ src/
 - **状态可序列化**：`state` 只包含普通对象/数组/数字/字符串，可整体 `JSON.stringify`，不要往状态里塞函数或 DOM 引用。
 - **事件委托**：页面点击统一通过 `data-cmd` 命令分发（见 `app.js` 的 `COMMANDS`）；新增按钮时沿用这一约定。场景热点定义在 `data.js` 各地点的 `hotspots` 数组中（类型 `action` / `location` / `fire`），由 `renderHotspots()` 按当前 AP 与行动可用性渲染，点击统一走 `data-cmd="hotspot"`。
 - **资源路径**：图标在 `assets/art/icons/`，场景在 `assets/art/scenes/`，事件插画在 `assets/art/events/`，对象在 `assets/art/objects/`；场景、事件、人物与营地道具为 WebP（来自 `assets/source/external/summer-engine/` 的外部 CC0 原图，分别经 `tools/process_scene_art.py` 与 `tools/process_camp_props.py` 处理），图标为自制 SVG。全部为相对入口页面的路径。
-- **存档**：每次行动、事件、夜晚结算、地点切换与关闭引导后写入；通关/死亡时清除；不保存 DOM 或临时 UI 状态。引导已读标记保存在 `state.flags.guideSeen`。
-- **数据驱动界面**：可点击的浮木堆热点由地点 `hotspots` 配置驱动；帮助弹层的材料来源表来自 `data.js` 的 `materialSources`；提示行会优先提示火/水/食物，再提示居所差多少木材与获取路径。
+- **存档**：每次行动、事件、夜晚结算、地点切换与关闭引导后写入；通关/死亡时清除；不保存 DOM 或临时 UI 状态。引导已读标记保存在 `state.flags.guideSeen`，随机事件历史在 `state.flags.eventHistory`。自定义人物图片单独保存在 `meta.customSurvivorKey`，不属于游戏存档。
+- **数据驱动界面**：可点击的浮木堆热点由地点 `hotspots` 配置驱动；帮助弹层的材料来源表来自 `data.js` 的 `materialSources`，物品用途表来自 `itemUses`；配方目标由 `target` 决定（`shelter` / `smokeRack` / `trap` / `warehouse` / `trainingPost` / `rainCollector` / `tool` / `perk`）。提示行会优先提示火/水/食物，再提示居所木材、背包容量与获取路径。
+- **背包与事件**：`getInventoryCap/Used/Free` 统一计算容量（材料 + 食物，工具/装备不计）；`addRes` 与 `addFoodStack` 已按剩余空间截断，新增奖励路径要使用它们并展示实际获得量。随机事件由 `scheduleMorningEvent()` 在换日时调度，`resolveEvent()` 结算并记录历史；新增事件需在 `data.js` 的 `events` 中声明 `random: true` 并在 `resolveEvent` 中实现选项。
 
 ## 添加内容时的检查清单
 
@@ -30,7 +31,7 @@ src/
 2. 更新 `app.js` 的展示/弹层（如需要）。
 3. 如有新图标：更新 `tools/build_icons.py`；如有新场景/事件图：保存原图到 `assets/source/external/`、更新 `tools/process_scene_art.py`；如有人物/道具图：保存原图并更新 `tools/process_camp_props.py`。外部素材都要在 `docs/05-asset-registry.md` 与 `docs/credits.md` 登记。
 4. 更新 [PRD v1.4](../docs/prd/PRD-荒岛求生365天-v1.4.md) 的对应规则与差异表。
-5. 补 `tools/test-rules.js` 用例；必要时更新 `tools/autoplayer.js`。
+5. 补 `tools/test-rules.js` 用例；规则变化需同步更新 `tools/autoplayer.js`（如容量/仓库策略）与浏览器回归。
 6. 运行 `node tools/test-rules.js`、`node tools/sim-slice.js 500 1`、`node tools/browser-check.mjs`。
 
 ## 调试接口

@@ -12,6 +12,7 @@
       version: "0.1.0-slice",
       saveVersion: 1,
       saveKey: "island365_slice_save_v1",
+      customSurvivorKey: "island365_custom_survivor_v1",
       sliceDays: 14,
       season: "春",
       seasonGather: 0.60,
@@ -39,7 +40,14 @@
       huntGate: 0.55,
       skinChance: 0.70,
       abilityGrowth: 0.005,
-      abilityGrowthCap: 0.15
+      abilityGrowthCap: 0.15,
+      inventoryBase: 24,
+      inventoryWarehouseBonus: 24,
+      huntTrainingMax: 3,
+      huntTrainingBonus: 0.05,
+      fieldDressingHeal: 12,
+      randomEventMinDay: 2,
+      randomEventChance: 0.42
     },
 
     tiers: { S: 0.95, A: 0.85, B: 0.70, C: 0.50, D: 0.30 },
@@ -52,8 +60,8 @@
       purify: { name: "淡水净化", icon: "water", desc: "煮水时额外获得 1 份淡水的概率" },
       fire: { name: "生火", icon: "fire", desc: "打火石、钻木取火的成功率" },
       defense: { name: "防野兽", icon: "paw", desc: "夜袭时提供（当前成功率 − 50%）的胜率加成" },
-      building: { name: "建筑", icon: "shelter", desc: "搭建居所的判定" },
-      crafting: { name: "工具制造", icon: "craft", desc: "制作工具、熏肉架、陷阱的判定" }
+      building: { name: "建筑", icon: "shelter", desc: "搭建居所、仓库、练习靶、集雨器等的判定" },
+      crafting: { name: "工具制造", icon: "craft", desc: "制作工具、装备、熏肉架的判定" }
     },
 
     origins: [
@@ -120,7 +128,8 @@
       bow: { id: "bow", name: "弓箭", icon: "bow", weaponBonus: 0.10, recoilMult: 0.75, desc: "狩猎胜率 +10%，狩猎反伤 ×0.75" },
       rod: { id: "rod", name: "鱼竿", icon: "fish", desc: "解锁钓鱼" },
       knife: { id: "knife", name: "石刀", icon: "knife", weaponBonus: 0.05, skinGuaranteed: true, desc: "狩猎胜率 +5%；剥皮必定成功" },
-      axe: { id: "axe", name: "石斧", icon: "axe", desc: "砍柴产出 +1" }
+      axe: { id: "axe", name: "石斧", icon: "axe", desc: "砍柴产出 +1" },
+      armor: { id: "armor", name: "兽皮护甲", icon: "hide", defenseBonus: 0.10, recoilMult: 0.8, desc: "夜袭胜率 +10%；狩猎反伤 ×0.8" }
     },
     foragePool: ["spear", "bow", "rod", "knife"],
     survivalPool: ["bandage", "antibiotics", "tent", "waterPack", "rope", "pelt"],
@@ -155,6 +164,17 @@
       { name: "肉 / 鱼", icon: "meat", sources: "丛林「狩猎」、礁石滩「钓鱼」（需鱼竿）；陷阱夜里捕获；有火时晚餐自动烤熟" },
       { name: "兽皮", icon: "hide", sources: "狩猎后剥皮（石刀必定成功）；陷阱捕获" },
       { name: "绷带 / 抗生素", icon: "bandage", sources: "生存保障类工具开局携带；旧船事件" }
+    ],
+
+    itemUses: [
+      { name: "木材", icon: "wood", uses: "生火与每晚续燃、搭建居所/仓库/练习靶/集雨器等设施、制作木制工具" },
+      { name: "石材", icon: "stone", uses: "制作石斧、石矛、石刀、弓箭，搭建练习靶、仓库、集雨器" },
+      { name: "线材", icon: "fiber", uses: "制作武器、工具、兽皮护甲、皮毯，搭建营地设施" },
+      { name: "兽皮", icon: "hide", uses: "缝制兽皮护甲（夜袭胜率 +10%、狩猎反伤 ×0.8）；缝制皮毯（每夜恢复 2 体力）" },
+      { name: "绷带", icon: "bandage", uses: "负伤时包扎治愈；没有负伤但体力未满时可应急包扎（+12 体力）" },
+      { name: "抗生素", icon: "medicine", uses: "生病时服用立即治愈；部分随机事件可用来预防发热" },
+      { name: "草药", icon: "herb", uses: "外敷治负伤；2 份煎服治疾病（医生必定成功）；部分随机事件可用" },
+      { name: "淡水", icon: "water", uses: "每晚必饮 1 份；生火后可煮水补充，也可用于部分草药事件" }
     ],
 
     foods: {
@@ -200,6 +220,21 @@
         effect: "每天夜里 40% 概率捕获松鼠或野兔（猎人最多 2 个）"
       },
       {
+        id: "warehouse", name: "搭建储物仓库", icon: "supply", group: "营地", target: "warehouse",
+        cost: { wood: 5, stone: 3, fiber: 3 }, skill: "building",
+        effect: "背包容量 +24（24 → 48）；工具与装备不占背包容量", once: true
+      },
+      {
+        id: "trainingPost", name: "搭建练习靶", icon: "paw", group: "营地", target: "trainingPost",
+        cost: { wood: 3, fiber: 3, stone: 1 }, skill: "building",
+        effect: "解锁「练习狩猎」：每次训练永久 +5% 狩猎胜率，最多 3 次", once: true
+      },
+      {
+        id: "rainCollector", name: "搭建集雨器", icon: "water", group: "营地", target: "rainCollector",
+        cost: { wood: 4, fiber: 2, stone: 1 }, skill: "building",
+        effect: "每天入夜后自动收集 1 份淡水（背包需有空位）", once: true
+      },
+      {
         id: "axe", name: "石斧", icon: "axe", group: "工具", target: "tool", toolId: "axe",
         cost: { stone: 2, wood: 1, fiber: 1 }, skill: "crafting",
         effect: "砍柴产出 +1", once: true
@@ -218,6 +253,21 @@
         id: "rod", name: "鱼竿", icon: "fish", group: "工具", target: "tool", toolId: "rod",
         cost: { wood: 1, fiber: 2 }, skill: "crafting",
         effect: "获得鱼竿，解锁钓鱼", once: true
+      },
+      {
+        id: "bow", name: "制作弓箭", icon: "bow", group: "工具", target: "tool", toolId: "bow",
+        cost: { wood: 2, fiber: 3, stone: 1 }, skill: "crafting",
+        effect: "获得弓箭：狩猎胜率 +10%，狩猎反伤 ×0.75", once: true
+      },
+      {
+        id: "armor", name: "缝制兽皮护甲", icon: "hide", group: "装备", target: "tool", toolId: "armor",
+        cost: { hide: 2, fiber: 2 }, skill: "crafting",
+        effect: "获得兽皮护甲：夜袭胜率 +10%，狩猎反伤 ×0.8", once: true
+      },
+      {
+        id: "pelt", name: "缝制皮毯", icon: "hide", group: "装备", target: "perk", perk: "pelt",
+        cost: { hide: 3, fiber: 2 }, skill: "crafting",
+        effect: "获得皮毯：每夜恢复 2 点体力（可与居所、小帐篷叠加）", once: true
       }
     ],
 
@@ -226,7 +276,7 @@
         id: "camp", name: "营地", subtitle: "背风的沙滩", tabHint: "生火 · 煮水 · 拾柴 · 建造",
         scene: "assets/art/scenes/camp.webp",
         desc: "火种与居所所在的地方。生火、煮水、建造与休整都在这里；浮木堆可以直接点击拾柴（+1 木材），去丛林砍柴更快（+2）。",
-        actions: ["lightFire", "boil", "pickWood", "craft", "smoke", "rest", "treat"],
+        actions: ["lightFire", "boil", "pickWood", "craft", "train", "smoke", "rest", "treat"],
         hotspots: [
           { id: "hotspot-pickwood", type: "action", action: "pickWood", label: "拾浮木 +1", icon: "wood", x: 15, y: 69.5, pulse: true },
           { id: "hotspot-fire", type: "fire", icon: "fire", x: 54.2, y: 60.5 },
@@ -261,13 +311,14 @@
       boil: { id: "boil", name: "煮水", icon: "water", desc: "需要火种：必定获得 2 份淡水，并有机会额外 +1。" },
       pickWood: { id: "pickWood", name: "拾浮木", icon: "wood", desc: "在营地周围捡拾冲上沙滩的浮木：木材 +1。去丛林砍柴更高效（+2，石斧 +3）。" },
       craft: { id: "craft", name: "建造 / 制作", icon: "craft", desc: "用材料搭建居所、熏肉架、陷阱或制作工具。" },
+      train: { id: "train", name: "练习狩猎", icon: "paw", desc: "在练习靶上磨炼技巧：每消耗 1 行动点永久 +5% 狩猎胜率，最多练 3 次。需要练习靶与武器。" },
       smoke: { id: "smoke", name: "熏制", icon: "smoke", desc: "需要熏肉架和火：把生肉、生鱼熏制为可保存 6 天的熏食。" },
       rest: { id: "rest", name: "休整", icon: "rest", desc: "休息片刻：恢复体力并舒缓压力，消耗 1 行动点。" },
       treat: { id: "treat", name: "治疗", icon: "bandage", desc: "用绷带、草药或抗生素处理负伤与疾病，消耗 1 行动点。" },
       gather: { id: "gather", name: "采摘", icon: "fruit", desc: "寻找野果和草药；成功后 30% 概率额外找到草药。" },
       chop: { id: "chop", name: "砍柴", icon: "wood", desc: "收集木材 +2；拥有石斧时 +3。" },
       fiber: { id: "fiber", name: "剥藤", icon: "fiber", desc: "收集线材 +1。" },
-      hunt: { id: "hunt", name: "狩猎", icon: "paw", desc: "需要武器。选择今日遇见的猎物，胜率不足 55% 时无法出手。" },
+      hunt: { id: "hunt", name: "狩猎", icon: "paw", desc: "需要武器。选择今日遇见的猎物，胜率不足 55% 时无法出手；可先搭练习靶训练。" },
       fish: { id: "fish", name: "钓鱼", icon: "fish", desc: "需要鱼竿。成功获得 1 条鱼。" },
       mine: { id: "mine", name: "采石", icon: "stone", desc: "收集石材 +1。" }
     },
@@ -291,6 +342,116 @@
             desc: "底舱也许藏着更珍贵的补给，但塌落的木板可能会砸伤你。",
             risk: "65%：木材 +3、石材 +2、绷带 +1、抗生素 +1<br>35%：体力 −10，仅木材 +1",
             preview: "风险与回报并存"
+          }
+        ]
+      },
+      storm: {
+        id: "storm", random: true,
+        kicker: "随机事件 · 暴雨",
+        title: "暴雨将至",
+        image: "assets/art/events/storm.webp",
+        text: "乌云压低了海面，风里带着潮湿的雨腥味。今晚的雨恐怕不会小，得提前做点准备。",
+        choices: [
+          {
+            id: "reinforce", title: "加固营地，安稳过夜", tone: "safe",
+            desc: "有居所就检查棚顶；否则用 2 份木材压住临时雨棚。两样都没有就只能淋雨了。",
+            preview: "有居所：无消耗；否则木材 −2；都不够：体力 −6，可能受寒"
+          },
+          {
+            id: "endure", title: "裹紧衣服硬扛", tone: "risky", chance: 0.60,
+            desc: "不消耗物资，赌一把自己的体格。",
+            risk: "40%：体力 −4，且可能生病 4 天",
+            preview: "无消耗"
+          }
+        ]
+      },
+      fever: {
+        id: "fever", random: true,
+        kicker: "随机事件 · 夜半发热",
+        title: "夜半发热",
+        image: "assets/art/scenes/camp.webp",
+        text: "半夜你被一阵寒意惊醒，额头却烫得厉害。得赶紧想办法退烧，否则天亮后会更难受。",
+        choices: [
+          {
+            id: "herbal", title: "煎一碗退烧草药", tone: "safe",
+            desc: "背包里有草药就煎服；没有的话只能多喝热水，听天由命。",
+            preview: "草药 −1（有则必定退烧）；没有则 50% 生病 4 天"
+          },
+          {
+            id: "antibiotic", title: "服用抗生素", tone: "safe",
+            desc: "若有抗生素，服用后立即退烧；没有的话只能硬扛。",
+            preview: "抗生素 −1（有则必定退烧）；没有则 50% 生病 4 天"
+          },
+          {
+            id: "endure", title: "硬扛到天亮", tone: "risky", chance: 0.50,
+            desc: "身体底子好，也许能扛过去。",
+            risk: "50%：生病 4 天",
+            preview: "无消耗"
+          }
+        ]
+      },
+      scratch: {
+        id: "scratch", random: true,
+        kicker: "随机事件 · 丛林擦伤",
+        title: "荆棘划伤",
+        image: "assets/art/scenes/jungle.webp",
+        text: "穿过灌木时，一根带刺的藤蔓划破了你的手臂。伤口不深，但得赶紧处理一下。",
+        choices: [
+          {
+            id: "wash", title: "用清水冲洗", tone: "risky", chance: 0.75,
+            desc: "用随身清水简单冲洗，不消耗包扎物资。",
+            risk: "25%：伤口发炎，体力 −4，负伤 3 天",
+            preview: "无消耗"
+          },
+          {
+            id: "bandage", title: "用绷带包扎", tone: "safe",
+            desc: "消耗 1 条绷带，稳妥地避免负伤；没有绷带时只能用布条应急。",
+            preview: "绷带 −1；没有则 25% 负伤 3 天"
+          },
+          {
+            id: "herb", title: "敷上草药", tone: "safe",
+            desc: "消耗 1 份草药，稳妥地避免负伤；没有草药时只能硬撑。",
+            preview: "草药 −1；没有则 25% 负伤 3 天"
+          }
+        ]
+      },
+      tracks: {
+        id: "tracks", random: true,
+        kicker: "随机事件 · 兽踪",
+        title: "林间的兽踪",
+        image: "assets/art/scenes/jungle.webp",
+        text: "泥地上有一串新鲜的蹄印，旁边的灌木被撞得东倒西歪。也许能顺着踪迹找到猎物。",
+        choices: [
+          {
+            id: "avoid", title: "避开兽径，检查陷阱", tone: "safe",
+            desc: "稳妥地绕开踪迹，顺手检查自己布下的陷阱。",
+            preview: "无风险；若有陷阱且有收获，可获得兽皮"
+          },
+          {
+            id: "track", title: "循着足迹追猎", tone: "risky", chance: 0.55,
+            desc: "有武器才追得动；成功会带回肉和兽皮，失败会受伤。",
+            risk: "失败：体力 −12，负伤 3 天",
+            preview: "需要武器；胜率随武器与狩猎训练提高"
+          }
+        ]
+      },
+      berries: {
+        id: "berries", random: true,
+        kicker: "随机事件 · 陌生果丛",
+        title: "陌生果丛",
+        image: "assets/art/scenes/jungle.webp",
+        text: "灌木上结着一串紫黑色的浆果，你从没见过这种果子。",
+        choices: [
+          {
+            id: "safe", title: "只采认识的果实", tone: "safe",
+            desc: "放弃陌生浆果，但顺手采下旁边认识的野果。",
+            preview: "野果 +1（需要背包空间）"
+          },
+          {
+            id: "taste", title: "试吃一颗", tone: "risky", chance: 0.70,
+            desc: "凭草木识别判断是否有毒。",
+            risk: "30%：生病 4 天，压力 +5",
+            preview: "成功：野果 +2"
           }
         ]
       }

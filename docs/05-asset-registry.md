@@ -24,13 +24,13 @@
 | 编号 | 名称 | 类型 | 文件路径 | 来源/作者 | 授权/许可 | 用途 | 状态 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | A-011 | 图标集（44 枚） | 美术/图标 | `assets/art/icons/*.svg` | 自制；`tools/build_icons.py` 生成 | 项目原创 | 资源、行动、工具、兽种、状态与 UI 图标 | 已入库 | 64×64；统一墨线与圆角；图标名见清单 |
-| A-012 | 界面验收截图（20 张） | 文档/截图 | `docs/screenshots/*.png` | 自制；`tools/browser-check.mjs` 自动生成 | 项目原创 | README、PRD、测试报告 | 已入库 | 1440×900 与 1280×720；随 UI 更新重新生成 |
+| A-012 | 界面验收截图（23 张） | 文档/截图 | `docs/screenshots/*.png` | 自制；`tools/browser-check.mjs` 自动生成 | 项目原创 | README、PRD、测试报告 | 已入库 | 1440×900 与 1280×720；新增训练/狩猎、治疗、随机事件截图；随 UI 更新重新生成 |
 | A-013 | 标题 / 终局主视觉 | 美术/场景 | `assets/art/scenes/title.webp` | Summer Engine：Soraia gomes《The Sunlit Shore and Reef》 | License: Free（CC0），详见 [credits](credits.md) | 标题画面、通关横幅 | 已入库 | 原图 1376×768，裁切/缩放为 1600×900；WebP q88 |
 | A-014 | 营地场景 | 美术/场景 | `assets/art/scenes/camp.webp` | Summer Engine：Bursuc《Summer Beach Background》 | License: Free（CC0），详见 [credits](credits.md) | 营地地点背景、死亡结算横幅 | 已入库 | 原图 1280×720，居中裁切为 1200×720；WebP q88 |
 | A-015 | 丛林场景 | 美术/场景 | `assets/art/scenes/jungle.webp` | Summer Engine：thanh tran《Jungle arena bay, middle B (bamboo and ruins)》 | License: Free（CC0），详见 [credits](credits.md) | 丛林地点背景 | 已入库 | 原图 1184×880；取景中心 (0.5, 0.72)，1200×720；WebP q88 |
 | A-016 | 礁石滩场景 | 美术/场景 | `assets/art/scenes/reef.webp` | Summer Engine：ファミリーU《Hawaiian Tropical Beach Background》 | License: Free（CC0），详见 [credits](credits.md) | 礁石滩地点背景 | 已入库 | 原图 1088×608，裁切/缩放为 1200×720；WebP q88 |
 | A-017 | 事件插画「搁浅的旧船」 | 美术/事件插画 | `assets/art/events/wrecked-boat.webp` | Summer Engine：Albín Kováčik《Sandy Atoll with Shipwreck Parts》 | License: Free（CC0），详见 [credits](credits.md) | 第 4 天事件卡 | 已入库 | 原图 1376×768；取景中心 (0.58, 0.45)，900×520；WebP q88 |
-| A-018 | 外部素材原图归档（11 张） | 美术/源文件 | `assets/source/external/summer-engine/*` | Summer Engine 多位作者；详见 [credits](credits.md) | License: Free（CC0），详见 [credits](credits.md) | 来源核对、二次处理原始件 | 已入库 | 5 张场景/事件图 + 1 张人物 + 5 张营地道具；原图不改动 |
+| A-018 | 外部素材原图归档（12 张） | 美术/源文件 | `assets/source/external/summer-engine/*` | Summer Engine 多位作者；详见 [credits](credits.md) | License: Free（CC0），详见 [credits](credits.md) | 来源核对、二次处理原始件 | 已入库 | 6 张场景/事件图 + 1 张人物 + 5 张营地道具；原图不改动 |
 | A-020 | 场景环境动效 | 代码/动效 | `src/css/style.css`、`src/js/app.js` | 自制 | 项目原创 | 镜头呼吸、漂浮叶片、萤火虫、水面波光、热点脉冲、火焰/烟雾 | 已入库 | 无外部动画包；CSS/JS 实现 |
 | A-021 | 求生者角色 | 美术/对象 | `assets/art/objects/survivor.webp` | Summer Engine：Albín Kováčik《A Weathered Island Scavenger》 | License: Free（CC0），详见 [credits](credits.md) | 营地场景主角 | 已入库 | 原图 896×1200；rembg 去背景，413×900 透明 WebP |
 | A-022 | 篝火与吊锅（点燃） | 美术/对象 | `assets/art/objects/fire.webp` | Summer Engine：Trygve Brox《Image: A painted digital illustration of a small campfire》 | License: Free（CC0），详见 [credits](credits.md) | 营地火种燃烧状态 | 已入库 | 原图 1024×1024（绿幕）；去背景+去溢色，616×734 透明 WebP；CSS 火光呼吸/烟雾 |
@@ -38,6 +38,7 @@
 | A-024 | 风干架 / 熏肉架 | 美术/对象 | `assets/art/objects/smoke-rack.webp` | Summer Engine：Miron Klimentenko《Image: Concept art single game prop illustration: a simple weathered wooden A-frame drying rack》 | License: Free（CC0），详见 [credits](credits.md) | 营地熏肉架建成后显示 | 已入库 | 原图 1024×1024；rembg 去背景，764×781 透明 WebP |
 | A-025 | 绳套陷阱 | 美术/对象 | `assets/art/objects/trap.webp` | Summer Engine：Trygve Brox《Image: Game inventory icon of a primitive snare trap》 | License: Free（CC0），详见 [credits](credits.md) | 营地陷阱建成后显示 | 已入库 | 原图 633×663 已透明；紧裁后 573×600 透明 WebP |
 | A-026 | 柴堆 / 浮木堆 | 美术/对象 | `assets/art/objects/woodpile.webp` | Summer Engine：Richard Kragten《Image: A stack of chopped firewood: split logs piled in a low neat stack》 | License: Free（CC0），详见 [credits](credits.md) | 营地可点击拾柴对象（浮木堆） | 已入库 | 原图 1024×1024；rembg 去背景，800×508 透明 WebP |
+| A-027 | 随机事件插画「暴雨将至」 | 美术/事件插画 | `assets/art/events/storm.webp` | Summer Engine：Kewin Skoglund《Stormy Island Menu Background》 | License: Free（CC0），详见 [credits](credits.md) | 随机事件「暴雨将至」卡面 | 已入库 | 原图 1280×720；居中裁切为 900×520；WebP q88 |
 
 ## 已替换 / 历史资产
 
@@ -61,7 +62,7 @@
 
 ## 新增记录流程
 
-1. 复制一行并填写新的编号（从 `A-027` 递增）。
+1. 复制一行并填写新的编号（从 `A-028` 递增）。
 2. 补齐名称、类型、路径、来源/作者、授权、用途和状态。
 3. 外部素材必须同时在 [credits.md](credits.md) 记录素材页面 URL、作者、授权标注与检索日期，并保存原图。
 4. 修改已有资产时更新原记录状态或备注，不删除历史编号。
