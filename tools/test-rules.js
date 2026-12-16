@@ -108,6 +108,20 @@ test("建造成功：居所落成并扣除木材", () => {
   const res = R.doAction(s, "craft", { recipeId: "shelter" });
   assert.equal(res.ok, true); assert.equal(res.tone, "good"); assert.equal(s.shelter, 1); assert.equal(s.res.wood, 0);
 });
+test("拾浮木：营地稳定 +1 木材；医生初始 2 木材也能补到 3 并搭居所", () => {
+  const s = cleanState("doctor"); s.res.wood = 2; s.ap = 3; s.abilities.building = 1;
+  assert.equal(R.getActionInfo(s, "pickWood").enabled, true);
+  const res = R.doAction(s, "pickWood");
+  assert.equal(res.ok, true); assert.equal(s.ap, 2); assert.equal(s.res.wood, 3);
+  const built = R.doAction(s, "craft", { recipeId: "shelter" });
+  assert.equal(built.tone, "good"); assert.equal(s.shelter, 1); assert.equal(s.res.wood, 0);
+});
+test("新开局带未读新手引导标记，阅读后由界面写入存档", () => {
+  const s = R.createNewGame(20261216);
+  assert.equal(s.flags.guideSeen, false);
+  s.flags.guideSeen = true;
+  assert.equal(JSON.parse(JSON.stringify(s)).flags.guideSeen, true);
+});
 test("陷阱：无需判定，猎人上限 2 个，其他人 1 个", () => {
   const s = cleanState("hunter"); s.res.wood = 9; s.abilities.crafting = 0;
   R.doAction(s, "craft", { recipeId: "trap" });

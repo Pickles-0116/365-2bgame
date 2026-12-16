@@ -231,7 +231,7 @@
       abilityCaps: {},
       status: { sickness: null, injury: null },
       huntOffers: [],
-      flags: { wreckDone: false },
+      flags: { wreckDone: false, guideSeen: false },
       stats: {
         actions: 0, fruits: 0, herbs: 0, wood: 0, fish: 0, huntsWon: 0, huntsFailed: 0,
         meat: 0, hides: 0, meals: 0, smoked: 0, builds: 0, toolsCrafted: 0,
@@ -343,6 +343,8 @@
         return state.fire ? no("火种正在燃烧") : ok("选择取火方式");
       case "boil":
         return state.fire ? ok(`2 水 · ${pct(getBoilExtraChance(state))} 额外 +1`) : no("需要火种");
+      case "pickWood":
+        return ok("+1 木材");
       case "craft":
         return ok("建造 / 制作");
       case "smoke":
@@ -515,6 +517,13 @@
         state.stats.wood += n;
         log(state, `砍柴：木材 +${n}。`, "good");
         return makeOutcome("砍柴归来", "枯枝和倒木被拖回了营地。", [`木材 +${n}`], "good", "wood");
+      }
+      case "pickWood": {
+        beginAP(state);
+        addRes(state, "wood", 1);
+        state.stats.wood += 1;
+        log(state, "在营地边捡到一块冲上岸的浮木：木材 +1。", "good");
+        return makeOutcome("捡到浮木", "一块被潮水冲上岸的浮木，正好当柴烧或搭棚子。", ["木材 +1"], "good", "wood");
       }
       case "fiber": {
         beginAP(state);
@@ -957,7 +966,7 @@
       text = "你把能拿的东西都搬回了营地。虽然没有惊喜，但足够撑过接下来几天。";
       lines = ["木材 +2", "线材 +2", "淡水 +1"];
       tone = "good";
-      log(state, "搜刮了旧木船的表层物资：木材 +2、线材 +2、淡水 +1。", "good");
+      log(state, "搜刮了旧船的表层物资：木材 +2、线材 +2、淡水 +1。", "good");
     } else if (ev.id === "wreckedBoat" && choiceId === "risky") {
       state.stats.events += 1;
       if (roll(state, choice.chance)) {
@@ -966,7 +975,7 @@
         text = "你撬开了腐朽的木板，底舱里竟然还藏着一只干燥的补给箱。";
         lines = ["木材 +3", "石材 +2", "绷带 +1", "抗生素 +1"];
         tone = "good";
-        log(state, "冒险撬开旧木船底舱，找到了补给箱：木材 +3、石材 +2、绷带 +1、抗生素 +1。", "good");
+        log(state, "冒险撬开旧船底舱，找到了补给箱：木材 +3、石材 +2、绷带 +1、抗生素 +1。", "good");
       } else {
         addRes(state, "wood", 1);
         applyDamage(state, 10, "冒险受伤");

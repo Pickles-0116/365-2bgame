@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="荒岛求生 365 天 · 垂直切片：纸艺风轻量荒岛生存经营，撑过春季 14 天。">
+  <meta name="description" content="荒岛求生 365 天 · 垂直切片：手绘场景 × 纸艺界面的轻量荒岛生存经营，撑过春季 14 天。">
   <title>荒岛求生 365 天 · 垂直切片</title>
   <link rel="icon" type="image/svg+xml" href="assets/art/icons/star.svg">
   <link rel="stylesheet" href="src/css/style.css">
@@ -15,7 +15,7 @@
   <div id="app">
     <!-- ======================= 标题画面 ======================= -->
     <section id="screen-title" class="screen title-screen" aria-label="标题画面">
-      <img class="title-bg" src="assets/art/scenes/title.svg" alt="夕阳下的荒岛、帆船与搁浅的木船">
+      <img class="title-bg" src="assets/art/scenes/title.webp" alt="阳光下的热带小岛、浅滩与搁浅的旧船">
       <div class="title-shade" aria-hidden="true"></div>
       <div class="title-content">
         <p class="eyebrow">ISLAND SURVIVAL · 365 DAYS</p>
@@ -34,9 +34,9 @@
             <img src="assets/art/icons/map.svg" alt=""><span>玩法说明</span>
           </button>
         </div>
-        <p class="title-foot">2D 纸艺风 · 桌面浏览器 · 每日自动存档</p>
+        <p class="title-foot">手绘场景 × 纸艺界面 · 桌面浏览器 · 每日自动存档</p>
       </div>
-      <div class="title-credit">垂直切片 v0.1 · 春季篇</div>
+      <div class="title-credit">场景插画：Summer Engine CC0 · 垂直切片 · 春季篇</div>
     </section>
 
     <!-- ======================= 游戏主界面 ======================= -->
@@ -166,7 +166,7 @@
           <nav class="location-tabs" id="location-tabs" aria-label="探索地点"></nav>
 
           <div class="scene" id="scene" data-location="camp">
-            <img class="scene-bg" id="scene-bg" src="assets/art/scenes/camp.svg" alt="营地">
+            <img class="scene-bg" id="scene-bg" src="assets/art/scenes/camp.webp" alt="营地">
             <div class="scene-veil scene-veil-day" aria-hidden="true"></div>
             <div class="scene-veil scene-veil-dusk" id="scene-veil-dusk" aria-hidden="true"></div>
 
@@ -176,8 +176,11 @@
               <img class="obj obj-trap" id="obj-trap" src="assets/art/objects/trap.svg" alt="">
               <img class="obj obj-survivor" id="obj-survivor" src="assets/art/objects/survivor.svg" alt="">
               <img class="obj obj-fire" id="obj-fire" src="assets/art/objects/fire.svg" alt="">
+              <img class="obj obj-woodpile" id="obj-woodpile" src="assets/art/objects/woodpile.svg" alt="">
               <div class="smoke-fx" id="smoke-fx"><i></i><i></i><i></i></div>
             </div>
+            <div class="scene-ambient" id="scene-ambient" aria-hidden="true"></div>
+            <div class="scene-hotspots" id="scene-hotspots"></div>
 
             <div class="scene-top">
               <div class="location-caption">

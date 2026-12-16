@@ -82,6 +82,11 @@ async function beginWithSeedViaDraw(seed) {
   const ok = await clickSel('[data-cmd="begin-day1"]');
   if (!ok) throw new Error("begin-day1 click failed");
   await sleep(350);
+  let u = await getUi();
+  if (u.modal && u.modal.type === "guide") {
+    if (!(await clickSel('[data-cmd="guide-start"]'))) throw new Error("guide-start click failed");
+    await sleep(250);
+  }
   await waitNoModal();
 }
 
@@ -115,9 +120,16 @@ try {
 
   check("点击踏入荒岛", await clickSel('[data-cmd="begin-day1"]'));
   await sleep(500);
+  await waitFor(async () => (await getUi()).modal?.type === "guide", "first-day guide modal");
+  check("开始新局自动弹出第一天上岛引导", await js("!!document.querySelector('.guide-modal')"));
+  check("引导说明浮木堆、砍柴、拾浮木三条线索", (await text("#modal-root .guide-modal")).includes("浮木堆") && (await text("#modal-root .guide-modal")).includes("砍柴") && (await text("#modal-root .guide-modal")).includes("拾浮木"));
+  await shot("03a-guide");
+  check("点击知道了开始安排", await clickSel('[data-cmd="guide-start"]'));
+  await sleep(350);
   await waitNoModal();
   let s = await getState();
   check("进入主界面并生成第 1 天状态", s.day === 1 && s.ap === 3 && await js("!document.getElementById('screen-game').hidden && document.getElementById('screen-title').hidden"));
+  check("引导已读标记随自动存档保存", s.flags.guideSeen === true && (await saveExists()) === true);
   check("开局体力为上限", s.hp === s.maxHp && s.hp >= 60, `${s.hp}/${s.maxHp}`);
   check("确认抽签后写入本地自动存档", (await saveExists()) === true);
   const savedAtStart = JSON.parse(await js(`localStorage.getItem(${JSON.stringify(D.meta.saveKey)})`));
@@ -145,6 +157,16 @@ try {
   /* =====================================================
      3. 行动、自动存档、刷新后继续
      ===================================================== */
+  s = await getState();
+  check("营地场景出现可点击的浮木热点", await js(`!!document.querySelector('#scene-hotspots .hotspot[data-arg="hotspot-pickwood"]')`));
+  check("营地行动卡包含「拾浮木」", await js("Array.from(document.querySelectorAll('.action-card')).some(b => b.dataset.arg === 'pickWood')"));
+  check("点击浮木堆热点", await clickSel('.hotspot[data-arg="hotspot-pickwood"]'));
+  await sleep(350);
+  s = await getState();
+  check("拾浮木消耗 1 AP 并获得 1 木材", s.ap === 2 && s.res.wood === 3, `ap=${s.ap}, wood=${s.res.wood}`);
+  check("行动结果横幅出现", await js("!document.getElementById('outcome-banner').hidden"));
+  await shot("03b-woodpile-hotspot");
+
   check("切换到礁石滩", await clickSel('.loc-tab[data-arg="reef"]'));
   await sleep(250);
   s = await getState();
@@ -152,9 +174,8 @@ try {
   check("点击采石", await clickSel('.action-card[data-arg="mine"]'));
   await sleep(300);
   s = await getState();
-  check("采石消耗 1 AP 并获得石材", s.ap === 2 && s.res.stone === 1, `ap=${s.ap}, stone=${s.res.stone}`);
-  check("行动结果横幅出现", await js("!document.getElementById('outcome-banner').hidden"));
-  await shot("03b-main-after-action");
+  check("采石消耗 1 AP 并获得石材", s.ap === 1 && s.res.stone === 1, `ap=${s.ap}, stone=${s.res.stone}`);
+  await shot("03c-main-after-action");
 
   await cdp.send("Page.reload", { ignoreCache: true });
   await sleep(700);
@@ -165,7 +186,7 @@ try {
   await sleep(500);
   await waitNoModal();
   s = await getState();
-  check("继续后恢复到刷新前的状态", s.day === 1 && s.ap === 2 && s.res.stone === 1 && s.location === "reef", JSON.stringify({ day: s.day, ap: s.ap, stone: s.res.stone, location: s.location }));
+  check("继续后恢复到刷新前的状态", s.day === 1 && s.ap === 1 && s.res.wood === 3 && s.res.stone === 1 && s.location === "reef", JSON.stringify({ day: s.day, ap: s.ap, wood: s.res.wood, stone: s.res.stone, location: s.location }));
   check("继续后回到游戏界面", await js("!document.getElementById('screen-game').hidden && document.getElementById('screen-title').hidden"));
 
   /* =====================================================

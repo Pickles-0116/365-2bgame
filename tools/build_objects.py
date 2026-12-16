@@ -169,6 +169,29 @@ def build_trap():
     return wrap(W, H, "".join(p))
 
 
+def build_woodpile():
+    W, H = 220, 150
+    p = []
+    p.append('<ellipse cx="112" cy="130" rx="94" ry="13" fill="#1b1510" opacity=".26"/>')
+    p.append('<g stroke="#2f2a24" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">')
+    # 底部两根浮木
+    p.append('<rect x="20" y="94" width="160" height="30" rx="15" fill="#9a6c49"/>')
+    p.append('<circle cx="180" cy="109" r="15" fill="#e6c58f"/><circle cx="180" cy="109" r="6" fill="none" stroke-width="3.5"/>')
+    p.append('<rect x="48" y="88" width="146" height="26" rx="13" fill="#b98558" transform="rotate(-7 121 101)"/>')
+    p.append('<circle cx="190" cy="88" r="13" fill="#edcf9c" transform="rotate(-7 121 101)"/><circle cx="190" cy="88" r="5" fill="none" stroke-width="3" transform="rotate(-7 121 101)"/>')
+    # 上层短木
+    p.append('<rect x="70" y="56" width="110" height="26" rx="13" fill="#8f623f" transform="rotate(6 125 69)"/>')
+    p.append('<circle cx="176" cy="68" r="13" fill="#d8b37c" transform="rotate(6 125 69)"/><circle cx="176" cy="68" r="5" fill="none" stroke-width="3" transform="rotate(6 125 69)"/>')
+    p.append('</g>')
+    # 树皮纹理
+    p.append('<path d="M40 106h26M64 118h30M100 78h26M118 95h24" fill="none" stroke="#6f4730" stroke-width="3" stroke-linecap="round" opacity=".65"/>')
+    # 一小枝绿叶与贝壳点缀
+    p.append(big_leaf(26, 90, -58, 44, 12, "#6f9956", outline="#1f3a31"))
+    p.append(big_leaf(26, 90, -96, 38, 10, "#4f7a53", outline="#1f3a31"))
+    p.append('<path d="M150 126 C150 116 170 116 170 126 Z" fill="#f3e3c4" stroke="#2f2a24" stroke-width="3" stroke-linejoin="round"/>')
+    return wrap(W, H, "".join(p))
+
+
 def main():
     OBJECTS.mkdir(parents=True, exist_ok=True)
     (OBJECTS / "survivor.svg").write_text(build_survivor(), encoding="utf-8")
@@ -176,6 +199,7 @@ def main():
     (OBJECTS / "shelter.svg").write_text(build_shelter(), encoding="utf-8")
     (OBJECTS / "smoke-rack.svg").write_text(build_smoke_rack(), encoding="utf-8")
     (OBJECTS / "trap.svg").write_text(build_trap(), encoding="utf-8")
+    (OBJECTS / "woodpile.svg").write_text(build_woodpile(), encoding="utf-8")
     print("objects written.")
 
 

@@ -286,6 +286,9 @@
         showEvent();
       }
     }
+    if (!ui.modal && S && !S.over && !S.flags.guideSeen && S.day === 1 && S.stats.actions === 0) {
+      showGuideModal();
+    }
   }
   function confirmDraw() {
     if (!ui.pendingNew) return;
@@ -293,6 +296,59 @@
     ui.pendingNew = null;
     if (!writeSave(st)) { /* 存档失败也允许继续玩 */ }
     enterGame(st, false);
+  }
+
+  function showGuideModal() {
+    if (!S || S.over || S.flags.guideSeen) return;
+    openModal(`
+      <section class="modal guide-modal" role="dialog" aria-modal="true" aria-label="新手引导">
+        <header class="modal-head">
+          <p class="eyebrow">第一天上岛 · 新手引导</p>
+          <h2>先做这三件事，今晚就能站稳脚跟</h2>
+          <p class="modal-lead">别急着一次做完所有事。先解决火、水和今晚的饭，剩下的行动点再攒木材——每天只有 3 点行动点，花在刀刃上。</p>
+        </header>
+        <div class="modal-body">
+          <div class="guide-steps">
+            <div class="guide-step">
+              <span class="guide-num">1</span>
+              <div>
+                <h4>${icon("wood")}找木头：点浮木堆，或去丛林砍柴</h4>
+                <p>营地场景里的<b>浮木堆</b>可以直接点击，每次 <b>+1 木材</b>（按钮叫「拾浮木」）。想更快就去上方<b>丛林</b>标签点「砍柴」，每次 <b>+2 木材</b>（有石斧 +3）。凑够 3 木材，就能在营地「建造 / 制作」里搭居所。</p>
+              </div>
+            </div>
+            <div class="guide-step">
+              <span class="guide-num">2</span>
+              <div>
+                <h4>${icon("fire")}生火煮水：火种是营地的核心</h4>
+                <p>在营地点击「生火」或场景里的<b>火堆</b>，选一种取火方式。成功后再点「煮水」或火堆，每次必得 <b>2 份淡水</b>，还有概率额外 +1。今晚没有淡水会损失 30 体力。</p>
+              </div>
+            </div>
+            <div class="guide-step">
+              <span class="guide-num">3</span>
+              <div>
+                <h4>${icon("sleep")}吃晚餐：别空着肚子入夜</h4>
+                <p>点击右下角「结束今日」，选一份食物后入夜。有火时生肉和生鱼会自动烤熟；没有食物会损失 20 体力。火种每晚要 <b>1 木材</b>续燃，记得留柴。</p>
+              </div>
+            </div>
+          </div>
+          <div class="guide-callout">${icon("star")}<span>目标：撑过 <b>14 天</b>。地点标签上会写着那里能做什么：「丛林 · 砍柴 · 采摘 · 狩猎」「礁石滩 · 钓鱼 · 采石」。营地里的<b>浮木堆</b>、<b>火堆</b>和丛林/礁石滩里的热点也都可以直接点。</span></div>
+        </div>
+        <footer class="modal-foot">
+          <span class="foot-note">这页引导之后可在「玩法说明」里再次查看。</span>
+          <button class="btn btn-secondary btn-small" data-cmd="guide-start">知道了，开始安排</button>
+          <button class="btn btn-primary btn-small" data-cmd="guide-jungle">${icon("wood")}带我去丛林砍柴 →</button>
+        </footer>
+      </section>`, { type: "guide", dismissible: false });
+  }
+
+  function closeGuide(goJungle) {
+    if (!S) return;
+    S.flags.guideSeen = true;
+    writeSave(S);
+    closeModal(true);
+    hideOutcome();
+    if (goJungle) switchLocation("jungle");
+    else renderAll();
   }
 
   function showDrawModal(st) {
@@ -444,7 +500,7 @@
       <button class="loc-tab ${loc.id === S.location ? "is-active" : ""}" data-cmd="switch-location" data-arg="${loc.id}"
         role="tab" aria-selected="${loc.id === S.location}" title="${esc(loc.desc)}">
         <span class="loc-thumb"><img src="${loc.scene}" alt=""></span>
-        <span class="loc-name"><b>${esc(loc.name)}</b><small>${esc(loc.subtitle)}</small></span>
+        <span class="loc-name"><b>${esc(loc.name)}</b><small>${esc(loc.tabHint || loc.subtitle)}</small></span>
       </button>`).join("");
   }
 
@@ -470,6 +526,7 @@
     toggleObj("obj-trap", S.traps > 0);
     toggleObj("obj-survivor", true);
     toggleObj("obj-fire", S.fire);
+    toggleObj("obj-woodpile", true);
 
     const badges = [];
     if (S.fire) {
@@ -480,6 +537,65 @@
     if (S.status.injury) badges.push(`<span class="scene-badge is-warn">${icon("injury")}负伤 ${S.status.injury.daysLeft} 天</span>`);
     if (S.status.sickness) badges.push(`<span class="scene-badge is-warn">${icon("sick")}生病 ${S.status.sickness.daysLeft} 天</span>`);
     $("#scene-badges").innerHTML = badges.slice(0, 3).join("");
+    renderHotspots();
+  }
+
+  /* 场景热点：把“点场景里的东西”变成真实可用的交互。 */
+  function renderHotspots() {
+    const loc = getLocation();
+    const html = (loc.hotspots || []).map(h => {
+      if (S.over) return "";
+      if (h.type === "fire") {
+        const canLight = !S.fire && R.getActionInfo(S, "lightFire").enabled;
+        const canBoil = S.fire && R.getActionInfo(S, "boil").enabled;
+        if (!canLight && !canBoil) return "";
+        const label = S.fire ? "煮水" : "生火";
+        const iconName = S.fire ? "water" : "fire";
+        return `<button class="hotspot" data-cmd="hotspot" data-arg="${h.id}" style="--x:${h.x};--y:${h.y}" title="${S.fire ? "点击篝火煮水（1 行动点）" : "点击火堆生火"}">${icon(iconName)}<span>${label}</span></button>`;
+      }
+      if (h.type === "location") {
+        if (S.location === h.target) return "";
+        return `<button class="hotspot" data-cmd="hotspot" data-arg="${h.id}" style="--x:${h.x};--y:${h.y}" title="切换地点">${icon(h.icon || "map")}<span>${esc(h.label)}</span></button>`;
+      }
+      if (h.type === "action") {
+        const info = R.getActionInfo(S, h.action);
+        if (!info.enabled) return "";
+        return `<button class="hotspot ${h.pulse ? "is-pulse" : ""}" data-cmd="hotspot" data-arg="${h.id}" style="--x:${h.x};--y:${h.y}" title="${esc(h.label)}">${icon(h.icon || D.actions[h.action]?.icon || "star")}<span>${esc(h.label)}</span></button>`;
+      }
+      return "";
+    }).join("");
+    $("#scene-hotspots").innerHTML = html;
+  }
+
+  function ensureAmbient() {
+    const root = $("#scene-ambient");
+    if (!root || root.dataset.ready === "1") return;
+    const leaf = (x, s, d, dl, dx) => `<span class="amb amb-leaf" style="--x:${x}%;--s:${s}px;--d:${d}s;--dl:${dl}s;--dx:${dx}px"></span>`;
+    const fly = (x, y, d, dl, dx, dy) => `<span class="amb amb-fly" style="--x:${x}%;--y:${y}%;--d:${d}s;--dl:${dl}s;--dx:${dx}px;--dy:${dy}px"></span>`;
+    const glint = (x, y, w, d, dl) => `<span class="amb amb-glint" style="--x:${x}%;--y:${y}%;--w:${w}px;--d:${d}s;--dl:${dl}s"></span>`;
+    root.innerHTML = `
+      <div class="ambient-set" data-loc="camp">${leaf(6, 14, 17, 0, 90)}${leaf(34, 10, 21, 4, 50)}${leaf(58, 12, 19, 9, 100)}${leaf(78, 9, 24, 2, 60)}${leaf(90, 11, 20, 12, 40)}</div>
+      <div class="ambient-set" data-loc="jungle">${leaf(10, 14, 16, 1, 80)}${leaf(46, 10, 22, 7, 60)}${leaf(72, 12, 19, 12, 90)}${fly(18, 38, 3.2, 0, 28, -30)}${fly(44, 52, 2.6, 1.2, 20, -26)}${fly(63, 34, 3.6, .6, -24, -22)}${fly(81, 46, 2.9, 2.0, 18, -32)}${fly(32, 66, 3.4, 1.7, -20, -22)}${fly(70, 68, 2.8, .8, 24, -20)}</div>
+      <div class="ambient-set" data-loc="reef">${glint(28, 50, 54, 3.1, 0)}${glint(44, 54, 70, 3.8, .8)}${glint(38, 58, 46, 2.7, 1.6)}${glint(58, 56, 64, 4.2, .4)}${glint(50, 61, 40, 3.3, 2.2)}${glint(70, 53, 52, 3.6, 1.1)}${leaf(8, 10, 21, 5, 60)}${leaf(88, 11, 19, 11, 45)}</div>`;
+    root.dataset.ready = "1";
+  }
+
+  function onHotspot(id) {
+    if (!S || S.over) return;
+    const loc = getLocation();
+    const h = (loc.hotspots || []).find(x => x.id === id);
+    if (!h) return;
+    if (h.type === "location") { switchLocation(h.target); return; }
+    if (h.type === "fire") {
+      if (!S.fire) {
+        if (R.getActionInfo(S, "lightFire").enabled) { hideOutcome(); showFireModal(); }
+      } else if (R.getActionInfo(S, "boil").enabled) {
+        hideOutcome();
+        handleOutcome(R.doAction(S, "boil"));
+      }
+      return;
+    }
+    if (h.type === "action") onAction(h.action);
   }
 
   function renderActions() {
@@ -562,8 +678,10 @@
       }
       return warnings[0] + "。";
     }
-    if (!S.fire) return "火种已熄灭：生火后才能煮水、烤熟生食，并获得篝火安神。";
-    if (S.day === 1 && S.stats.actions === 0) return "新的一天：按地点切换安排行动。先保证火、水和晚餐，再考虑建造。";
+    const wood = S.res.wood || 0;
+    if (S.shelter < 1 && wood < 3) return `想搭居所还差 ${3 - wood} 木材：点营地浮木堆「拾浮木」（+1），或去丛林「砍柴」（+2，石斧 +3）。`;
+    if (!S.fire) return "火种已熄灭：点营地火堆生火后，才能煮水、烤熟生食，并获得篝火安神。";
+    if (S.day === 1 && S.stats.actions === 0) return "第一天上岛：先点浮木堆或去丛林砍柴，凑够 3 木材就能在营地「建造 / 制作」里搭居所。";
     return "每晚消耗 1 淡水、1 份食物，火种续燃需要 1 木材。行动点用完后就安排晚餐入夜。";
   }
 
@@ -725,7 +843,19 @@
           <h2>把材料变成工具</h2>
           <p class="modal-lead">判定失败只会消耗 1 行动点，材料不会损失。居所、熏肉架和陷阱属于营地建筑；石斧、石矛、石刀和鱼竿属于随身工具。</p>
         </header>
-        <div class="modal-body">${containers}</div>
+        <div class="modal-body">
+          <div class="gather-box">
+            <div class="gather-title">${icon("warning")}材料不够？点下面的按钮直接去获取</div>
+            <div class="gather-links">
+              <button class="btn btn-ghost btn-small" data-cmd="go-location" data-arg="jungle">${icon("wood")}去丛林砍柴（+2 木材）</button>
+              <button class="btn btn-ghost btn-small" data-cmd="go-location" data-arg="jungle">${icon("fruit")}去丛林采摘（野果 / 草药）</button>
+              <button class="btn btn-ghost btn-small" data-cmd="go-location" data-arg="reef">${icon("stone")}去礁石滩采石（+1 石材）</button>
+              <button class="btn btn-ghost btn-small" data-cmd="go-location" data-arg="jungle">${icon("fiber")}去丛林剥藤（+1 线材）</button>
+            </div>
+            <p class="gather-note">离开制作面板不会消耗行动点。营地的浮木堆也可以直接点击拾取（+1 木材）。</p>
+          </div>
+          ${containers}
+        </div>
         <footer class="modal-foot">
           <span class="foot-note">当前行动点：${S.ap} / ${D.meta.apPerDay}</span>
           <button class="btn btn-ghost btn-small" data-cmd="close-modal">收起</button>
@@ -1048,13 +1178,17 @@
         <header class="modal-head">
           <p class="eyebrow">生存手册</p>
           <h2>荒岛求生 365 天 · 玩法说明</h2>
-          <p class="modal-lead">这是一个 2D 纸艺风的轻量荒岛生存经营游戏。垂直切片中，你需要在春季的 14 天里活下来。</p>
+          <p class="modal-lead">这是一个手绘场景 × 纸艺界面的轻量荒岛生存经营游戏。垂直切片中，你需要在春季的 14 天里活下来。场景里的浮木堆、火堆和热点可以直接点击；上方地点标签的副标题写着那里能做什么。</p>
         </header>
         <div class="modal-body">
+          <div class="help-sources">
+            <h4>${icon("map")}材料与食物在哪里获取</h4>
+            <table class="help-table"><tbody>${D.materialSources.map(row => `<tr><td>${icon(row.icon)}${esc(row.name)}</td><td>${esc(row.sources)}</td></tr>`).join("")}</tbody></table>
+          </div>
           <div class="help-grid">
             <div class="help-card">
               <h4>${icon("ap")}每天 3 行动点</h4>
-              <p>每天有 3 点行动点（AP）。每个行动消耗 1 AP，用完后点击「结束今日」安排晚餐并入夜。行动点用不完也可以提前结束。</p>
+              <p>每天有 3 点行动点（AP），切片共有 14 种行动。每个行动消耗 1 AP；用完后点击「结束今日」安排晚餐并入夜。行动点用不完也可以提前结束。</p>
             </div>
             <div class="help-card">
               <h4>${icon("map")}三个地点</h4>
@@ -1086,7 +1220,7 @@
             </div>
             <div class="help-card">
               <h4>${icon("warning")}夜袭与意外</h4>
-              <p>每晚有 4% 概率发生野兽夜袭，夜袭判定采用武力、武器和防野兽能力；火种、居所与陷阱会改变夜晚的结果。第 4 天早晨，你会遇到一处需要作出选择的旧木船残骸。</p>
+              <p>每晚有 4% 概率发生野兽夜袭，夜袭判定采用武力、武器和防野兽能力；火种、居所与陷阱会改变夜晚的结果。第 4 天早晨，你会遇到一处需要作出选择的旧船残骸。</p>
             </div>
             <div class="help-card">
               <h4>${icon("check")}存档与种子</h4>
@@ -1094,6 +1228,7 @@
             </div>
           </div>
           <div class="help-note">${icon("star")} <b>建议节奏</b>：先保证今晚有火、有水、有饭吃，再考虑扩大储备。不要空着肚子入夜，也不要把所有行动点都花在砍柴上。</div>
+          <p class="help-credit">标题、营地、丛林、礁石滩与旧船事件插画来自 Summer Engine Asset Store（免费 CC0 素材，作者与链接见 docs/credits.md）；营地纸艺对象、浮木堆、图标与界面为本项目自制。</p>
         </div>
         <footer class="modal-foot"><button class="btn btn-secondary btn-small" data-cmd="close-modal">知道了</button></footer>
       </section>`;
@@ -1120,7 +1255,7 @@
       : `第 ${over.day} 天，你因<b>${esc(over.cause)}</b>倒下了。荒岛不会记住每一场失败；下一次，你会更早为夜晚做准备。`;
     const heroTitle = win ? "你等到了船影" : "没能撑到最后";
     const kicker = win ? "垂直切片通关" : `求生失败 · 第 ${over.day} 天 · 死因：${over.cause}`;
-    const heroImg = win ? "assets/art/scenes/title.svg" : "assets/art/scenes/camp.svg";
+    const heroImg = win ? "assets/art/scenes/title.webp" : "assets/art/scenes/camp.webp";
     openModal(`
       <section class="modal end-modal ${win ? "is-win" : "is-dead"}" role="dialog" aria-modal="true" aria-label="${win ? "通关结算" : "死亡结算"}">
         <div class="end-hero">
@@ -1160,8 +1295,12 @@
     },
     "confirm-no": () => closeModal(),
     "begin-day1": () => confirmDraw(),
+    "guide-start": () => closeGuide(false),
+    "guide-jungle": () => closeGuide(true),
     "switch-location": (arg) => switchLocation(arg),
+    "hotspot": (arg) => onHotspot(arg),
     "action": (arg) => onAction(arg),
+    "go-location": (arg) => { closeModal(); switchLocation(arg); },
     "fire-method": (arg) => onFireMethod(arg),
     "recipe": (arg) => onRecipe(arg),
     "hunt-target": (arg) => onHuntTarget(arg),
@@ -1217,6 +1356,7 @@
       if (e.key === "Escape" && ui.modal && ui.modal.dismissible) closeModal();
     });
     bindActionHover();
+    ensureAmbient();
     showTitle();
 
     // 给自动化测试与调试使用的最小只读接口；正常玩法不需要访问。

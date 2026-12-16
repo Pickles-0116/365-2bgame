@@ -1,0 +1,44 @@
+﻿# 素材来源与授权（Credits）
+
+> 最后更新：2026-12-16
+> 适用范围：垂直切片 v0.1（体验修订版）
+> 对应登记表：[05-asset-registry.md](05-asset-registry.md)；处理脚本：[tools/process_scene_art.py](../tools/process_scene_art.py)
+
+## 1. 外部场景插画（网络免费素材）
+
+场景与事件主视觉已从自制扁平 SVG 替换为 **Summer Engine Asset Store** 的免费 2D 插画。每张素材页面均标注 **License: Free**；根据 Summer Engine 的资产授权说明，Asset Store 中标记为 Free 的素材按 **CC0** 发布，可用于商业与非商业项目、可修改、无需署名（我们仍在此主动署名并保留来源链接）。
+
+授权说明来源：[Summer Engine Docs · Asset Licenses in Summer Studio and the Asset Store](https://github.com/summerengine/docs/blob/00d9352f9dbeb7c46ed1e550a0ccd499346f4008/art-system/licensing.mdx)（其中写明：*Asset Store assets marked Free follow CC0*）。
+检索日期：2026-12-16。发布前请按 [资产规范](04-asset-guide.md) 再次确认各素材页面的授权标注未发生变化。
+
+| 游戏内文件（已处理） | 原始素材（`assets/source/external/summer-engine/`） | 标题 | 作者 | 素材页面 | 页面标注 / 授权 | 生成工具（页面展示） | 本地处理 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `assets/art/scenes/title.webp` | `the-sunlit-shore-and-reef.png` | The Sunlit Shore and Reef | Soraia gomes | [链接](https://www.summerengine.com/asset-store/the-sunlit-shore-and-reef-2b9cdb4e) | License: Free（CC0） | Nano Banana 2 Lite | 居中裁切/缩放为 1600×900，WebP q88 |
+| `assets/art/scenes/camp.webp` | `summer-beach-background.jpg` | Summer Beach Background | Bursuc | [链接](https://www.summerengine.com/asset-store/summer-beach-background-040b9e16) | License: Free（CC0） | Grok Imagine | 居中裁切/缩放为 1200×720，WebP q88 |
+| `assets/art/scenes/jungle.webp` | `jungle-arena-bay-middle-b.png` | Jungle arena bay, middle B (bamboo and ruins) | thanh tran | [链接](https://www.summerengine.com/asset-store/jungle-arena-bay-middle-b-bamboo-and-ruins-896b78b0) | License: Free（CC0） | FLUX 3 | 取景中心 (0.5, 0.72)，缩放为 1200×720，WebP q88 |
+| `assets/art/scenes/reef.webp` | `hawaiian-tropical-beach-background.png` | Hawaiian Tropical Beach Background | ファミリーU | [链接](https://www.summerengine.com/asset-store/hawaiian-tropical-beach-background-04bb25e6) | License: Free（CC0） | GPT Image 2 | 居中裁切/缩放为 1200×720，WebP q88 |
+| `assets/art/events/wrecked-boat.webp` | `sandy-atoll-with-shipwreck-parts.png` | Sandy Atoll with Shipwreck Parts | Albín Kováčik | [链接](https://www.summerengine.com/asset-store/sandy-atoll-with-shipwreck-parts-a46cb401) | License: Free（CC0） | Nano Banana 2 Lite | 取景中心 (0.58, 0.45)，裁切/缩放为 900×520，WebP q88 |
+
+**说明与发布前复核项**
+
+- 上述原始素材的下载副本保存在 `assets/source/external/summer-engine/`，便于核对来源与重新处理；已处理文件在 `assets/art/` 中随游戏加载。
+- 外部素材仅用于场景/事件主视觉，裁剪、缩放与 WebP 压缩属于修改；没有添加文字或水印。
+- Summer Engine 的页面同时标注了生成工具（Grok Imagine、FLUX 3、GPT Image 2、Nano Banana 2 Lite 等）。页面标注为 Free/CC0；若计划商业化发布，应按 [PRD v1.4](prd/PRD-荒岛求生365天-v1.4.md) 的风险项在发布前复核素材页面与生成模型的许可条款。
+- 说明：制作过程中还测试过 Pollinations 免费图像生成，但其匿名免费层带水印且授权说明不明确，**未采用**；测试文件只存在于被 `.gitignore` 忽略的 `builds/ai-test/`，不属于游戏资源。
+
+## 2. 项目自制素材（继续使用）
+
+- **营地纸艺对象（SVG）**：`assets/art/objects/{survivor,fire,shelter,smoke-rack,trap,woodpile}.svg`，由 `tools/build_objects.py` 生成，项目原创。
+- **图标集（44 枚 SVG）**：`assets/art/icons/*.svg`，由 `tools/build_icons.py` 生成，项目原创。
+- **代码、界面样式、文档、测试截图**：项目原创；截图由 `tools/browser-check.mjs` 自动生成。
+- 新场景上的环境粒子、呼吸镜头、热点脉冲、火焰/烟雾/萤火虫/水面波光等动效由 `src/css/style.css` 与 `src/js/app.js` 实现，未引入外部动画包。
+
+## 3. 字体与音频
+
+- 界面使用操作系统自带中文字体（楷体、宋体、微软雅黑等），不随项目分发字体文件。
+- 当前切片未包含 BGM、音效或配音；音频规划见 [PRD v1.4](prd/PRD-荒岛求生365天-v1.4.md) 与 [路线图](02-roadmap.md)。
+
+## 4. 已移除的旧版素材
+
+旧版自制 SVG 场景与事件插画（`assets/art/scenes/*.svg`、`assets/art/events/wrecked-boat.svg`）及其生成脚本 `tools/build_backgrounds.py` 已被上述外部素材替换并从仓库移除；历史记录保留在 Git 提交 `7c6afa1` 与资产登记表中。
+*** End Patch

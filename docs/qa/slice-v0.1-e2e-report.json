@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-16T07:02:57.841Z",
+  "date": "2026-12-16T09:41:19.377Z",
   "url": "http://127.0.0.1:4173/",
   "viewport": "1440x900 & 1280x720",
   "checks": [
@@ -49,14 +49,34 @@
       "detail": ""
     },
     {
+      "name": "开始新局自动弹出第一天上岛引导",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "引导说明浮木堆、砍柴、拾浮木三条线索",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "点击知道了开始安排",
+      "pass": true,
+      "detail": ""
+    },
+    {
       "name": "进入主界面并生成第 1 天状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "引导已读标记随自动存档保存",
       "pass": true,
       "detail": ""
     },
     {
       "name": "开局体力为上限",
       "pass": true,
-      "detail": "80/80"
+      "detail": "100/100"
     },
     {
       "name": "确认抽签后写入本地自动存档",
@@ -94,6 +114,31 @@
       "detail": ""
     },
     {
+      "name": "营地场景出现可点击的浮木热点",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "营地行动卡包含「拾浮木」",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "点击浮木堆热点",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "拾浮木消耗 1 AP 并获得 1 木材",
+      "pass": true,
+      "detail": "ap=2, wood=3"
+    },
+    {
+      "name": "行动结果横幅出现",
+      "pass": true,
+      "detail": ""
+    },
+    {
       "name": "切换到礁石滩",
       "pass": true,
       "detail": ""
@@ -111,12 +156,7 @@
     {
       "name": "采石消耗 1 AP 并获得石材",
       "pass": true,
-      "detail": "ap=2, stone=1"
-    },
-    {
-      "name": "行动结果横幅出现",
-      "pass": true,
-      "detail": ""
+      "detail": "ap=1, stone=1"
     },
     {
       "name": "刷新后回到标题并显示“继续求生”",
@@ -131,7 +171,7 @@
     {
       "name": "继续后恢复到刷新前的状态",
       "pass": true,
-      "detail": "{\"day\":1,\"ap\":2,\"stone\":1,\"location\":\"reef\"}"
+      "detail": "{\"day\":1,\"ap\":1,\"wood\":3,\"stone\":1,\"location\":\"reef\"}"
     },
     {
       "name": "继续后回到游戏界面",

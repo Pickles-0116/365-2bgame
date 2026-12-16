@@ -145,6 +145,18 @@
     },
     resourceOrder: ["wood", "stone", "fiber", "herb", "water", "hide", "bandage", "antibiotic"],
 
+    materialSources: [
+      { name: "木材", icon: "wood", sources: "营地「拾浮木」+1，或直接点击场景里的浮木堆；丛林「砍柴」+2（石斧 +3）；夜里的海漂物资" },
+      { name: "石材", icon: "stone", sources: "礁石滩「采石」+1" },
+      { name: "线材", icon: "fiber", sources: "丛林「剥藤」+1；绳索开局 +3；夜里的海漂物资" },
+      { name: "草药", icon: "herb", sources: "丛林「采摘」成功时 30% 附带 +1；旧船事件" },
+      { name: "野果", icon: "fruit", sources: "丛林「采摘」成功（农夫额外 +1）；4 天内吃掉" },
+      { name: "淡水", icon: "water", sources: "营地「煮水」需有火：必得 2 份，概率额外 +1；淡水包开局 +3" },
+      { name: "肉 / 鱼", icon: "meat", sources: "丛林「狩猎」、礁石滩「钓鱼」（需鱼竿）；陷阱夜里捕获；有火时晚餐自动烤熟" },
+      { name: "兽皮", icon: "hide", sources: "狩猎后剥皮（石刀必定成功）；陷阱捕获" },
+      { name: "绷带 / 抗生素", icon: "bandage", sources: "生存保障类工具开局携带；旧船事件" }
+    ],
+
     foods: {
       shelfLife: { fruit: 4, rawMeat: 2, rawFish: 2, smoked: 6 },
       meatGrades: {
@@ -210,14 +222,44 @@
     ],
 
     locations: [
-      { id: "camp", name: "营地", subtitle: "背风的沙滩", scene: "assets/art/scenes/camp.svg", desc: "火种与居所所在的地方。生火、煮水、建造与休整都在这里。", actions: ["lightFire", "boil", "craft", "smoke", "rest", "treat"] },
-      { id: "jungle", name: "丛林", subtitle: "潮湿的密林", scene: "assets/art/scenes/jungle.svg", desc: "果实、草药、木柴与线材的来源，也藏着危险的野兽。", actions: ["gather", "chop", "fiber", "hunt"] },
-      { id: "reef", name: "礁石滩", subtitle: "退潮后的岩岸", scene: "assets/art/scenes/reef.svg", desc: "海鱼在潮池里游动，石块散落在沙滩上。", actions: ["fish", "mine"] }
+      {
+        id: "camp", name: "营地", subtitle: "背风的沙滩", tabHint: "生火 · 煮水 · 拾柴 · 建造",
+        scene: "assets/art/scenes/camp.webp",
+        desc: "火种与居所所在的地方。生火、煮水、建造与休整都在这里；浮木堆可以直接点击拾柴（+1 木材），去丛林砍柴更快（+2）。",
+        actions: ["lightFire", "boil", "pickWood", "craft", "smoke", "rest", "treat"],
+        hotspots: [
+          { id: "hotspot-pickwood", type: "action", action: "pickWood", label: "拾浮木 +1", icon: "wood", x: 18.5, y: 67, pulse: true },
+          { id: "hotspot-fire", type: "fire", icon: "fire", x: 54.6, y: 57.5 },
+          { id: "hotspot-go-jungle", type: "location", target: "jungle", label: "去丛林砍柴 →", icon: "wood", x: 82, y: 37 }
+        ]
+      },
+      {
+        id: "jungle", name: "丛林", subtitle: "潮湿的密林", tabHint: "砍柴 · 采摘 · 狩猎",
+        scene: "assets/art/scenes/jungle.webp",
+        desc: "果实、草药、木柴与线材的来源，也藏着危险的野兽。竹木与倒木可以砍伐（木材 +2）。",
+        actions: ["gather", "chop", "fiber", "hunt"],
+        hotspots: [
+          { id: "hotspot-chop", type: "action", action: "chop", label: "砍柴 +2", icon: "wood", x: 19, y: 34, pulse: true },
+          { id: "hotspot-gather", type: "action", action: "gather", label: "采摘野果", icon: "fruit", x: 50, y: 63 },
+          { id: "hotspot-hunt", type: "action", action: "hunt", label: "狩猎", icon: "paw", x: 79, y: 46 }
+        ]
+      },
+      {
+        id: "reef", name: "礁石滩", subtitle: "退潮后的岩岸", tabHint: "钓鱼 · 采石",
+        scene: "assets/art/scenes/reef.webp",
+        desc: "海鱼在浅水里游动，石块散落在岸边。需要鱼竿才能钓鱼；采石可直接获得石材 +1。",
+        actions: ["fish", "mine"],
+        hotspots: [
+          { id: "hotspot-fish", type: "action", action: "fish", label: "钓鱼", icon: "fish", x: 43, y: 52 },
+          { id: "hotspot-mine", type: "action", action: "mine", label: "采石 +1", icon: "stone", x: 80, y: 65 }
+        ]
+      }
     ],
 
     actions: {
       lightFire: { id: "lightFire", name: "生火", icon: "fire", desc: "选择一种取火方式点燃营地火种；火用来煮水、烤熟生食。" },
       boil: { id: "boil", name: "煮水", icon: "water", desc: "需要火种：必定获得 2 份淡水，并有机会额外 +1。" },
+      pickWood: { id: "pickWood", name: "拾浮木", icon: "wood", desc: "在营地周围捡拾冲上沙滩的浮木：木材 +1。去丛林砍柴更高效（+2，石斧 +3）。" },
       craft: { id: "craft", name: "建造 / 制作", icon: "craft", desc: "用材料搭建居所、熏肉架、陷阱或制作工具。" },
       smoke: { id: "smoke", name: "熏制", icon: "smoke", desc: "需要熏肉架和火：把生肉、生鱼熏制为可保存 6 天的熏食。" },
       rest: { id: "rest", name: "休整", icon: "rest", desc: "休息片刻：恢复体力并舒缓压力，消耗 1 行动点。" },
@@ -233,10 +275,10 @@
     events: {
       wreckedBoat: {
         id: "wreckedBoat",
-        kicker: "第 4 天 · 海滩",
-        title: "搁浅的旧木船",
-        image: "assets/art/events/wrecked-boat.svg",
-        text: "退潮后，一艘破旧的木船半埋在沙滩里。船舷已经开裂，底舱的木板看起来一撬就碎。",
+        kicker: "第 4 天 · 礁石浅滩",
+        title: "搁浅的旧船",
+        image: "assets/art/events/wrecked-boat.webp",
+        text: "退潮后，一艘锈迹斑斑的旧船半搁在浅滩上。船身已经开裂，底舱的木板看起来一撬就碎。",
         choices: [
           {
             id: "surface", title: "仔细搜刮表层", tone: "safe",
