@@ -21,6 +21,7 @@ function findSeedFor(originId) {
 function cleanState(originId = "soldier") {
   const s = R.createNewGame(findSeedFor(originId));
   s.day = 1; s.ap = 3; s.location = "camp"; s.over = null; s.pendingEvent = null;
+  s.season = "spring";
   s.fire = false; s.shelter = 0; s.smokeRack = false; s.traps = 0; s.tent = false; s.pelt = false;
   s.warehouse = false; s.fireStarter = false; s.rainCollector = false;
   s.res = { wood: 0, stone: 0, fiber: 0, herb: 0, water: 0, hide: 0, bandage: 0, antibiotic: 0 };
@@ -70,6 +71,30 @@ test("三池工具各抽 1 件且属于对应池", () => {
     assert.ok(D.survivalPool.includes(s.survivalToolId));
     assert.ok(Object.keys(s.fireTools).length === 1);
   }
+});
+test("落地季：按种子在春/夏/秋中随机，并且同种子可复现", () => {
+  const seasons = new Set();
+  for (let seed = 1; seed <= 300; seed++) {
+    const s = R.createNewGame(seed);
+    assert.ok(D.seasonPool.includes(s.season));
+    assert.equal(s.season, R.createNewGame(seed).season);
+    assert.ok(R.getSeason(s).label.length > 0);
+    seasons.add(s.season);
+  }
+  assert.equal(seasons.size, 3);
+  assert.ok(R.createNewGame(12345).journal.some(line => String(line.text || line).includes("落地季")));
+});
+test("落地季效果：夏季/秋季的采摘更高，春季才有春寒侵体", () => {
+  const spring = cleanState("hunter"); spring.abilities.plant = 0.5; spring.stress = 0;
+  const summer = clone(spring); summer.season = "summer";
+  const autumn = clone(spring); autumn.season = "autumn";
+  assert.ok(Math.abs(R.getGatherChance(spring) - 0.72) < 1e-9);
+  assert.ok(Math.abs(R.getGatherChance(summer) - 0.78) < 1e-9);
+  assert.ok(Math.abs(R.getGatherChance(autumn) - 0.78) < 1e-9);
+  assert.ok(R.getSeason(spring).sickChance > 0);
+  assert.equal(R.getSeason(summer).sickChance, 0);
+  assert.equal(R.getSeason(autumn).sickChance, 0);
+  assert.ok(R.getSeason(autumn).herbChance > R.getSeason(summer).herbChance);
 });
 test("采摘成功率公式：C 档 72%，医生 84%", () => {
   const a = cleanState("hunter"); a.abilities.plant = 0.5; a.stress = 0;
@@ -283,6 +308,34 @@ test("幸运转盘：转化与祈愿消耗 1 AP，可能失去/翻倍，极小�
   assert.equal(rescue.t.ap, 2);
   assert.equal(D.roulette.wishOutcomes.reduce((sum, o) => sum + o.weight, 0), 100);
   assert.ok(D.roulette.rescueChance > 0 && D.roulette.rescueChance <= 0.005);
+});
+test("幸运转盘：工具与装备（含皮毯）可投入，装备不可复制、多倍折算材料", () => {
+  const base = cleanState("soldier"); base.ap = 3; base.pelt = true; base.tools = { knife: true };
+  base.fireTools = { matches: { uses: 5 } }; base.fireToolId = "matches";
+  const items = R.getRouletteEquips(base);
+  assert.ok(items.some(i => i.equipType === "perk" && i.id === "pelt"));
+  assert.ok(items.some(i => i.equipType === "tool" && i.id === "knife"));
+  assert.ok(items.some(i => i.equipType === "fire" && i.id === "matches"));
+
+  const conv = clone(base); conv.rngState = 1;
+  const before = Object.values(conv.res).reduce((sum, n) => sum + n, 0);
+  const convRes = R.spinRoulette(conv, { mode: "convert", stakes: [{ kind: "equip", equipType: "perk", id: "pelt", count: 1 }] });
+  assert.equal(convRes.ok, true); assert.equal(conv.pelt, false); assert.equal(conv.ap, 2);
+  assert.equal(Object.values(conv.res).reduce((sum, n) => sum + n, 0), before + 5);
+
+  let vanish = null, double = null;
+  for (let rng = 1; rng < 3000 && (!vanish || !double); rng++) {
+    const t = clone(base); t.rngState = rng;
+    const res = R.spinRoulette(t, { mode: "wish", stakes: [{ kind: "equip", equipType: "perk", id: "pelt", count: 1 }] });
+    if (!res.ok || res.rescue || !res.outcome) continue;
+    if (res.outcome.id === "vanish" && !vanish) vanish = { t, res };
+    else if (res.outcome.id === "double" && !double) double = { t, res };
+  }
+  assert.ok(vanish); assert.equal(vanish.t.pelt, false);
+  assert.ok(double); assert.equal(double.t.pelt, true);
+  assert.ok(double.res.title.includes("装备返还"));
+  assert.ok(double.res.text.includes("无法复制"));
+  assert.equal(R.spinRoulette(clone(base), { mode: "convert", stakes: [{ kind: "equip", equipType: "fire", id: "matches", count: 2 }] }).ok, false);
 });
 test("陷阱：无需判定，猎人上限 2 个，其他人 1 个", () => {
   const s = cleanState("hunter"); s.res.wood = 9; s.abilities.crafting = 0;

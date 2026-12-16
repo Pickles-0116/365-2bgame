@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-16T13:20:58.914Z",
+  "date": "2026-12-16T13:54:23.389Z",
   "url": "http://127.0.0.1:4173/",
   "viewport": "1440x900 & 1280x720",
   "checks": [
@@ -81,7 +81,7 @@
     {
       "name": "开局体力为上限",
       "pass": true,
-      "detail": "80/80"
+      "detail": "120/120"
     },
     {
       "name": "确认抽签后写入本地自动存档",
@@ -254,7 +254,17 @@
       "detail": "{\"fire\":true,\"ap\":1}"
     },
     {
+      "name": "不同种子会抽到非春季落地季并显示在顶栏",
+      "pass": true,
+      "detail": "{\"season\":\"autumn\"}"
+    },
+    {
       "name": "种子 20261216 抽到医生 / 火柴 / 石矛 / 抗生素",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "落地季由种子决定并显示在顶栏",
       "pass": true,
       "detail": ""
     },
@@ -404,6 +414,11 @@
       "detail": ""
     },
     {
+      "name": "转盘物品列表包含皮毯、工具等装备",
+      "pass": true,
+      "detail": ""
+    },
+    {
       "name": "转盘可选择物品并切换到随机转化模式",
       "pass": true,
       "detail": ""
@@ -412,6 +427,11 @@
       "name": "转动转盘消耗 1 AP 并显示结果",
       "pass": true,
       "detail": "{\"ap\":2,\"modal\":{\"type\":\"roulette\",\"dismissible\":true}}"
+    },
+    {
+      "name": "装备（皮毯）可实际投入转盘并随机转化",
+      "pass": true,
+      "detail": "{\"pelt\":false,\"ap\":1}"
     },
     {
       "name": "点击结束今日（空粮缺水）",

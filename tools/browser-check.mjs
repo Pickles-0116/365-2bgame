@@ -245,12 +245,23 @@ try {
   s = await getState();
   check("用营地生火装置必定点燃火种", s.fire === true && s.ap === 1, JSON.stringify({ fire: s.fire, ap: s.ap }));
 
+  await beginWithSeedViaDraw(3);
+  s = await getState();
+  check("不同种子会抽到非春季落地季并显示在顶栏", s.season === "autumn"
+    && (await js("document.getElementById('season-pill').textContent.trim() === '秋' && document.getElementById('scene').dataset.season === 'autumn'")), JSON.stringify({ season: s.season }));
+
   /* =====================================================
      5. 14 天完整 UI 自动试玩（种子 20261216）
      ===================================================== */
   await beginWithSeedViaDraw(FULL_RUN_SEED);
   s = await getState();
   check("种子 20261216 抽到医生 / 火柴 / 石矛 / 抗生素", s.originId === "doctor" && s.fireToolId === "matches" && s.forageToolId === "spear" && s.survivalToolId === "antibiotics");
+  check("落地季由种子决定并显示在顶栏", await js(`(() => {
+    const st = window.__islandSlice.getState();
+    const labels = { spring: "春", summer: "夏", autumn: "秋" };
+    const pill = document.getElementById('season-pill');
+    return !!pill && ["spring", "summer", "autumn"].includes(st.season) && pill.textContent.trim() === labels[st.season];
+  })()`));
   await shot("09-main-deterministic");
   shotFlags.fire = false; shotFlags.craft = false; shotFlags.treat = false; shotFlags.meal = false; shotFlags.settlement = false; shotFlags.event = false; shotFlags.randomEvent = false;
 
@@ -530,9 +541,18 @@ try {
   /* =====================================================
      7a-3. 营地幸运转盘
      ===================================================== */
+  await js(`(() => {
+    const s = window.__islandSlice.getState();
+    s.pelt = true; s.tools.knife = true; s.fireTools.matches = { uses: 5 }; s.fireToolId = "matches";
+  })()`);
   if (!(await clickSel('[data-cmd="roulette"]'))) throw new Error("roulette open click failed");
   await waitFor(async () => (await getUi()).modal?.type === "roulette", "roulette modal");
   check("点击顶部「幸运转盘」打开转盘并可选择祈愿/转化", await js("!!document.querySelector('.roulette-wheel') && document.querySelectorAll('.roulette-mode').length === 2 && document.querySelectorAll('.roulette-item').length > 0"));
+  check("转盘物品列表包含皮毯、工具等装备", await js(`(() => {
+    const texts = [...document.querySelectorAll('.roulette-item')].map(b => b.innerText);
+    return texts.some(t => t.includes('皮毯')) && texts.some(t => t.includes('石刀')) && texts.some(t => t.includes('火柴'));
+  })()`));
+  await shot("10b-roulette-gear", 600);
   await clickSel('.roulette-item[data-arg="res:wood"]'); await sleep(160);
   await clickSel('.roulette-mode[data-arg="convert"]'); await sleep(160);
   check("转盘可选择物品并切换到随机转化模式", await js("!!document.querySelector('.roulette-item.is-selected[data-arg=\"res:wood\"]') && !!document.querySelector('.roulette-mode.is-active[data-arg=\"convert\"]')"));
@@ -540,6 +560,12 @@ try {
   await sleep(1600);
   s = await getState();
   check("转动转盘消耗 1 AP 并显示结果", s.ap === 2 && (await getUi()).modal?.type === "roulette" && (await js("!!document.querySelector('.roulette-result.is-good')")), JSON.stringify({ ap: s.ap, modal: (await getUi()).modal }));
+  if (!(await clickSel('.roulette-item[data-arg="equip:perk:pelt"]'))) throw new Error("roulette gear select click failed");
+  await sleep(160);
+  if (!(await clickSel('[data-cmd="roulette-spin"]'))) throw new Error("roulette gear spin click failed");
+  await sleep(1600);
+  s = await getState();
+  check("装备（皮毯）可实际投入转盘并随机转化", s.pelt === false && s.ap === 1, JSON.stringify({ pelt: s.pelt, ap: s.ap }));
   await clickSel('.roulette-modal [data-cmd="close-modal"]'); await sleep(160);
   await waitFor(async () => await js("document.querySelectorAll('#toast-root .toast').length === 0"), "bag toasts cleared", 6000);
 

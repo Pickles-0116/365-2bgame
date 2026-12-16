@@ -21,11 +21,12 @@ src/
 - **状态可序列化**：`state` 只包含普通对象/数组/数字/字符串，可整体 `JSON.stringify`，不要往状态里塞函数或 DOM 引用。
 - **事件委托**：页面点击统一通过 `data-cmd` 命令分发（见 `app.js` 的 `COMMANDS`）；新增按钮时沿用这一约定。场景热点定义在 `data.js` 各地点的 `hotspots` 数组中（类型 `action` / `location` / `fire`），由 `renderHotspots()` 按当前 AP 与行动可用性渲染，点击统一走 `data-cmd="hotspot"`。
 - **资源路径**：图标在 `assets/art/icons/`，场景在 `assets/art/scenes/`，事件插画在 `assets/art/events/`，对象在 `assets/art/objects/`；场景、事件、人物与营地道具为 WebP（来自 `assets/source/external/summer-engine/` 的外部 CC0 原图，分别经 `tools/process_scene_art.py` 与 `tools/process_camp_props.py` 处理），图标为自制 SVG。全部为相对入口页面的路径。
-- **存档**：每次行动、事件、夜晚结算、地点切换与关闭引导后写入；通关/死亡时清除；不保存 DOM 或临时 UI 状态。引导已读标记保存在 `state.flags.guideSeen`，随机事件历史在 `state.flags.eventHistory`。自定义人物图片单独保存在 `meta.customSurvivorKey`，不属于游戏存档。
+- **存档**：每次行动、事件、夜晚结算、地点切换与关闭引导后写入；通关/死亡时清除；不保存 DOM 或临时 UI 状态。引导已读标记保存在 `state.flags.guideSeen`，随机事件历史在 `state.flags.eventHistory`，落地季在 `state.season`（旧存档缺省按春季兼容）。自定义人物图片单独保存在 `meta.customSurvivorKey`，不属于游戏存档。
 - **数据驱动界面**：可点击的浮木堆热点由地点 `hotspots` 配置驱动；帮助弹层的材料来源表来自 `data.js` 的 `materialSources`，物品用途表来自 `itemUses`；配方目标由 `target` 决定（`shelter` / `smokeRack` / `trap` / `warehouse` / `fireStarter` / `rainCollector` / `tool` / `perk`）。提示行会优先提示火/水/食物，再提示居所木材、背包容量与获取路径。
 - **背包与事件**：`getInventoryCap/Used/Free` 统一计算容量（材料 + 食物，工具/装备不计）；`addRes` 与 `addFoodStack` 已按剩余空间截断，新增奖励路径要使用它们并展示实际获得量。白天随机事件由 `scheduleMorningEvent()` 在换日时调度，`resolveEvent()` 结算并记录历史；新增事件需在 `data.js` 的 `events` 中声明 `random: true` 并在 `resolveEvent` 中实现选项。
 - **夜晚与夜袭**：`beginNight()` 处理晚餐、火种、饮水、疾病后检查夜袭；若触发则返回 `phase: "raid"` 与 `raid.options`，由 `resolveNightRaid()` 应用玩家选择并继续 `finishNightRest()`。`finishDay()` 保留为自动测试/模拟的兼容入口（夜袭默认「据守营地」）。夜间随机事件步骤带 `random` 标记，夜袭步骤同时带 `handled: true`；`app.js` 据此先弹出夜袭/夜报弹窗，再显示夜晚结算。火种续燃使夜袭概率乘以 `D.meta.raidFireChanceMult`，营地的「生火装置」对应 `state.fireStarter`，取火选项由 `getFireOptions()` 生成。
-- **新增系统配置**：`D.roulette` 配置转盘权重、救生船概率与转化池；`D.foods.fishSpecies/fishGrades` 配置鱼类分类与品质；`gatherHerb` 同时登记在 `D.actions` 与丛林 `actions/hotspots`；制作弹层按每个配方的 `group` 生成「营地 / 装备 / 工具」标签页；背包整理调用 `R.discardResource/discardFood`；顶部「幸运转盘」按钮在 `index.html` 的 `.top-actions` 中以 `data-cmd="roulette"` 绑定。
+- **落地季**：`D.seasons` 与 `D.seasonPool` 配置季节名称、采摘/采药基础、陷阱概率和春寒侵体概率；`getSeasonForSeed(seed)` 用独立哈希在春/夏/秋中确定性选取（不消耗 `state.rngState`，所以同种子出身与工具抽签不变）；`getSeason(state)` 提供当前配置。新增季节效果必须同时更新 `D.seasons`、`app.js` 顶栏/抽签/引导/帮助文案与本文件。
+- **新增系统配置**：`D.roulette` 配置转盘权重、救生船概率、转化池与 `equipSalvage` 装备折算份数；资源/食物按份投入、装备按整件投入（`getRouletteEquips()` 枚举），装备多倍/转化用折算份数变成随机材料；`D.foods.fishSpecies/fishGrades` 配置鱼类分类与品质；`gatherHerb` 同时登记在 `D.actions` 与丛林 `actions/hotspots`；制作弹层按每个配方的 `group` 生成「营地 / 装备 / 工具」标签页；背包整理调用 `R.discardResource/discardFood`；顶部「幸运转盘」按钮在 `index.html` 的 `.top-actions` 中以 `data-cmd="roulette"` 绑定。
 
 ## 添加内容时的检查清单
 

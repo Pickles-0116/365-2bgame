@@ -48,6 +48,7 @@
       if (st.warehouse === undefined) st.warehouse = false;
       if (st.fireStarter === undefined) st.fireStarter = false;
       if (st.rainCollector === undefined) st.rainCollector = false;
+      if (!D.seasons[st.season]) st.season = D.seasonPool[0];
       if (!st.flags) st.flags = { wreckDone: false, guideSeen: false, eventHistory: [] };
       if (!Array.isArray(st.flags.eventHistory)) st.flags.eventHistory = [];
       return st;
@@ -89,7 +90,7 @@
       const label = ft.uses !== null && ft.uses !== undefined ? `${def.name} ×${ft.uses}` : def.name;
       out.push({ icon: def.icon, label, desc: def.desc });
     }
-    for (const id of ["axe", "spear", "bow", "knife", "rod"]) {
+    for (const id of ["axe", "spear", "bow", "knife", "rod", "armor"]) {
       if (R.hasTool(S, id)) out.push({ icon: D.tools[id].icon, label: D.tools[id].name, desc: D.tools[id].desc });
     }
     if (S.tent) out.push({ icon: "shelter", label: "小帐篷", desc: "每夜恢复 5 点体力" });
@@ -375,12 +376,13 @@
 
   function showGuideModal() {
     if (!S || S.over || S.flags.guideSeen) return;
+    const season = R.getSeason(S);
     openModal(`
       <section class="modal guide-modal" role="dialog" aria-modal="true" aria-label="新手引导">
         <header class="modal-head">
           <p class="eyebrow">第一天上岛 · 新手引导</p>
           <h2>先做这三件事，今晚就能站稳脚跟</h2>
-          <p class="modal-lead">别急着一次做完所有事。先解决火、水和今晚的饭，剩下的行动点再攒木材——每天只有 3 点行动点，花在刀刃上。</p>
+          <p class="modal-lead">你落在了<b>${esc(season.label)}</b>。别急着一次做完所有事，先解决火、水和今晚的饭，剩下的行动点再攒木材——每天只有 3 点行动点，花在刀刃上。</p>
         </header>
         <div class="modal-body">
           <div class="guide-steps">
@@ -406,7 +408,7 @@
               </div>
             </div>
           </div>
-          <div class="guide-callout">${icon("star")}<span>目标：撑过 <b>14 天</b>。地点标签上会写着那里能做什么：「丛林 · 砍柴 · 采摘 · 狩猎」「礁石滩 · 钓鱼 · 采石」。营地里的<b>浮木堆</b>、<b>火堆</b>和丛林/礁石滩里的热点也都可以直接点。</span></div>
+          <div class="guide-callout">${icon("star")}<span>目标：撑过 <b>14 天</b>。本局落地季是<b>${esc(season.label)}</b>：${esc(season.desc)} 地点标签上会写着那里能做什么：「丛林 · 砍柴 · 采摘 · 狩猎」「礁石滩 · 钓鱼 · 采石」；营地里的<b>浮木堆</b>、<b>火堆</b>和丛林/礁石滩里的热点也都可以直接点。</span></div>
         </div>
         <footer class="modal-foot">
           <span class="foot-note">这页引导之后可在「玩法说明」里再次查看。</span>
@@ -428,6 +430,7 @@
 
   function showDrawModal(st) {
     const origin = R.getOrigin(st);
+    const season = R.getSeason(st);
     const fireDef = D.fireTools[st.fireToolId];
     const forageDef = D.tools[st.forageToolId];
     const survDef = D.survivalTools[st.survivalToolId];
@@ -446,6 +449,7 @@
           <p class="eyebrow">命运抽签 · 第 1 天</p>
           <h2>潮水把你冲上了无名岛</h2>
           <p>你只记得自己的名字，还有口袋里剩下的几样东西。先确认火、水和食物，再想明天的事。</p>
+          <p class="draw-season">${icon("star")}<span>落地季：<b>${esc(season.label)}</b> · ${esc(season.desc)}</span></p>
         </div>
         <div class="draw-origin">
           <div>
@@ -495,6 +499,11 @@
     $("#day-ring").style.setProperty("--p", `${(ringProgress * 360).toFixed(1)}deg`);
     $("#day-ring-number").textContent = S.day;
     $("#day-label").textContent = `第 ${S.day} 天`;
+    const season = R.getSeason(S);
+    const seasonPill = $("#season-pill");
+    seasonPill.textContent = season.name;
+    seasonPill.dataset.season = season.id;
+    seasonPill.title = season.desc;
     $("#day-sub").textContent = S.day >= D.meta.sliceDays
       ? "第 14 天 · 撑过去就能等到船"
       : `距切片结束还有 ${D.meta.sliceDays - S.day} 天`;
@@ -599,6 +608,7 @@
     if (bg.getAttribute("src") !== loc.scene) bg.setAttribute("src", loc.scene);
     bg.alt = `${loc.name} · ${loc.subtitle}`;
     scene.dataset.location = loc.id;
+    scene.dataset.season = S.season || "spring";
     scene.dataset.fire = S.fire ? "on" : "off";
     scene.classList.toggle("is-dusk", S.ap <= 0 && !S.over);
     $("#location-subtitle").textContent = loc.subtitle;
@@ -1456,13 +1466,14 @@
   }
 
   function helpHtml() {
+    const season = R.getSeason(S);
     return `
       <section class="modal help-modal" role="dialog" aria-modal="true" aria-label="玩法说明">
         ${modalX()}
         <header class="modal-head">
           <p class="eyebrow">生存手册</p>
           <h2>荒岛求生 365 天 · 玩法说明</h2>
-          <p class="modal-lead">这是一个手绘场景 × 纸艺界面的轻量荒岛生存经营游戏。垂直切片中，你需要在春季的 14 天里活下来。场景里的浮木堆、火堆和热点可以直接点击；上方地点标签的副标题写着那里能做什么。</p>
+          <p class="modal-lead">这是一个手绘场景 × 纸艺界面的轻量荒岛生存经营游戏。垂直切片中，你需要在${esc(season.label)}的 14 天里活下来。本局落地季会在春、夏、秋中按种子随机；场景里的浮木堆、火堆和热点可以直接点击，上方地点标签的副标题写着那里能做什么。</p>
         </header>
         <div class="modal-body">
           <div class="help-sources">
@@ -1474,6 +1485,10 @@
             <table class="help-table"><tbody>${D.itemUses.map(row => `<tr><td>${icon(row.icon)}${esc(row.name)}</td><td>${esc(row.uses)}</td></tr>`).join("")}</tbody></table>
           </div>
           <div class="help-grid">
+            <div class="help-card">
+              <h4>${icon("star")}本局落地季</h4>
+              <p>落地季：<b>${esc(season.label)}</b>。${esc(season.desc)} 14 天切片不会跨季；完整版按 91 天推进四季。</p>
+            </div>
             <div class="help-card">
               <h4>${icon("ap")}每天 3 行动点</h4>
               <p>每天有 3 点行动点（AP），切片共有 14 种行动。每个行动消耗 1 AP；用完后点击「结束今日」安排晚餐并入夜。行动点用不完也可以提前结束。</p>
@@ -1496,11 +1511,11 @@
             </div>
             <div class="help-card">
               <h4>${icon("heart")}身体与精神</h4>
-              <p>蛋白质、脂肪每天消耗（−8/−6），脂肪低于 20 会营养不良：进食回血减半、春季生病概率 +2%。压力 ≥70 时生火/钓鱼/采摘 ×0.9；≥90 时若入夜恢复后仍不低于 90，第二天行动点 −1。休整、营地有火和 S 级肉都能缓解压力。</p>
+              <p>蛋白质、脂肪每天消耗（−8/−6），脂肪低于 20 会营养不良：进食回血减半${season.malnourishedSickPenalty ? `、春季生病概率 +${Math.round(season.malnourishedSickPenalty * 100)}%` : ""}。压力 ≥70 时生火/钓鱼/采摘 ×0.9；≥90 时若入夜恢复后仍不低于 90，第二天行动点 −1。休整、营地有火和 S 级肉都能缓解压力。</p>
             </div>
             <div class="help-card">
               <h4>${icon("sick")}疾病与治疗</h4>
-              <p>生病每晚 −10 体力并持续 4 天；春季每天有 3% 概率染病，部分随机事件也会让人生病。抗生素可以立即治愈；草药 ×2 可以治病（医生必定成功，其他人需要草木识别判定，失败只消耗 1 份草药）。负伤可用绷带或 1 份草药治疗；没有负伤但体力未满时，可用绷带应急包扎恢复 ${D.meta.fieldDressingHeal} 体力。治疗消耗 1 AP。</p>
+              <p>生病每晚 −10 体力并持续 4 天；${season.sickChance ? `${esc(season.label)}每天有 ${Math.round(season.sickChance * 100)}% 概率春寒侵体` : `本季（${esc(season.label)}）没有春寒侵体`}，部分随机事件也会让人生病。抗生素可以立即治愈；草药 ×2 可以治病（医生必定成功，其他人需要草木识别判定，失败只消耗 1 份草药）。负伤可用绷带或 1 份草药治疗；没有负伤但体力未满时，可用绷带应急包扎恢复 ${D.meta.fieldDressingHeal} 体力。治疗消耗 1 AP。</p>
             </div>
             <div class="help-card">
               <h4>${icon("supply")}背包容量与仓库</h4>
@@ -1512,7 +1527,7 @@
             </div>
             <div class="help-card">
               <h4>${icon("star")}幸运转盘</h4>
-              <p>界面右上角「幸运转盘」可以投入任意一种资源或食物（一次一种，可调整数量），每次消耗 1 AP。祈愿可能全部消失、原样返还、翻倍或变为三倍；随机转化会把投入的每份物品随机变成 8 种资源之一。每次转动有约 0.2% 的概率抽中救生船，直接通关。</p>
+              <p>界面右上角「幸运转盘」可以投入任意一种资源、食物或随身工具/装备（一次一种）。资源和食物可调整数量；装备一次 1 件，不能复制：祈愿出现翻倍/三倍时会返还装备，并把多出的倍数折算成随机材料；随机转化则按装备折算份数变成 8 种资源之一。每次转动消耗 1 AP，有约 0.2% 的概率抽中救生船，直接通关。</p>
             </div>
             <div class="help-card">
               <h4>${icon("fish")}鱼种与品质</h4>
@@ -1520,7 +1535,7 @@
             </div>
             <div class="help-card">
               <h4>${icon("warning")}夜袭与意外</h4>
-              <p>每晚基础有 4% 概率发生野兽夜袭；火种续燃时风险减半。真正发生时，会先弹出专属「野兽夜袭」事件：可以举火驱赶、投食引开或据守营地。防守受武力、武器、防野兽能力与兽皮护甲影响，居所减轻失败伤害。海漂物资、春寒侵体等其他夜间随机事件会先用「夜色里的动静」弹窗提示，再进入夜晚结算。白天还会遇到旧船、暴雨、发热、擦伤、兽踪、陌生果丛等随机事件。</p>
+              <p>每晚基础有 4% 概率发生野兽夜袭；火种续燃时风险减半。真正发生时，会先弹出专属「野兽夜袭」事件：可以举火驱赶、投食引开或据守营地。防守受武力、武器、防野兽能力与兽皮护甲影响，居所减轻失败伤害。海漂物资、春寒侵体（仅春季）等其他夜间随机事件会先用「夜色里的动静」弹窗提示，再进入夜晚结算。白天还会遇到旧船、暴雨、发热、擦伤、兽踪、陌生果丛等随机事件。</p>
             </div>
             <div class="help-card">
               <h4>${icon("check")}存档与种子</h4>
@@ -1638,6 +1653,14 @@
       if ((f.count || 0) <= 0) continue;
       items.push({ key: `food:${f.id}`, kind: "food", ref: f.id, name: R.foodName(f), icon: foodIconFor(f.kind), count: f.count, tags: `${foodGradeTag(f)}${foodStateTag(f)}` });
     }
+    for (const equip of R.getRouletteEquips(S)) {
+      const uses = equip.equipType === "fire" && equip.uses !== null && equip.uses !== undefined ? ` · 剩 ${equip.uses} 次` : "";
+      items.push({
+        key: `equip:${equip.equipType}:${equip.id}`, kind: "equip", equipType: equip.equipType, ref: equip.id,
+        name: equip.name, icon: equip.icon, count: 1, salvage: equip.salvage,
+        tags: `<span class="tag">装备</span><span class="tag">折算 ${equip.salvage} 份${uses}</span>`
+      });
+    }
     return items;
   }
 
@@ -1688,11 +1711,11 @@
     const itemHtml = items.length ? items.map(item => `
       <button class="roulette-item ${r.selected === item.key ? "is-selected" : ""}" data-cmd="roulette-select" data-arg="${esc(item.key)}" ${r.spinning ? "disabled" : ""}>
         <span class="roulette-item-name">${icon(item.icon)}<b>${esc(item.name)}</b>${item.tags}</span>
-        <span class="roulette-item-count">×${item.count}</span>
+        <span class="roulette-item-count">${item.kind === "equip" ? "1 件" : `×${item.count}`}</span>
       </button>`).join("") : `<div class="empty-note">背包里没有可以投入的物品。</div>`;
     const odds = r.mode === "convert"
-      ? "每 1 份投入物品随机变成 8 种资源之一；0.2% 救生船直接通关。"
-      : "先判定 0.2% 救生船；否则：空 40% · 原样 30% · ×2 20% · ×3 10%。";
+      ? "每 1 份投入物品随机变成 8 种资源之一；装备按折算份数参与；0.2% 救生船直接通关。"
+      : "先判定 0.2% 救生船；否则：空 40% · 原样 30% · ×2 20% · ×3 10%。装备不会被复制，多倍会折算成随机材料。";
     const resultHtml = r.reveal && r.result
       ? `<div class="roulette-result is-${r.result.tone || "neutral"}"><h3>${esc(r.result.title)}</h3><p>${esc(r.result.text || "")}</p>${r.result.lines && r.result.lines.length ? `<ul>${r.result.lines.map(line => `<li>${esc(line)}</li>`).join("")}</ul>` : ""}</div>`
       : `<div class="roulette-result is-neutral"><p>${r.spinning ? "转盘正在旋转……" : "选一种物品投入，再转动转盘。可能是失去、原样、翻倍或大丰收。"}</p></div>`;
@@ -1704,7 +1727,9 @@
             <button class="btn btn-ghost btn-small" type="button" data-cmd="roulette-qty" data-arg="all" ${r.spinning || r.qty >= picked.count ? "disabled" : ""}>全部投入</button>
             <button class="btn btn-ghost btn-small" type="button" data-cmd="roulette-qty" data-arg="plus" ${r.spinning || r.qty >= picked.count ? "disabled" : ""}>+1</button>
           </div>
-          <div class="roulette-pick-note">持有 ${picked.count} 份；最多可投入 ${picked.count} 份</div>
+          <div class="roulette-pick-note">${picked.kind === "equip"
+            ? `装备一次投入 1 件。${picked.name}折算 ${picked.salvage} 份材料：随机转化会变成同数量的随机资源，祈愿翻倍/三倍则原样返还装备并额外折算。`
+            : `持有 ${picked.count} 份；最多可投入 ${picked.count} 份`}</div>
         </div>`
       : `<div class="roulette-pick is-empty">还没有选择投入物品。选择后可以调整投入数量。</div>`;
     const disabled = !picked || S.ap <= 0 || r.spinning;
@@ -1714,7 +1739,7 @@
         <header class="modal-head">
           <p class="eyebrow">营地 · 幸运转盘</p>
           <h2>把多余的，交给运气</h2>
-          <p class="modal-lead">每次转动消耗 1 行动点。祈愿转盘可能让投入物品消失、原样返还、翻倍或变为三倍；随机转化会把每份投入物品变成随机资源。转盘里还藏着约 0.2% 的救生船，抽中直接通关。</p>
+          <p class="modal-lead">每次转动消耗 1 行动点。资源、食物与随身装备都可以投入；祈愿转盘可能让投入物品消失、原样返还、翻倍或变为三倍，随机转化会把每份投入物品变成随机资源。装备无法复制，多倍会折算成材料。转盘里还藏着约 0.2% 的救生船，抽中直接通关。</p>
         </header>
         <div class="roulette-modes">
           <button class="roulette-mode ${r.mode === "wish" ? "is-active" : ""}" type="button" data-cmd="roulette-mode" data-arg="wish" ${r.spinning ? "disabled" : ""}>祈愿转盘</button>
@@ -1797,7 +1822,9 @@
     if (!item) { showToast("先选择要投入的物品。", "bad"); return; }
     const stake = item.kind === "res"
       ? { kind: "res", key: item.ref, count: r.qty }
-      : { kind: "food", id: item.ref, count: r.qty };
+      : item.kind === "food"
+        ? { kind: "food", id: item.ref, count: r.qty }
+        : { kind: "equip", equipType: item.equipType, id: item.ref, count: 1 };
     const res = R.spinRoulette(S, { mode: r.mode, stakes: [stake] });
     if (!res.ok) { showToast(res.text, "bad"); return; }
     if (res.rescue) clearSave(); else writeSave(S);

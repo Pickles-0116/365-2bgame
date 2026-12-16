@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="荒岛求生 365 天 · 垂直切片：手绘场景 × 纸艺界面的轻量荒岛生存经营，撑过春季 14 天。">
+  <meta name="description" content="荒岛求生 365 天 · 垂直切片：手绘场景 × 纸艺界面的轻量荒岛生存经营，在随机落地季撑过 14 天。">
   <title>荒岛求生 365 天 · 垂直切片</title>
   <link rel="icon" type="image/svg+xml" href="assets/art/icons/star.svg">
   <link rel="stylesheet" href="src/css/style.css">
@@ -21,7 +21,7 @@
         <p class="eyebrow">ISLAND SURVIVAL · 365 DAYS</p>
         <h1 class="game-title">荒岛求生 <span class="title-number">365</span> 天</h1>
         <p class="title-sub">撑过四季，等到归航的船。</p>
-        <div class="title-rule"><span></span><b>垂直切片 · 春季 14 天</b><span></span></div>
+          <div class="title-rule"><span></span><b>垂直切片 · 随机落地季 14 天</b><span></span></div>
         <p class="title-desc">生火、煮水、觅食、搭建营地。<br>每一天，都要为明天留一点余量。</p>
         <div class="title-actions">
           <button id="btn-continue" class="btn btn-primary btn-lg" data-cmd="continue" hidden>
@@ -36,7 +36,7 @@
         </div>
         <p class="title-foot">手绘场景 × 纸艺界面 · 桌面浏览器 · 每日自动存档</p>
       </div>
-      <div class="title-credit">场景插画：Summer Engine CC0 · 垂直切片 · 春季篇</div>
+      <div class="title-credit">场景插画：Summer Engine CC0 · 垂直切片 · 随机落地季</div>
     </section>
 
     <!-- ======================= 游戏主界面 ======================= -->
@@ -46,7 +46,7 @@
           <div class="brand-seal" aria-hidden="true">365</div>
           <div class="brand-text">
             <strong>荒岛求生</strong>
-            <span>垂直切片 · 春季</span>
+            <span>垂直切片 · 随机落地季</span>
           </div>
         </div>
 
@@ -55,7 +55,7 @@
             <div class="day-ring-inner"><span id="day-ring-number">1</span><small>天</small></div>
           </div>
           <div class="day-copy">
-            <div class="day-title"><span id="day-label">第 1 天</span><span class="pill pill-season">春</span></div>
+            <div class="day-title"><span id="day-label">第 1 天</span><span class="pill pill-season" id="season-pill">春</span></div>
             <div class="day-sub" id="day-sub">距切片结束还有 13 天</div>
             <div class="day-progress">
               <div class="day-progress-track"><div id="day-progress-fill"></div></div>

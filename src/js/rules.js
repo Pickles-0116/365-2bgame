@@ -129,6 +129,56 @@
     log(state, `丢弃了 ${n} 份${name}。`, "neutral");
     return { ok: true, kind: "food", key: `food:${foodId}`, count: n, name, icon: stack.kind === "fruit" ? "fruit" : stack.kind === "fish" ? "fish" : "meat", lines: [`${name} −${n}`, `腾出 ${n} 格`] };
   }
+  function getRouletteEquipDef(equipType, id) {
+    const base = equipType === "fire" ? D.fireTools[id]
+      : equipType === "tool" ? D.tools[id]
+        : equipType === "perk" ? D.survivalTools[id] : null;
+    if (!base) return null;
+    const salvage = (D.roulette.equipSalvage || {})[`${equipType}:${id}`];
+    if (!salvage) return null;
+    return { ...base, id, equipType, salvage, name: base.name, icon: base.icon };
+  }
+  function getRouletteEquips(state) {
+    const out = [];
+    const add = (equipType, id) => {
+      const def = getRouletteEquipDef(equipType, id);
+      if (def) out.push({ ...def, uses: equipType === "fire" ? state.fireTools[id].uses : null });
+    };
+    for (const id of D.firePool) if (state.fireTools[id]) add("fire", id);
+    for (const id of Object.keys(D.tools)) if (state.tools[id]) add("tool", id);
+    if (state.tent) add("perk", "tent");
+    if (state.pelt) add("perk", "pelt");
+    return out;
+  }
+  function ownsRouletteEquip(state, equipType, id) {
+    if (equipType === "fire") return !!(state.fireTools && state.fireTools[id]);
+    if (equipType === "tool") return !!(state.tools && state.tools[id]);
+    if (equipType === "perk") return id === "tent" ? !!state.tent : id === "pelt" ? !!state.pelt : false;
+    return false;
+  }
+  function removeRouletteEquip(state, item) {
+    if (item.equipType === "fire") delete state.fireTools[item.id];
+    else if (item.equipType === "tool") delete state.tools[item.id];
+    else if (item.equipType === "perk") state[item.id] = false;
+  }
+  function restoreRouletteEquip(state, item) {
+    if (item.equipType === "fire") state.fireTools[item.id] = { uses: item.fireUses };
+    else if (item.equipType === "tool") state.tools[item.id] = true;
+    else if (item.equipType === "perk") state[item.id] = true;
+  }
+  function rollRouletteMaterials(state, units) {
+    const gotByKey = {};
+    for (let i = 0; i < units; i++) {
+      const key = pick(state, D.roulette.convertPool);
+      gotByKey[key] = (gotByKey[key] || 0) + 1;
+    }
+    const outputs = [];
+    for (const [key, count] of Object.entries(gotByKey)) {
+      const got = addRes(state, key, count);
+      outputs.push({ key, name: D.resources[key].name, icon: D.resources[key].icon, wanted: count, got });
+    }
+    return outputs;
+  }
   function spinRoulette(state, params) {
     params = params || {};
     if (state.over) return { ok: false, text: "这局求生已经结束。" };
@@ -161,6 +211,20 @@
         claims[claimKey] = (claims[claimKey] || 0) + count;
         snapshots.push({ kind: "food", id, count, name: foodName(stack), icon: stack.kind === "fruit" ? "fruit" : stack.kind === "fish" ? "fish" : "meat", stack: { ...stack } });
         totalCount += count;
+      } else if (raw.kind === "equip") {
+        const equipType = raw.equipType;
+        const id = raw.id;
+        if (count !== 1) return { ok: false, text: "装备一次只能投入 1 件。" };
+        const def = getRouletteEquipDef(equipType, id);
+        if (!def) return { ok: false, text: "无法识别要投入的装备。" };
+        const claimKey = `equip:${equipType}:${id}`;
+        if (claims[claimKey]) return { ok: false, text: "同一件装备只能投入一次。" };
+        if (!ownsRouletteEquip(state, equipType, id)) return { ok: false, text: "这件装备已经不在身上了。" };
+        claims[claimKey] = 1;
+        const snapshot = { kind: "equip", equipType, id, count: 1, name: def.name, icon: def.icon, salvage: def.salvage };
+        if (equipType === "fire") snapshot.fireUses = state.fireTools[id].uses;
+        snapshots.push(snapshot);
+        totalCount += def.salvage;
       } else {
         return { ok: false, text: "无法识别要投入的物品。" };
       }
@@ -180,12 +244,14 @@
 
     for (const item of snapshots) {
       if (item.kind === "res") state.res[item.key] -= item.count;
-      else {
+      else if (item.kind === "food") {
         const stack = state.foods.find(f => f.id === item.id);
         if (stack) {
           stack.count -= item.count;
           if (stack.count <= 0) state.foods = state.foods.filter(f => f.id !== item.id);
         }
+      } else {
+        removeRouletteEquip(state, item);
       }
     }
 
@@ -201,7 +267,16 @@
         };
       }
       const outputs = [];
+      const extraOutputs = [];
+      let gearBonus = 0;
+      const onlyGear = snapshots.every(item => item.kind === "equip");
       for (const item of snapshots) {
+        if (item.kind === "equip") {
+          restoreRouletteEquip(state, item);
+          outputs.push({ name: item.name, icon: item.icon, got: 1, wanted: 1, gear: true });
+          if (mult > 1) gearBonus += item.salvage * (mult - 1);
+          continue;
+        }
         const wanted = item.count * mult;
         let got = 0;
         if (item.kind === "res") got = addRes(state, item.key, wanted);
@@ -214,13 +289,26 @@
         }
         outputs.push({ name: item.name, icon: item.icon, got, wanted });
       }
+      if (gearBonus > 0) extraOutputs.push(...rollRouletteMaterials(state, gearBonus));
       const lines = outputs.map(o => `${o.name} ×${o.wanted}${o.got < o.wanted ? `（背包空间不足，只带回 ×${o.got}）` : " 回到背包"}`);
+      for (const o of extraOutputs) {
+        lines.push(`装备折算：${o.name} ×${o.wanted}${o.got < o.wanted ? `（背包已满，只带出 ×${o.got}）` : ""}`);
+      }
       const tone = mult === 1 ? "neutral" : "good";
-      const title = mult === 1 ? "原样返还" : (mult === 2 ? "翻倍！" : "大丰收！");
-      const text = mult === 1
-        ? "指针停在「原样」上。物品绕了一圈又回到了背包，什么也没有发生。"
-        : `指针停在「${outcome.label}」上。投入的每一份物品都变成了 ${mult} 份。`;
-      log(state, `转盘结果：${outcome.label}，${outputs.map(o => `${o.name} ×${o.got}`).join("、")}。`, tone === "neutral" ? "neutral" : "good");
+      const title = mult === 1 ? "原样返还"
+        : (onlyGear ? (mult === 2 ? "装备返还 · 材料翻倍" : "装备返还 · 材料大丰收") : (mult === 2 ? "翻倍！" : "大丰收！"));
+      let text;
+      if (mult === 1) {
+        text = onlyGear
+          ? "指针停在「原样」上。装备绕了一圈又回到了背包。"
+          : "指针停在「原样」上。物品绕了一圈又回到了背包，什么也没有发生。";
+      } else if (onlyGear) {
+        text = `指针停在「${outcome.label}」上。装备无法复制，已原样返还；多出的倍数折算成了材料。`;
+      } else {
+        text = `指针停在「${outcome.label}」上。投入的每一份物品都变成了 ${mult} 份。`;
+      }
+      const logItems = outputs.map(o => `${o.name} ×${o.got}`).concat(extraOutputs.map(o => `${o.name} ×${o.got}`));
+      log(state, `转盘结果：${outcome.label}，${logItems.join("、")}。`, tone === "neutral" ? "neutral" : "good");
       return { ok: true, mode, rescue: false, outcome, title, text, lines, tone, icon: mult === 1 ? "rest" : "star" };
     }
 
@@ -366,6 +454,16 @@
   }
 
   // ------------------------------ 开局 ------------------------------
+  function getSeasonConfig(seasonId) {
+    return D.seasons[seasonId] || D.seasons[D.seasonPool[0]];
+  }
+  function getSeason(state) {
+    return getSeasonConfig(state && state.season);
+  }
+  function getSeasonForSeed(seed) {
+    const pool = D.seasonPool && D.seasonPool.length ? D.seasonPool : ["spring"];
+    return pool[hashSeed(`${seed}|landing-season`) % pool.length];
+  }
   function generateHuntOffers(state) {
     return weightedSample(state, D.beasts, 3, b => b.weight).map(b => b.id);
   }
@@ -378,6 +476,7 @@
       day: 1,
       ap: M.apPerDay,
       location: "camp",
+      season: null,
       over: null,
       pendingEvent: null,
       originId: null,
@@ -454,15 +553,16 @@
       count: M.startingFruit, acquiredDay: 1, shelfLife: D.foods.shelfLife.fruit
     });
     state.huntOffers = generateHuntOffers(state);
+    state.season = getSeasonForSeed(seed);
 
-    log(state, "潮水把你冲上了无名岛。先确认火、水和食物。", "info");
-    log(state, `你是${origin.name}，带着${D.fireTools[fireId].name}、${D.tools[forageId].name}和${D.survivalTools[survivalId].name}开始了求生。`, "info");
+    log(state, `潮水把你冲上了无名岛。落地季：${getSeason(state).label}。先确认火、水和食物。`, "info");
+    log(state, `你是${origin.name}，带着${D.fireTools[fireId].name}、${D.tools[forageId].name}和${D.survivalTools[survivalId].name}开始了求生。${getSeason(state).desc}`, "info");
     return state;
   }
 
   // ------------------------------ 判定预览 ------------------------------
   function getGatherChance(state) {
-    let p = M.seasonGather * (0.70 + state.abilities.plant);
+    let p = getSeason(state).gather * (0.70 + state.abilities.plant);
     if (isAnxious(state)) p *= 0.9;
     return clamp(p, 0, 0.95);
   }
@@ -723,7 +823,7 @@
           count: n, acquiredDay: state.day, shelfLife: D.foods.shelfLife.fruit
         });
         let herbN = 0;
-        if (roll(state, M.springHerbChance)) { herbN = addRes(state, "herb", 1); }
+      if (roll(state, getSeason(state).herbChance)) { herbN = addRes(state, "herb", 1); }
         growAbility(state, "plant");
         state.stats.fruits += fruitAdded;
         state.stats.herbs += herbN;
@@ -1166,9 +1266,10 @@
       log(state, `海浪送来了物资：${lines.join("、")}。`, "good");
     }
 
-    // 7. 春季生病
+    // 7. 季节生病（切片只有春季会春寒侵体）
     if (!state.status.sickness) {
-      const sickChance = M.springSickness + (isMalnourished(state) ? M.malnourishedSicknessPenalty : 0);
+      const season = getSeason(state);
+      const sickChance = (season.sickChance || 0) + (isMalnourished(state) ? (season.malnourishedSickPenalty || 0) : 0);
       if (roll(state, sickChance)) {
         state.status.sickness = { daysLeft: 4 };
         push("sick", "春寒侵体", "夜里转凉，你开始发热、发冷。", ["生病 4 天"], "bad", true);
@@ -1178,7 +1279,7 @@
 
     // 8. 陷阱产出（猎物记为明天的新鲜食物）
     for (let i = 0; i < state.traps; i++) {
-      if (!roll(state, M.trapChance)) continue;
+      if (!roll(state, getSeason(state).trapChance)) continue;
       const prey = roll(state, D.trapPrey[0].chance) ? D.trapPrey[0] : D.trapPrey[1];
       const meatAdded = addFoodStack(state, {
         kind: "meat", label: prey.label, grade: prey.meatGrade, preserve: "raw",
@@ -1233,7 +1334,10 @@
       const dp = oldProtein - state.protein;
       const df = oldFat - state.fat;
       if (dp > 0 || df > 0) lines.push(`蛋白质 −${dp}、脂肪 −${df}`);
-      if (isMal) lines.push(wasMal ? "仍处于营养不良" : "脂肪低于 20：进入营养不良（进食回血减半，春季生病概率 +2%）");
+      if (isMal) {
+        const penalty = getSeason(state).malnourishedSickPenalty || 0;
+        lines.push(wasMal ? "仍处于营养不良" : `脂肪低于 20：进入营养不良（进食回血减半${penalty ? `，春季生病概率 +${Math.round(penalty * 100)}%` : ""}）`);
+      }
       push("protein", "夜间消耗", "身体在睡眠中消耗着白天积攒的营养。", lines, isMal ? "bad" : "neutral");
     }
 
@@ -1681,6 +1785,10 @@
     getFoodValues,
     getFishValues,
     rollFishCatch,
+    getSeason,
+    getSeasonConfig,
+    getSeasonForSeed,
+    getRouletteEquips,
     doAction,
     beginNight,
     resolveNightRaid,

@@ -14,20 +14,13 @@
       saveKey: "island365_slice_save_v1",
       customSurvivorKey: "island365_custom_survivor_v1",
       sliceDays: 14,
-      season: "春",
-      seasonGather: 0.60,
-      dailyWater: 1,
       apPerDay: 3,
-      springSickness: 0.03,
-      malnourishedSicknessPenalty: 0.02,
       rawFoodSickness: 0.20,
       nightRaidChance: 0.04,
       raidFireChanceMult: 0.5,
       raidThreatTier: "B",
       raidDamageByShelter: { 0: 28, 1: 18 },
       driftChance: 0.06,
-      springHerbChance: 0.30,
-      trapChance: 0.40,
       startingWood: 2,
       startingFruit: 2,
       startingStress: 20,
@@ -48,6 +41,30 @@
       randomEventMinDay: 2,
       randomEventChance: 0.42
     },
+
+    // 切片只固定在一个落地季内完成 14 天；完整版按 91 天推进四季。
+    // 冬季按设计不作为落地季，待完整版再接入。
+    seasons: {
+      spring: {
+        id: "spring", name: "春", label: "春季",
+        gather: 0.60, herbChance: 0.30, trapChance: 0.40,
+        sickChance: 0.03, malnourishedSickPenalty: 0.02,
+        desc: "春寒未退：采摘基础较低，采药附带率中等，每夜有 3% 概率春寒侵体。"
+      },
+      summer: {
+        id: "summer", name: "夏", label: "夏季",
+        gather: 0.65, herbChance: 0.20, trapChance: 0.40,
+        sickChance: 0, malnourishedSickPenalty: 0,
+        desc: "暑气渐盛：采摘成功率更高，但采药附带率较低；本季没有春寒侵体。"
+      },
+      autumn: {
+        id: "autumn", name: "秋", label: "秋季",
+        gather: 0.65, herbChance: 0.35, trapChance: 0.40,
+        sickChance: 0, malnourishedSickPenalty: 0,
+        desc: "秋收时节：采摘与采药都更容易；本季没有春寒侵体。"
+      }
+    },
+    seasonPool: ["spring", "summer", "autumn"],
 
     tiers: { S: 0.95, A: 0.85, B: 0.70, C: 0.50, D: 0.30 },
     tierOrder: ["D", "C", "B", "A", "S"],
@@ -203,7 +220,7 @@
       }
     },
 
-    // 营地幸运转盘：投入资源/食物，祈愿可能失去、原样返回或翻倍；转化模式随机变成其他资源。
+    // 营地幸运转盘：投入资源、食物或随身工具/装备；装备不能复制，多倍与转化会折算成材料。
     roulette: {
       rescueChance: 0.002,
       wishOutcomes: [
@@ -212,7 +229,13 @@
         { id: "double", label: "翻倍", short: "×2", tone: "good", weight: 20, multiplier: 2 },
         { id: "triple", label: "大丰收", short: "×3", tone: "good", weight: 10, multiplier: 3 }
       ],
-      convertPool: ["wood", "stone", "fiber", "herb", "water", "hide", "bandage", "antibiotic"]
+      convertPool: ["wood", "stone", "fiber", "herb", "water", "hide", "bandage", "antibiotic"],
+      // 无法叠加的随身物品：随机转化时按份折算；祈愿翻倍/三倍时，多出的倍数也会折算成随机材料。
+      equipSalvage: {
+        "fire:flint": 1, "fire:lighter": 2, "fire:matches": 2,
+        "tool:axe": 4, "tool:spear": 3, "tool:bow": 6, "tool:rod": 3, "tool:knife": 3, "tool:armor": 4,
+        "perk:tent": 3, "perk:pelt": 5
+      }
     },
 
     beasts: [
