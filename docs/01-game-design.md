@@ -14,7 +14,7 @@
 | 目标平台与操作方式 | 桌面浏览器；鼠标点击为主，支持键盘焦点 |
 | 单局时长 | 完整版主模式 20–30 分钟；切片 5–15 分钟 |
 | 当前交付版本 | 垂直切片 v0.1：随机落地季 14 天 |
-| 关联文档 | [PRD v1.4](prd/PRD-荒岛求生365天-v1.4.md)、[路线图](02-roadmap.md)、[决策记录](03-decision-log.md)、[资产规范](04-asset-guide.md)、[资产登记](05-asset-registry.md)、[完整版开发差距与优化方案（审核稿）](06-full-version-gap-review.md) |
+| 关联文档 | [PRD v1.4](prd/PRD-荒岛求生365天-v1.4.md)、[路线图](02-roadmap.md)、[决策记录](03-decision-log.md)、[资产规范](04-asset-guide.md)、[资产登记](05-asset-registry.md)、[完整版全局设计与开发方案（审核稿）](06-full-version-global-design.md) |
 
 ## 1. 一句话概念
 
