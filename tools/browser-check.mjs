@@ -199,6 +199,7 @@ try {
   check("种子 8 抽到猎人与弓箭", s.originId === "hunter" && s.forageToolId === "bow");
   check("切换到丛林", await clickSel('.loc-tab[data-arg="jungle"]'));
   await sleep(250);
+  check("丛林出现可用的「采草药」行动卡", await js(`(() => { const b = document.querySelector('.action-card[data-arg="gatherHerb"]'); return !!b && !b.disabled; })()`));
   check("打开狩猎弹层", await clickSel('.action-card[data-arg="hunt"]'));
   await waitFor(async () => (await getUi()).modal?.type === "hunt", "hunt modal");
   check("狩猎弹层展示 3 个猎物", (await js("document.querySelectorAll('.beast-card').length")) === 3);
@@ -271,6 +272,8 @@ try {
   let treatedModalSeen = false;
   let randomEventSeen = false;
   let eventSupplySeen = false;
+  let craftTabsSeen = false;
+  let craftTabSwitchSeen = false;
   while (guard++ < 2000) {
     s = await getState();
     const u = await getUi();
@@ -353,7 +356,17 @@ try {
         if (!(await clickSel(`[data-cmd="fire-method"][data-arg="${method}"]`))) throw new Error("fire method click failed: " + method);
       } else if (u2.modal.type === "craft") {
         await captureOnce("craft", "11-craft-modal", 650);
+        if ((await js("document.querySelectorAll('.craft-modal .craft-tab').length")) === 3) craftTabsSeen = true;
         const recipeId = decision.params?.recipeId;
+        const recipe = D.recipes.find(r => r.id === recipeId);
+        if (recipe) {
+          const activeGroup = await js("document.querySelector('.craft-tab.is-active')?.dataset.arg");
+          if (activeGroup !== recipe.group) {
+            if (!(await clickSel(`.craft-tab[data-arg="${recipe.group}"]`))) throw new Error("craft tab click failed: " + recipe.group);
+            await sleep(140);
+            craftTabSwitchSeen = true;
+          }
+        }
         if (!(await clickSel(`[data-cmd="recipe"][data-arg="${recipeId}"]`))) throw new Error("recipe click failed: " + recipeId);
       } else if (u2.modal.type === "treat") {
         if (!shotFlags.treat) { await captureOnce("treat", "12a-treat-modal", 600); treatedModalSeen = true; }
@@ -390,6 +403,8 @@ try {
   console.log("run summary", JSON.stringify(runSummary));
   check("自动试玩覆盖生火弹层", !!shotFlags.fire);
   check("自动试玩覆盖建造/制作弹层", !!shotFlags.craft);
+  check("建造/制作弹层提供营地/装备/工具三个子标签", craftTabsSeen);
+  check("自动试玩可通过子标签切换到目标配方", craftTabSwitchSeen);
   check("自动试玩覆盖晚餐弹层", !!shotFlags.meal);
   check("自动试玩覆盖夜晚结算弹层", !!shotFlags.settlement);
   check("自动试玩覆盖第 4 天事件卡", !!shotFlags.event);
@@ -450,6 +465,42 @@ try {
   const resetResult = await js(`({ src: document.getElementById('obj-survivor').getAttribute('src'), stored: !!localStorage.getItem(${JSON.stringify(D.meta.customSurvivorKey)}), rowHidden: document.getElementById('survivor-custom-row').hidden })`);
   check("恢复默认人物形象会清除本机自定义图片并隐藏入口", !resetResult.stored && resetResult.src.endsWith("survivor.webp") && resetResult.rowHidden, JSON.stringify(resetResult));
   await waitFor(async () => await js("document.querySelectorAll('#toast-root .toast').length === 0"), "image toasts cleared", 6000);
+
+  /* =====================================================
+     7a-2. 背包满时的整理与丢弃
+     ===================================================== */
+  await js(`(() => {
+    const s = window.__islandSlice.getState();
+    s.res = { wood: 24, stone: 0, fiber: 0, herb: 0, water: 0, hide: 0, bandage: 0, antibiotic: 0 };
+    s.foods = []; s.ap = 3; s.rngState = 1;
+  })()`);
+  await clickSel('.loc-tab[data-arg="reef"]'); await sleep(120);
+  await clickSel('.loc-tab[data-arg="camp"]'); await sleep(220);
+  check("背包满时营地「拾浮木」行动禁用", await js("document.querySelector('.action-card[data-arg=\"pickWood\"]').disabled"));
+  if (!(await clickSel('[data-cmd="open-bag"]'))) throw new Error("open bag click failed");
+  await waitFor(async () => (await getUi()).modal?.type === "bag", "bag modal");
+  if (!(await clickSel('.bag-modal [data-cmd="bag-discard"][data-arg="res:wood:1"]'))) throw new Error("bag discard click failed");
+  await sleep(280);
+  s = await getState();
+  check("背包整理弹层丢弃 1 份木材后腾出 1 格", s.res.wood === 23 && (await getUi()).modal?.type === "bag", JSON.stringify({ wood: s.res.wood, modal: (await getUi()).modal }));
+  await clickSel('.bag-modal [data-cmd="close-modal"]'); await sleep(180);
+  check("腾出空间后营地「拾浮木」恢复可用", await js("!!document.querySelector('.action-card[data-arg=\"pickWood\"]:not([disabled])')"));
+
+  /* =====================================================
+     7a-3. 营地幸运转盘
+     ===================================================== */
+  if (!(await clickSel('[data-cmd="roulette"]'))) throw new Error("roulette open click failed");
+  await waitFor(async () => (await getUi()).modal?.type === "roulette", "roulette modal");
+  check("点击营地「转盘」打开转盘并可选择祈愿/转化", await js("!!document.querySelector('.roulette-wheel') && document.querySelectorAll('.roulette-mode').length === 2 && document.querySelectorAll('.roulette-item').length > 0"));
+  await clickSel('.roulette-item[data-arg="res:wood"]'); await sleep(160);
+  await clickSel('.roulette-mode[data-arg="convert"]'); await sleep(160);
+  check("转盘可选择物品并切换到随机转化模式", await js("!!document.querySelector('.roulette-item.is-selected[data-arg=\"res:wood\"]') && !!document.querySelector('.roulette-mode.is-active[data-arg=\"convert\"]')"));
+  if (!(await clickSel('[data-cmd="roulette-spin"]'))) throw new Error("roulette spin click failed");
+  await sleep(1600);
+  s = await getState();
+  check("转动转盘消耗 1 AP 并显示结果", s.ap === 2 && (await getUi()).modal?.type === "roulette" && (await js("!!document.querySelector('.roulette-result.is-good')")), JSON.stringify({ ap: s.ap, modal: (await getUi()).modal }));
+  await clickSel('.roulette-modal [data-cmd="close-modal"]'); await sleep(160);
+  await waitFor(async () => await js("document.querySelectorAll('#toast-root .toast').length === 0"), "bag toasts cleared", 6000);
 
   /* =====================================================
      7b. 死亡结算与“再试一次”（构造低体力、无粮无水的夜晚）

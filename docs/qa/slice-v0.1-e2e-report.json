@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-16T12:04:01.763Z",
+  "date": "2026-12-16T12:32:36.450Z",
   "url": "http://127.0.0.1:4173/",
   "viewport": "1440x900 & 1280x720",
   "checks": [
@@ -194,6 +194,11 @@
       "detail": ""
     },
     {
+      "name": "丛林出现可用的「采草药」行动卡",
+      "pass": true,
+      "detail": ""
+    },
+    {
       "name": "打开狩猎弹层",
       "pass": true,
       "detail": ""
@@ -261,7 +266,7 @@
     {
       "name": "完整试玩循环正常结束",
       "pass": true,
-      "detail": "循环次数 72"
+      "detail": "循环次数 73"
     },
     {
       "name": "14 天自动试玩通关",
@@ -290,6 +295,16 @@
     },
     {
       "name": "自动试玩覆盖建造/制作弹层",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "建造/制作弹层提供营地/装备/工具三个子标签",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "自动试玩可通过子标签切换到目标配方",
       "pass": true,
       "detail": ""
     },
@@ -369,6 +384,36 @@
       "detail": "{\"src\":\"assets/art/objects/survivor.webp\",\"stored\":false,\"rowHidden\":true}"
     },
     {
+      "name": "背包满时营地「拾浮木」行动禁用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "背包整理弹层丢弃 1 份木材后腾出 1 格",
+      "pass": true,
+      "detail": "{\"wood\":23,\"modal\":{\"type\":\"bag\",\"dismissible\":true}}"
+    },
+    {
+      "name": "腾出空间后营地「拾浮木」恢复可用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "点击营地「转盘」打开转盘并可选择祈愿/转化",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "转盘可选择物品并切换到随机转化模式",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "转动转盘消耗 1 AP 并显示结果",
+      "pass": true,
+      "detail": "{\"ap\":2,\"modal\":{\"type\":\"roulette\",\"dismissible\":true}}"
+    },
+    {
       "name": "点击结束今日（空粮缺水）",
       "pass": true,
       "detail": ""
@@ -436,21 +481,21 @@
     "hp": 80,
     "maxHp": 80,
     "res": {
-      "wood": 2,
+      "wood": 1,
       "stone": 0,
       "fiber": 3,
-      "herb": 3,
-      "water": 3,
+      "herb": 5,
+      "water": 4,
       "hide": 0,
       "bandage": 0,
       "antibiotic": 0
     },
     "stats": {
       "actions": 42,
-      "fruits": 10,
-      "herbs": 5,
+      "fruits": 11,
+      "herbs": 7,
       "wood": 16,
-      "fish": 2,
+      "fish": 4,
       "huntsWon": 0,
       "huntsFailed": 0,
       "meat": 0,
@@ -459,18 +504,18 @@
       "smoked": 0,
       "builds": 2,
       "toolsCrafted": 1,
-      "fireLights": 2,
-      "waterBoiled": 14,
+      "fireLights": 1,
+      "waterBoiled": 15,
       "nightRaids": 0,
       "raidsWon": 0,
       "trapsCaught": 0,
-      "events": 2
+      "events": 3
     },
     "abilities": {
-      "plant": 0.75,
+      "plant": 0.755,
       "meat": 0.5,
-      "purify": 0.52,
-      "fire": 0.51,
+      "purify": 0.515,
+      "fire": 0.505,
       "defense": 0.5,
       "building": 0.51,
       "crafting": 0.505

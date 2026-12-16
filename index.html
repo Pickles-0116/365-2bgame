@@ -136,7 +136,10 @@
           <section class="panel camp-panel">
             <div class="panel-head">
               <span class="panel-kicker">营地</span>
-              <span class="panel-note" id="camp-fire-state">火种未点燃</span>
+              <span class="panel-head-tools">
+                <span class="panel-note" id="camp-fire-state">火种未点燃</span>
+                <button class="panel-mini" type="button" data-cmd="roulette" title="打开幸运转盘（每次 1 AP）">转盘</button>
+              </span>
             </div>
             <div class="camp-facts">
               <div class="fact" id="fact-fire">
@@ -226,7 +229,10 @@
           <section class="panel inventory-panel">
             <div class="panel-head">
               <span class="panel-kicker">背包</span>
-              <span class="panel-note" id="seed-label">种子 —</span>
+              <span class="panel-head-tools">
+                <span class="panel-note" id="seed-label">种子 —</span>
+                <button class="panel-mini" type="button" data-cmd="open-bag" title="整理背包：丢弃不需要的物品，腾出空间">整理</button>
+              </span>
             </div>
             <div class="bag-cap-row" id="bag-cap-row">
               <span>容量 <b id="bag-cap">0 / 24</b></span>

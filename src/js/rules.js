@@ -105,6 +105,144 @@
   function getInventoryFree(state) {
     return Math.max(0, getInventoryCap(state) - getInventoryUsed(state));
   }
+  function discardResource(state, key, count) {
+    const def = D.resources[key];
+    if (!def) return { ok: false, text: "未知物品。" };
+    const had = Math.max(0, state.res[key] || 0);
+    const wanted = count === "all" ? had : Math.max(1, Math.floor(Number(count) || 0) || 1);
+    const n = Math.min(had, wanted);
+    if (n <= 0) return { ok: false, text: `背包里没有${def.name}可以丢弃。` };
+    state.res[key] = had - n;
+    log(state, `丢弃了 ${n} 份${def.name}。`, "neutral");
+    return { ok: true, kind: "resource", key, count: n, name: def.name, icon: def.icon, lines: [`${def.name} −${n}`, `腾出 ${n} 格`] };
+  }
+  function discardFood(state, foodId, count) {
+    const stack = state.foods.find(f => f.id === foodId);
+    if (!stack) return { ok: false, text: "没有找到这份食物。" };
+    const had = Math.max(0, stack.count || 0);
+    const wanted = count === "all" ? had : Math.max(1, Math.floor(Number(count) || 0) || 1);
+    const n = Math.min(had, wanted);
+    if (n <= 0) return { ok: false, text: "这份食物已经没有了。" };
+    const name = foodName(stack);
+    stack.count -= n;
+    if (stack.count <= 0) state.foods = state.foods.filter(f => f.id !== foodId);
+    log(state, `丢弃了 ${n} 份${name}。`, "neutral");
+    return { ok: true, kind: "food", key: `food:${foodId}`, count: n, name, icon: stack.kind === "fruit" ? "fruit" : stack.kind === "fish" ? "fish" : "meat", lines: [`${name} −${n}`, `腾出 ${n} 格`] };
+  }
+  function spinRoulette(state, params) {
+    params = params || {};
+    if (state.over) return { ok: false, text: "这局求生已经结束。" };
+    if (state.ap <= 0) return { ok: false, text: "今日行动点已用尽，明天再来转动转盘。" };
+    const mode = params.mode === "convert" ? "convert" : "wish";
+    const rawStakes = Array.isArray(params.stakes) ? params.stakes : [];
+    const snapshots = [];
+    const claims = {};
+    let totalCount = 0;
+    for (const raw of rawStakes) {
+      const count = Math.max(0, Math.floor(Number(raw && raw.count) || 0));
+      if (count <= 0) continue;
+      if (raw.kind === "res") {
+        const key = raw.key;
+        const def = D.resources[key];
+        const have = def ? (state.res[key] || 0) : 0;
+        const claimKey = `res:${key}`;
+        const remaining = have - (claims[claimKey] || 0);
+        if (!def || count > remaining) return { ok: false, text: "投入的资源数量不足。" };
+        claims[claimKey] = (claims[claimKey] || 0) + count;
+        snapshots.push({ kind: "res", key, count, name: def.name, icon: def.icon });
+        totalCount += count;
+      } else if (raw.kind === "food") {
+        const id = Number(raw.id !== undefined ? raw.id : raw.key);
+        const stack = state.foods.find(f => f.id === id);
+        const have = stack ? stack.count : 0;
+        const claimKey = `food:${id}`;
+        const remaining = have - (claims[claimKey] || 0);
+        if (!stack || count > remaining) return { ok: false, text: "投入的食物数量不足。" };
+        claims[claimKey] = (claims[claimKey] || 0) + count;
+        snapshots.push({ kind: "food", id, count, name: foodName(stack), icon: stack.kind === "fruit" ? "fruit" : stack.kind === "fish" ? "fish" : "meat", stack: { ...stack } });
+        totalCount += count;
+      } else {
+        return { ok: false, text: "无法识别要投入的物品。" };
+      }
+    }
+    if (!totalCount) return { ok: false, text: "先选择要投入的物品。" };
+
+    beginAP(state);
+    if (roll(state, D.roulette.rescueChance)) {
+      state.over = { type: "win", cause: "救生船", rescue: true, day: state.day };
+      log(state, "转盘指向了救生船，你获救了！", "good");
+      return {
+        ok: true, mode, rescue: true, outcome: { id: "rescue", label: "救生船", tone: "good" },
+        title: "救生船！", text: "转盘缓缓停下，指针指向了那艘小小的救生船。潮水把它推到了岸边。",
+        lines: ["获得救生船 · 直接通关"], tone: "good", icon: "star"
+      };
+    }
+
+    for (const item of snapshots) {
+      if (item.kind === "res") state.res[item.key] -= item.count;
+      else {
+        const stack = state.foods.find(f => f.id === item.id);
+        if (stack) {
+          stack.count -= item.count;
+          if (stack.count <= 0) state.foods = state.foods.filter(f => f.id !== item.id);
+        }
+      }
+    }
+
+    if (mode === "wish") {
+      const outcome = weightedSample(state, D.roulette.wishOutcomes, 1, o => o.weight)[0];
+      const mult = outcome.multiplier || 0;
+      if (mult === 0) {
+        log(state, `转盘结果：${outcome.label}，投入的物品消失。`, "bad");
+        return {
+          ok: true, mode, rescue: false, outcome, title: outcome.label,
+          text: "指针停在「空格」上。你投入的物品全部消失了。",
+          lines: snapshots.map(i => `${i.name} ×${i.count} 消失`), tone: "bad", icon: "warning"
+        };
+      }
+      const outputs = [];
+      for (const item of snapshots) {
+        const wanted = item.count * mult;
+        let got = 0;
+        if (item.kind === "res") got = addRes(state, item.key, wanted);
+        else {
+          const st = item.stack;
+          got = addFoodStack(state, {
+            kind: st.kind, species: st.species || null, label: st.label, grade: st.grade,
+            preserve: st.preserve, count: wanted, acquiredDay: st.acquiredDay, shelfLife: st.shelfLife
+          });
+        }
+        outputs.push({ name: item.name, icon: item.icon, got, wanted });
+      }
+      const lines = outputs.map(o => `${o.name} ×${o.wanted}${o.got < o.wanted ? `（背包空间不足，只带回 ×${o.got}）` : " 回到背包"}`);
+      const tone = mult === 1 ? "neutral" : "good";
+      const title = mult === 1 ? "原样返还" : (mult === 2 ? "翻倍！" : "大丰收！");
+      const text = mult === 1
+        ? "指针停在「原样」上。物品绕了一圈又回到了背包，什么也没有发生。"
+        : `指针停在「${outcome.label}」上。投入的每一份物品都变成了 ${mult} 份。`;
+      log(state, `转盘结果：${outcome.label}，${outputs.map(o => `${o.name} ×${o.got}`).join("、")}。`, tone === "neutral" ? "neutral" : "good");
+      return { ok: true, mode, rescue: false, outcome, title, text, lines, tone, icon: mult === 1 ? "rest" : "star" };
+    }
+
+    const gotByKey = {};
+    for (let i = 0; i < totalCount; i++) {
+      const key = pick(state, D.roulette.convertPool);
+      gotByKey[key] = (gotByKey[key] || 0) + 1;
+    }
+    const outputs = [];
+    for (const [key, count] of Object.entries(gotByKey)) {
+      const got = addRes(state, key, count);
+      outputs.push({ key, name: D.resources[key].name, icon: D.resources[key].icon, wanted: count, got });
+    }
+    const inText = snapshots.map(i => `${i.name} ×${i.count}`).join("、");
+    const outText = outputs.map(o => `${o.name} ×${o.got}`).join("、");
+    log(state, `转盘转化：${inText} → ${outText}。`, "good");
+    return {
+      ok: true, mode, rescue: false, outcome: { id: "convert", label: "随机转化", tone: "good" },
+      title: "随机转化", text: "指针停下，投入的物品被重新组合成了别的材料。",
+      lines: [`${inText} → ${outText}`, ...outputs.map(o => `${o.name} ×${o.got}`)], tone: "good", icon: "craft"
+    };
+  }
   function getHuntTrainingBonus(state) {
     return clamp(state.huntTraining || 0, 0, M.huntTrainingMax) * M.huntTrainingBonus;
   }
@@ -154,14 +292,16 @@
     if (count <= 0) return 0;
     const life = opts.shelfLife || shelfLifeFor(opts.kind, opts.preserve);
     const acquiredDay = opts.acquiredDay || state.day;
+    const species = opts.species || null;
     const existing = state.foods.find(f =>
       f.kind === opts.kind && f.label === opts.label && f.grade === opts.grade &&
-      f.preserve === opts.preserve && f.acquiredDay === acquiredDay && f.shelfLife === life
+      f.preserve === opts.preserve && f.acquiredDay === acquiredDay && f.shelfLife === life &&
+      (f.species || null) === species
     );
     if (existing) { existing.count += count; return count; }
     const stack = {
       id: state.nextFoodId++, kind: opts.kind, label: opts.label, grade: opts.grade,
-      preserve: opts.preserve, count, acquiredDay, shelfLife: life
+      preserve: opts.preserve, species, count, acquiredDay, shelfLife: life
     };
     state.foods.push(stack);
     return count;
@@ -173,10 +313,27 @@
     const expiry = stack.acquiredDay + stack.shelfLife - 1;
     return expiry - state.day + 1;
   }
+  function getFishValues(speciesId, grade) {
+    const sp = (D.foods.fishSpecies || []).find(s => s.id === speciesId);
+    if (!sp) return Object.assign({}, D.foods.fish);
+    const g = D.foods.fishGrades[grade] || D.foods.fishGrades.B;
+    return {
+      heal: Math.max(1, Math.round(sp.heal * g.statMult)),
+      protein: Math.round(sp.protein * g.statMult),
+      fat: Math.round(sp.fat * g.statMult),
+      stress: g.stress || 0
+    };
+  }
   function getFoodValues(stack) {
     if (stack.kind === "fruit") return Object.assign({}, D.foods.fruit);
-    if (stack.kind === "fish") return Object.assign({}, D.foods.fish);
+    if (stack.kind === "fish") return stack.species ? getFishValues(stack.species, stack.grade) : Object.assign({}, D.foods.fish);
     return Object.assign({ protein: 25 }, D.foods.meatGrades[stack.grade] || D.foods.meatGrades.C);
+  }
+  function rollFishCatch(state) {
+    const species = weightedSample(state, D.foods.fishSpecies, 1, s => s.weight)[0];
+    const gradeIds = Object.keys(D.foods.fishGrades);
+    const grade = weightedSample(state, gradeIds, 1, id => D.foods.fishGrades[id].weight)[0];
+    return { species, grade, meatQty: Math.max(1, species.meatQty + (D.foods.fishGrades[grade].yieldBonus || 0)) };
   }
   function getMealPreview(state, stack) {
     const vals = getFoodValues(stack);
@@ -313,6 +470,7 @@
     if (isAnxious(state)) p *= 0.9;
     return clamp(p, 0, 0.95);
   }
+  function getHerbChance(state) { return getGatherChance(state); }
   function getFishChance(state) {
     let p = 0.50 + (getOrigin(state).fishingBonus || 0);
     if (isAnxious(state)) p *= 0.9;
@@ -365,7 +523,7 @@
     const ok = meta => ({ enabled: true, reason: "", meta });
     const no = reason => ({ enabled: false, reason, meta: reason });
     const free = getInventoryFree(state);
-    const spaceNo = () => no("背包已满，建造储物仓库扩容");
+    const spaceNo = () => no("背包已满，先整理背包或建仓库");
     switch (actionId) {
       case "lightFire":
         return state.fire ? no("火种正在燃烧") : ok("选择取火方式");
@@ -403,6 +561,9 @@
       case "gather":
         if (free <= 0) return spaceNo();
         return ok(`成功率 ${pct(getGatherChance(state))}`);
+      case "gatherHerb":
+        if (free <= 0) return spaceNo();
+        return ok(`成功率 ${pct(getHerbChance(state))}`);
       case "chop":
         if (free <= 0) return spaceNo();
         return ok(`+${getChopYield(state)} 木材`);
@@ -508,9 +669,9 @@
     params = params || {};
     if (state.over) return failure("这局求生已经结束。", "无法行动");
     if (state.ap <= 0) return failure("今日行动点已用尽，先结束今天吧。", "行动点不足");
-    const spaceActions = ["boil", "gather", "chop", "pickWood", "fiber", "mine", "fish", "hunt"];
+    const spaceActions = ["boil", "gather", "gatherHerb", "chop", "pickWood", "fiber", "mine", "fish", "hunt"];
     if (spaceActions.includes(actionId) && getInventoryFree(state) <= 0) {
-      return failure("背包已满，先消耗或制作些物品，或建造储物仓库扩容。", "背包已满");
+      return failure("背包已满，先点右上「整理」丢弃物品，或建造储物仓库扩容。", "背包已满");
     }
 
     switch (actionId) {
@@ -577,6 +738,18 @@
         log(state, `采摘成功：野果 +${fruitAdded}${herbN ? "，草药 +1" : ""}。`, "good");
         return makeOutcome("采摘成功", "丛林没有辜负你，藤蔓和灌木间藏着食物。", lines, "good", "fruit");
       }
+      case "gatherHerb": {
+        beginAP(state);
+        if (!roll(state, getHerbChance(state))) {
+          log(state, "在草丛和树根旁找了半天，没有找到能用的草药。", "bad");
+          return makeOutcome("没找到草药", "你拨开灌木找了很久，只看到几片普通的叶子。", [], "bad", "herb");
+        }
+        const added = addRes(state, "herb", 1);
+        state.stats.herbs += added;
+        growAbility(state, "plant");
+        log(state, `采到草药：草药 +${added}。`, "good");
+        return makeOutcome("采到草药", "你在背阴的树根旁认出了一株药草，小心地连根采下。", [`草药 +${added}`], "good", "herb");
+      }
       case "chop": {
         beginAP(state);
         const wanted = getChopYield(state);
@@ -610,13 +783,19 @@
         if (!hasTool(state, "rod")) return failure("需要鱼竿。", "无法钓鱼");
         beginAP(state);
         if (roll(state, getFishChance(state))) {
+          const caught = rollFishCatch(state);
+          const vals = getFishValues(caught.species.id, caught.grade);
           const added = addFoodStack(state, {
-            kind: "fish", label: "鱼肉", grade: "B", preserve: "raw",
-            count: 1, acquiredDay: state.day, shelfLife: D.foods.shelfLife.rawFish
+            kind: "fish", species: caught.species.id, label: caught.species.name, grade: caught.grade, preserve: "raw",
+            count: caught.meatQty, acquiredDay: state.day, shelfLife: D.foods.shelfLife.rawFish
           });
           state.stats.fish += added;
-          log(state, `钓到了一条鱼${added ? "" : "，但背包已经装不下了"}。`, "good");
-          return makeOutcome("钓到鱼了", added ? "鱼线猛地一沉，你提起一条银亮的鱼。" : "鱼线猛地一沉，但背包已经满了。", [`鱼肉 ×${added}（B 级，生鲜 2 天）`], "good", "fish");
+          const fishName = `${caught.species.name}（${caught.grade} 级）`;
+          log(state, `钓到一条${fishName}${added ? "" : "，但背包已经装不下了"}。`, "good");
+          const lines = [`${caught.species.name} ×${added} 份（${caught.grade} 级，生鲜 ${D.foods.shelfLife.rawFish} 天）`];
+          if (added > 0) lines.push(`每份：蛋白质 +${vals.protein} · 脂肪 +${vals.fat} · 体力 +${vals.heal}${vals.stress ? ` · 压力 ${vals.stress}` : ""}`);
+          if (added < caught.meatQty) lines.push(`背包空间不足，只带回了 ${added} 份鱼肉`);
+          return makeOutcome(`钓到${caught.species.name}`, added ? `鱼线猛地一沉，你提起一尾${caught.species.name}。` : "鱼线猛地一沉，但背包已经装不下。", lines, "good", "fish");
         }
         log(state, "在水边等了很久，鱼没有上钩。", "bad");
         return makeOutcome("鱼儿跑了", "浮漂动了一下，又安静下来。", [], "bad", "fish");
@@ -1408,6 +1587,9 @@
     getInventoryCap,
     getInventoryUsed,
     getInventoryFree,
+    discardResource,
+    discardFood,
+    spinRoulette,
     getTrapMax,
     isMalnourished,
     isAnxious,
@@ -1416,6 +1598,7 @@
     getFireOptions,
     fireChance,
     getGatherChance,
+    getHerbChance,
     getFishChance,
     getBoilExtraChance,
     getChopYield,
@@ -1430,6 +1613,8 @@
     foodDaysLeft,
     foodName,
     getFoodValues,
+    getFishValues,
+    rollFishCatch,
     doAction,
     finishDay,
     getPendingEvent,

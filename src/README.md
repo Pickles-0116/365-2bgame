@@ -24,6 +24,7 @@ src/
 - **存档**：每次行动、事件、夜晚结算、地点切换与关闭引导后写入；通关/死亡时清除；不保存 DOM 或临时 UI 状态。引导已读标记保存在 `state.flags.guideSeen`，随机事件历史在 `state.flags.eventHistory`。自定义人物图片单独保存在 `meta.customSurvivorKey`，不属于游戏存档。
 - **数据驱动界面**：可点击的浮木堆热点由地点 `hotspots` 配置驱动；帮助弹层的材料来源表来自 `data.js` 的 `materialSources`，物品用途表来自 `itemUses`；配方目标由 `target` 决定（`shelter` / `smokeRack` / `trap` / `warehouse` / `trainingPost` / `rainCollector` / `tool` / `perk`）。提示行会优先提示火/水/食物，再提示居所木材、背包容量与获取路径。
 - **背包与事件**：`getInventoryCap/Used/Free` 统一计算容量（材料 + 食物，工具/装备不计）；`addRes` 与 `addFoodStack` 已按剩余空间截断，新增奖励路径要使用它们并展示实际获得量。随机事件由 `scheduleMorningEvent()` 在换日时调度，`resolveEvent()` 结算并记录历史；新增事件需在 `data.js` 的 `events` 中声明 `random: true` 并在 `resolveEvent` 中实现选项。
+- **新增系统配置**：`D.roulette` 配置转盘权重、救生船概率与转化池；`D.foods.fishSpecies/fishGrades` 配置鱼类分类与品质；`gatherHerb` 同时登记在 `D.actions` 与丛林 `actions/hotspots`；制作弹层按每个配方的 `group` 生成「营地 / 装备 / 工具」标签页；背包整理调用 `R.discardResource/discardFood`。
 
 ## 添加内容时的检查清单
 

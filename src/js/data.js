@@ -158,10 +158,10 @@
       { name: "木材", icon: "wood", sources: "营地「拾浮木」+1，或直接点击场景里的浮木堆；丛林「砍柴」+2（石斧 +3）；夜里的海漂物资" },
       { name: "石材", icon: "stone", sources: "礁石滩「采石」+1" },
       { name: "线材", icon: "fiber", sources: "丛林「剥藤」+1；绳索开局 +3；夜里的海漂物资" },
-      { name: "草药", icon: "herb", sources: "丛林「采摘」成功时 30% 附带 +1；旧船事件" },
+      { name: "草药", icon: "herb", sources: "丛林「采草药」成功 +1；「采摘」成功时 30% 附带 +1；旧船事件" },
       { name: "野果", icon: "fruit", sources: "丛林「采摘」成功（农夫额外 +1）；4 天内吃掉" },
       { name: "淡水", icon: "water", sources: "营地「煮水」需有火：必得 2 份，概率额外 +1；淡水包开局 +3" },
-      { name: "肉 / 鱼", icon: "meat", sources: "丛林「狩猎」、礁石滩「钓鱼」（需鱼竿）；陷阱夜里捕获；有火时晚餐自动烤熟" },
+      { name: "肉 / 鱼", icon: "meat", sources: "丛林「狩猎」、礁石滩「钓鱼」（需鱼竿，鱼分白条/鲤鱼/草鱼/鲈鱼/石斑鱼与 C/B/A/S 品质）；陷阱夜里捕获；有火时晚餐自动烤熟" },
       { name: "兽皮", icon: "hide", sources: "狩猎后剥皮（石刀必定成功）；陷阱捕获" },
       { name: "绷带 / 抗生素", icon: "bandage", sources: "生存保障类工具开局携带；旧船事件" }
     ],
@@ -186,7 +186,33 @@
         S: { heal: 8, protein: 25, fat: 35, stress: -20 }
       },
       fruit: { heal: 2, protein: 5, fat: 4, stress: 0 },
-      fish: { heal: 3, protein: 25, fat: 12, stress: 0 }
+      fish: { heal: 3, protein: 25, fat: 12, stress: 0 },
+      // 鱼种决定基础营养与每尾鱼肉份数；品质再提供份数加成与属性倍率。
+      fishSpecies: [
+        { id: "whiteStrip", name: "白条", weight: 38, meatQty: 1, heal: 2, protein: 20, fat: 8 },
+        { id: "carp", name: "鲤鱼", weight: 30, meatQty: 2, heal: 3, protein: 25, fat: 11 },
+        { id: "grassCarp", name: "草鱼", weight: 20, meatQty: 3, heal: 4, protein: 27, fat: 15 },
+        { id: "perch", name: "鲈鱼", weight: 9, meatQty: 2, heal: 4, protein: 28, fat: 13 },
+        { id: "grouper", name: "石斑鱼", weight: 3, meatQty: 3, heal: 6, protein: 30, fat: 16 }
+      ],
+      fishGrades: {
+        C: { weight: 45, yieldBonus: 0, statMult: 0.85, stress: 0 },
+        B: { weight: 30, yieldBonus: 0, statMult: 1, stress: 0 },
+        A: { weight: 18, yieldBonus: 1, statMult: 1.15, stress: 0 },
+        S: { weight: 7, yieldBonus: 2, statMult: 1.35, stress: -5 }
+      }
+    },
+
+    // 营地幸运转盘：投入资源/食物，祈愿可能失去、原样返回或翻倍；转化模式随机变成其他资源。
+    roulette: {
+      rescueChance: 0.002,
+      wishOutcomes: [
+        { id: "vanish", label: "全部消失", short: "空", tone: "bad", weight: 40, multiplier: 0 },
+        { id: "same", label: "原样返还", short: "原样", tone: "neutral", weight: 30, multiplier: 1 },
+        { id: "double", label: "翻倍", short: "×2", tone: "good", weight: 20, multiplier: 2 },
+        { id: "triple", label: "大丰收", short: "×3", tone: "good", weight: 10, multiplier: 3 }
+      ],
+      convertPool: ["wood", "stone", "fiber", "herb", "water", "hide", "bandage", "antibiotic"]
     },
 
     beasts: [
@@ -284,13 +310,14 @@
         ]
       },
       {
-        id: "jungle", name: "丛林", subtitle: "潮湿的密林", tabHint: "砍柴 · 采摘 · 狩猎",
+        id: "jungle", name: "丛林", subtitle: "潮湿的密林", tabHint: "砍柴 · 采摘 · 采药 · 狩猎",
         scene: "assets/art/scenes/jungle.webp",
-        desc: "果实、草药、木柴与线材的来源，也藏着危险的野兽。竹木与倒木可以砍伐（木材 +2）。",
-        actions: ["gather", "chop", "fiber", "hunt"],
+        desc: "果实、草药、木柴与线材的来源，也藏着危险的野兽。竹木与倒木可以砍伐（木材 +2）；想专门找药可以点「采草药」。",
+        actions: ["gather", "gatherHerb", "chop", "fiber", "hunt"],
         hotspots: [
           { id: "hotspot-chop", type: "action", action: "chop", label: "砍柴 +2", icon: "wood", x: 19, y: 34, pulse: true },
           { id: "hotspot-gather", type: "action", action: "gather", label: "采摘野果", icon: "fruit", x: 50, y: 63 },
+          { id: "hotspot-herb", type: "action", action: "gatherHerb", label: "采草药", icon: "herb", x: 32, y: 78 },
           { id: "hotspot-hunt", type: "action", action: "hunt", label: "狩猎", icon: "paw", x: 79, y: 46 }
         ]
       },
@@ -316,10 +343,11 @@
       rest: { id: "rest", name: "休整", icon: "rest", desc: "休息片刻：恢复体力并舒缓压力，消耗 1 行动点。" },
       treat: { id: "treat", name: "治疗", icon: "bandage", desc: "用绷带、草药或抗生素处理负伤与疾病，消耗 1 行动点。" },
       gather: { id: "gather", name: "采摘", icon: "fruit", desc: "寻找野果和草药；成功后 30% 概率额外找到草药。" },
+      gatherHerb: { id: "gatherHerb", name: "采草药", icon: "herb", desc: "专门在草丛和树根旁找药：按草木识别判定，成功获得草药 +1。" },
       chop: { id: "chop", name: "砍柴", icon: "wood", desc: "收集木材 +2；拥有石斧时 +3。" },
       fiber: { id: "fiber", name: "剥藤", icon: "fiber", desc: "收集线材 +1。" },
       hunt: { id: "hunt", name: "狩猎", icon: "paw", desc: "需要武器。选择今日遇见的猎物，胜率不足 55% 时无法出手；可先搭练习靶训练。" },
-      fish: { id: "fish", name: "钓鱼", icon: "fish", desc: "需要鱼竿。成功获得 1 条鱼。" },
+      fish: { id: "fish", name: "钓鱼", icon: "fish", desc: "需要鱼竿。成功获得一尾随机的鱼（白条/鲤鱼/草鱼/鲈鱼/石斑鱼）；鱼种与 C/B/A/S 品质会影响鱼肉份数和每份营养。" },
       mine: { id: "mine", name: "采石", icon: "stone", desc: "收集石材 +1。" }
     },
 

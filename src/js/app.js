@@ -28,7 +28,10 @@
     night: null,
     outcomeTimer: null,
     prevRes: null,
-    hintOverride: null
+    hintOverride: null,
+    bagScroll: 0,
+    craftTab: "营地",
+    roulette: null
   };
 
   /* =========================================================
@@ -110,7 +113,7 @@
   }
   function foodEffectsText(stack) {
     const values = R.getFoodValues(stack);
-    return `蛋白质 +${values.protein} · 脂肪 +${values.fat}`;
+    return `蛋白质 +${values.protein} · 脂肪 +${values.fat}${values.stress ? ` · 压力 ${values.stress}` : ""}`;
   }
   const modalX = (light) => `<button class="modal-x ${light ? "is-light" : ""}" data-cmd="close-modal" aria-label="关闭">×</button>`;
 
@@ -705,7 +708,7 @@
     capRow.classList.toggle("is-full", used >= cap);
     capRow.classList.toggle("is-near", used < cap && used >= cap - 3);
     $("#bag-cap-note").textContent = used >= cap
-      ? "已满：建造仓库扩容"
+      ? "已满：点「整理」丢弃 / 建仓库"
       : (S.warehouse ? "仓库已扩容 +24" : "工具不占容量 · 仓库可扩容");
     $("#res-grid").innerHTML = D.resourceOrder.map(key => {
       const def = D.resources[key];
@@ -764,12 +767,12 @@
     const invCap = R.getInventoryCap(S);
     const invUsed = R.getInventoryUsed(S);
     const invFree = invCap - invUsed;
-    if (invFree <= 0) return `背包已满（${invUsed}/${invCap}）：去营地「建造 / 制作」搭储物仓库扩容，或消耗、制作物品腾出空间。`;
+    if (invFree <= 0) return `背包已满（${invUsed}/${invCap}）：点右上角「整理」丢弃不需要的物品，或去营地「建造 / 制作」搭储物仓库扩容。`;
     const wood = S.res.wood || 0;
     if (S.shelter < 1 && wood < 3) return `想搭居所还差 ${3 - wood} 木材：点营地浮木堆「拾浮木」（+1），或去丛林「砍柴」（+2，石斧 +3）。`;
     if (!S.fire) return "火种已熄灭：点营地火堆生火后，才能煮水、烤熟生食，并获得篝火安神。";
     if (S.day === 1 && S.stats.actions === 0) return "第一天上岛：先点浮木堆或去丛林砍柴，凑够 3 木材就能在营地「建造 / 制作」里搭居所。";
-    if (invFree <= 3) return `背包快满了（${invUsed}/${invCap}）：去营地搭储物仓库扩容，或先消耗、制作一些物品。`;
+    if (invFree <= 3) return `背包快满了（${invUsed}/${invCap}）：去营地搭储物仓库扩容，或点「整理」丢弃一些物品。`;
     return "每晚消耗 1 淡水、1 份食物，火种续燃需要 1 木材。行动点用完后就安排晚餐入夜。";
   }
 
@@ -897,31 +900,31 @@
   function showCraftModal() {
     const rows = R.getRecipes(S);
     const groups = ["营地", "装备", "工具"];
-    const containers = groups.map(group => {
-      const list = rows.filter(r => r.group === group);
-      if (!list.length) return "";
-      return `<div class="craft-group-title">${esc(group)}</div>
-        <div class="recipe-list">${list.map(row => {
-          const costs = row.costItems.map(c => `<span class="cost-chip ${c.ok ? "" : "lack"}">${icon(c.icon)}${esc(c.name)} ${c.have}/${c.need}</span>`).join("");
-          const chance = row.skill
-            ? `<span class="chance-pill">${esc(row.skillName)} ${pct(row.chance)}</span>`
-            : `<span class="chance-pill no-check">无需判定</span>`;
-          const canDo = row.available && S.ap > 0;
-          return `
-            <div class="recipe-card ${row.available ? "" : "is-disabled"}">
-              <span class="recipe-icon">${icon(row.icon)}</span>
-              <div class="recipe-main">
-                <h4>${esc(row.name)}</h4>
-                <p class="recipe-effect">${esc(row.effect)}</p>
-                <div class="cost-row">${costs}</div>
-              </div>
-              <div class="recipe-side">
-                ${chance}
-                ${row.reason ? `<span class="recipe-reason">${esc(row.reason)}</span>` : ""}
-                <button class="btn btn-primary btn-small" data-cmd="recipe" data-arg="${row.id}" ${canDo ? "" : "disabled"}>${row.group === "营地" ? "建造" : "制作"} · 1 AP</button>
-              </div>
-            </div>`;
-        }).join("")}</div>`;
+    const active = groups.includes(ui.craftTab) ? ui.craftTab : "营地";
+    ui.craftTab = active;
+    const counts = Object.fromEntries(groups.map(group => [group, rows.filter(r => r.group === group).length]));
+    const tabs = groups.map(group => `<button class="craft-tab ${group === active ? "is-active" : ""}" data-cmd="craft-tab" data-arg="${group}" aria-pressed="${group === active}">${esc(group)}<span>${counts[group]}</span></button>`).join("");
+    const list = rows.filter(r => r.group === active);
+    const cards = list.map(row => {
+      const costs = row.costItems.map(c => `<span class="cost-chip ${c.ok ? "" : "lack"}">${icon(c.icon)}${esc(c.name)} ${c.have}/${c.need}</span>`).join("");
+      const chance = row.skill
+        ? `<span class="chance-pill">${esc(row.skillName)} ${pct(row.chance)}</span>`
+        : `<span class="chance-pill no-check">无需判定</span>`;
+      const canDo = row.available && S.ap > 0;
+      return `
+        <div class="recipe-card ${row.available ? "" : "is-disabled"}">
+          <span class="recipe-icon">${icon(row.icon)}</span>
+          <div class="recipe-main">
+            <h4>${esc(row.name)}</h4>
+            <p class="recipe-effect">${esc(row.effect)}</p>
+            <div class="cost-row">${costs}</div>
+          </div>
+          <div class="recipe-side">
+            ${chance}
+            ${row.reason ? `<span class="recipe-reason">${esc(row.reason)}</span>` : ""}
+            <button class="btn btn-primary btn-small" data-cmd="recipe" data-arg="${row.id}" ${canDo ? "" : "disabled"}>${row.group === "营地" ? "建造" : "制作"} · 1 AP</button>
+          </div>
+        </div>`;
     }).join("");
     openModal(`
       <section class="modal craft-modal" role="dialog" aria-modal="true" aria-label="建造与制作">
@@ -931,18 +934,21 @@
           <h2>把材料变成工具</h2>
           <p class="modal-lead">判定失败只会消耗 1 行动点，材料不会损失。居所、仓库、练习靶、集雨器、熏肉架和陷阱属于营地建筑；武器、工具与兽皮护甲、皮毯属于随身装备，不占背包容量。</p>
         </header>
+        <div class="craft-tabs" role="tablist" aria-label="配方分类">${tabs}</div>
         <div class="modal-body">
           <div class="gather-box">
             <div class="gather-title">${icon("warning")}材料不够？点下面的按钮直接去获取</div>
             <div class="gather-links">
               <button class="btn btn-ghost btn-small" data-cmd="go-location" data-arg="jungle">${icon("wood")}去丛林砍柴（+2 木材）</button>
               <button class="btn btn-ghost btn-small" data-cmd="go-location" data-arg="jungle">${icon("fruit")}去丛林采摘（野果 / 草药）</button>
+              <button class="btn btn-ghost btn-small" data-cmd="go-location" data-arg="jungle">${icon("herb")}去丛林采草药（+1 草药）</button>
               <button class="btn btn-ghost btn-small" data-cmd="go-location" data-arg="reef">${icon("stone")}去礁石滩采石（+1 石材）</button>
               <button class="btn btn-ghost btn-small" data-cmd="go-location" data-arg="jungle">${icon("fiber")}去丛林剥藤（+1 线材）</button>
             </div>
             <p class="gather-note">离开制作面板不会消耗行动点。营地的浮木堆也可以直接点击拾取（+1 木材）。</p>
           </div>
-          ${containers}
+          <div class="craft-group-title">${esc(active)} · ${list.length} 项</div>
+          <div class="recipe-list">${cards || `<div class="empty-note">这个分类暂时没有配方。</div>`}</div>
         </div>
         <footer class="modal-foot">
           <span class="foot-note">当前行动点：${S.ap} / ${D.meta.apPerDay}</span>
@@ -1372,7 +1378,7 @@
           <div class="help-grid">
             <div class="help-card">
               <h4>${icon("ap")}每天 3 行动点</h4>
-              <p>每天有 3 点行动点（AP），切片共有 14 种行动。每个行动消耗 1 AP；用完后点击「结束今日」安排晚餐并入夜。行动点用不完也可以提前结束。</p>
+              <p>每天有 3 点行动点（AP），切片共有 15 种行动。每个行动消耗 1 AP；用完后点击「结束今日」安排晚餐并入夜。行动点用不完也可以提前结束。</p>
             </div>
             <div class="help-card">
               <h4>${icon("map")}三个地点</h4>
@@ -1400,11 +1406,19 @@
             </div>
             <div class="help-card">
               <h4>${icon("supply")}背包容量与仓库</h4>
-              <p>材料和食物每 1 份占 1 格，初始 ${D.meta.inventoryBase} 格；工具与装备不占容量。建造储物仓库后容量提升到 ${D.meta.inventoryBase + D.meta.inventoryWarehouseBonus} 格。背包满时采集类行动会提示并无法继续获得资源；部分夜间或事件收获会因空间不足而装不下。</p>
+              <p>材料和食物每 1 份占 1 格，初始 ${D.meta.inventoryBase} 格；工具与装备不占容量。建造储物仓库后容量提升到 ${D.meta.inventoryBase + D.meta.inventoryWarehouseBonus} 格。背包满时采集类行动会提示并无法继续获得资源；右上角「整理」可以丢弃资源或食物腾出空间，不消耗行动点。部分夜间或事件收获会因空间不足而装不下。</p>
             </div>
             <div class="help-card">
               <h4>${icon("shelter")}建造与判定</h4>
               <p>建筑和工具制作消耗 1 AP 并需要对应能力判定；失败不损失材料。居所让夜袭伤害从 28 降到 18，并每夜恢复 2 体力；仓库扩大背包；练习靶解锁「练习狩猎」；集雨器每夜收集 1 淡水；熏肉架解锁熏制；陷阱每夜概率捕猎。工具与装备（弓箭、兽皮护甲、皮毯等）不占容量，可同时持有。</p>
+            </div>
+            <div class="help-card">
+              <h4>${icon("star")}幸运转盘</h4>
+              <p>营地右上角「转盘」可以投入任意一种资源或食物（一次一种，可调整数量），每次消耗 1 AP。祈愿可能全部消失、原样返还、翻倍或变为三倍；随机转化会把投入的每份物品随机变成 8 种资源之一。每次转动有约 0.2% 的概率抽中救生船，直接通关。</p>
+            </div>
+            <div class="help-card">
+              <h4>${icon("fish")}鱼种与品质</h4>
+              <p>钓鱼会钓到白条、鲤鱼、草鱼、鲈鱼或石斑鱼，品质分为 C/B/A/S。鱼种决定基础鱼肉份数与营养，品质会改变每份属性，A 级及以上还会额外增加鱼肉份数，S 级鱼还能缓解压力。不同鱼种和品质会分开存放在食物列表中。</p>
             </div>
             <div class="help-card">
               <h4>${icon("warning")}夜袭与意外</h4>
@@ -1433,27 +1447,311 @@
     openModal(helpHtml(), { type: "help", dismissible: true });
   }
 
+  function bagRowHtml(opts) {
+    return `
+      <div class="bag-item-row" title="${esc(opts.title || "")}">
+        <span class="bag-item-name">${icon(opts.icon)}<b>${esc(opts.name)}</b>${opts.tags || ""}</span>
+        <span class="bag-item-count">×${opts.count}</span>
+        <span class="bag-item-actions">
+          <button class="btn btn-ghost btn-small" data-cmd="bag-discard" data-arg="${esc(opts.oneArg)}" ${opts.count > 0 ? "" : "disabled"}>丢 1</button>
+          <button class="btn btn-ghost btn-small" data-cmd="bag-discard" data-arg="${esc(opts.allArg)}" ${opts.count > 0 ? "" : "disabled"}>全丢</button>
+        </span>
+      </div>`;
+  }
+
+  function bagModalHtml() {
+    const cap = R.getInventoryCap(S);
+    const used = R.getInventoryUsed(S);
+    const useFor = name => (D.itemUses.find(row => row.name === name) || {}).uses || "";
+    const resources = D.resourceOrder.map(key => {
+      const def = D.resources[key];
+      const count = S.res[key] || 0;
+      return bagRowHtml({
+        icon: def.icon, name: def.name, count, title: useFor(def.name),
+        oneArg: `res:${key}:1`, allArg: `res:${key}:all`
+      });
+    }).join("");
+    const foods = S.foods.length ? S.foods.map(f => {
+      const name = R.foodName(f);
+      const count = f.count || 0;
+      return bagRowHtml({
+        icon: foodIconFor(f.kind), name, count,
+        tags: `${foodStateTag(f)}${foodGradeTag(f)}<span class="bag-item-days">剩 ${R.foodDaysLeft(S, f)} 天</span>`,
+        title: "每天晚餐会吃掉 1 份；丢弃后无法恢复。",
+        oneArg: `food:${f.id}:1`, allArg: `food:${f.id}:all`
+      });
+    }).join("") : `<div class="empty-note">背包里没有食物。去丛林采摘、礁石滩钓鱼，或检查陷阱。</div>`;
+    return `
+      <section class="modal bag-modal" role="dialog" aria-modal="true" aria-label="整理背包">
+        ${modalX()}
+        <header class="modal-head">
+          <p class="eyebrow">营地 · 背包整理</p>
+          <h2>腾出一点空间</h2>
+          <p class="modal-lead">背包已满时，先丢弃不需要的资源或食物腾出格子，再去采集、建造。丢弃不消耗行动点；工具与装备不占容量。</p>
+        </header>
+        <div class="modal-body">
+          <div class="bag-summary"><span>当前容量 <b>${used} / ${cap}</b></span><span>空位 ${Math.max(0, cap - used)} 格</span><span>每丢 1 份腾出 1 格</span></div>
+          <div class="craft-group-title">资源</div>
+          <div class="bag-item-list">${resources}</div>
+          <div class="craft-group-title">食物</div>
+          <div class="bag-item-list">${foods}</div>
+        </div>
+        <footer class="modal-foot">
+          <span class="foot-note">${icon("check")} 物品仍可在治疗、建造/制作、生火煮水与晚餐中使用</span>
+          <button class="btn btn-ghost btn-small" data-cmd="help">${icon("supply")}物品用途</button>
+          <button class="btn btn-primary btn-small" data-cmd="close-modal">收起</button>
+        </footer>
+      </section>`;
+  }
+
+  function showBagModal(keepScroll) {
+    const scroll = keepScroll ? (ui.bagScroll || 0) : 0;
+    openModal(bagModalHtml(), { type: "bag", dismissible: true });
+    const body = $(".bag-modal .modal-body");
+    if (body) body.scrollTop = scroll;
+  }
+
+  function onBagDiscard(arg) {
+    const body = $(".bag-modal .modal-body");
+    ui.bagScroll = body ? body.scrollTop : 0;
+    const parts = String(arg || "").split(":");
+    const kind = parts[0];
+    const key = parts[1];
+    const count = parts[2] === "all" ? "all" : Number(parts[2]) || 1;
+    const res = kind === "res"
+      ? R.discardResource(S, key, count)
+      : R.discardFood(S, Number(key), count);
+    if (!res.ok) { showToast(res.text, "bad"); return; }
+    writeSave(S);
+    renderAll();
+    showBagModal(true);
+    showToast(`${res.name} −${res.count}，腾出 ${res.count} 格。`, "good");
+  }
+
+  function rouletteItems() {
+    const items = [];
+    for (const key of D.resourceOrder) {
+      const count = S.res[key] || 0;
+      if (count <= 0) continue;
+      const def = D.resources[key];
+      items.push({ key: `res:${key}`, kind: "res", ref: key, name: def.name, icon: def.icon, count, tags: "" });
+    }
+    for (const f of S.foods) {
+      if ((f.count || 0) <= 0) continue;
+      items.push({ key: `food:${f.id}`, kind: "food", ref: f.id, name: R.foodName(f), icon: foodIconFor(f.kind), count: f.count, tags: `${foodGradeTag(f)}${foodStateTag(f)}` });
+    }
+    return items;
+  }
+
+  function rouletteItem(key) {
+    return rouletteItems().find(item => item.key === key) || null;
+  }
+
+  function rouletteNormalize() {
+    const r = ui.roulette;
+    if (!r) return;
+    const item = r.selected ? rouletteItem(r.selected) : null;
+    if (!item) { r.selected = null; r.qty = 1; return; }
+    r.qty = Math.max(1, Math.min(r.qty || 1, item.count));
+  }
+
+  function rouletteWheelHtml(r) {
+    const palette = r.mode === "convert"
+      ? ["#8cbf6a", "#4f9c8a", "#e0b25c", "#d47c5a", "#7e9ac9", "#b58fc4", "#c7a46a", "#5b8aa8"]
+      : ["#c9563d", "#e0b25c", "#93b678", "#6d95c4", "#7f6a9d"];
+    const segments = r.mode === "convert"
+      ? D.roulette.convertPool.map(key => ({ label: D.resources[key].name, short: "", icon: D.resources[key].icon, tone: "info" }))
+      : [...D.roulette.wishOutcomes.map(o => ({ label: o.label, short: o.short, icon: "", tone: o.tone })), { label: "救生船", short: "船", icon: "", tone: "rescue" }];
+    const n = segments.length;
+    const stops = segments.map((s, i) => `${palette[i % palette.length]} ${(i * 360 / n).toFixed(2)}deg ${((i + 1) * 360 / n).toFixed(2)}deg`);
+    const spokes = segments.map((s, i) => {
+      const mark = s.icon ? `<img src="${ICONS}${s.icon}.svg" alt="">` : `<span>${esc(s.short || s.label)}</span>`;
+      return `<span class="roulette-spoke" style="--a:${((i * 360) / n).toFixed(2)}deg"><span class="roulette-mark is-${s.tone}">${mark}</span></span>`;
+    }).join("");
+    const hubLabel = r.reveal && r.result
+      ? (r.result.outcome.id === "convert" ? "转化" : (r.result.outcome.short || r.result.outcome.label || "结果"))
+      : (r.mode === "convert" ? "转化" : "祈愿");
+    return `
+      <div class="roulette-stage">
+        <span class="roulette-pointer" aria-hidden="true"></span>
+        <div class="roulette-wheel ${r.spinning ? "is-spinning" : ""}" aria-hidden="true">
+          <div class="roulette-disc" style="background: conic-gradient(from -90deg, ${stops.join(", ")});">${spokes}</div>
+          <div class="roulette-hub"><span class="roulette-hub-label">${esc(hubLabel)}</span></div>
+        </div>
+      </div>`;
+  }
+
+  function rouletteModalHtml() {
+    const r = ui.roulette;
+    const items = rouletteItems();
+    if (r.selected && !items.some(item => item.key === r.selected)) { r.selected = null; r.qty = 1; }
+    rouletteNormalize();
+    const picked = r.selected ? rouletteItem(r.selected) : null;
+    const itemHtml = items.length ? items.map(item => `
+      <button class="roulette-item ${r.selected === item.key ? "is-selected" : ""}" data-cmd="roulette-select" data-arg="${esc(item.key)}" ${r.spinning ? "disabled" : ""}>
+        <span class="roulette-item-name">${icon(item.icon)}<b>${esc(item.name)}</b>${item.tags}</span>
+        <span class="roulette-item-count">×${item.count}</span>
+      </button>`).join("") : `<div class="empty-note">背包里没有可以投入的物品。</div>`;
+    const odds = r.mode === "convert"
+      ? "每 1 份投入物品随机变成 8 种资源之一；0.2% 救生船直接通关。"
+      : "先判定 0.2% 救生船；否则：空 40% · 原样 30% · ×2 20% · ×3 10%。";
+    const resultHtml = r.reveal && r.result
+      ? `<div class="roulette-result is-${r.result.tone || "neutral"}"><h3>${esc(r.result.title)}</h3><p>${esc(r.result.text || "")}</p>${r.result.lines && r.result.lines.length ? `<ul>${r.result.lines.map(line => `<li>${esc(line)}</li>`).join("")}</ul>` : ""}</div>`
+      : `<div class="roulette-result is-neutral"><p>${r.spinning ? "转盘正在旋转……" : "选一种物品投入，再转动转盘。可能是失去、原样、翻倍或大丰收。"}</p></div>`;
+    const pickHtml = picked
+      ? `<div class="roulette-pick">
+          <div class="roulette-pick-label">本次投入 <b>${esc(picked.name)}</b> <span class="roulette-pick-qty">×${r.qty}</span></div>
+          <div class="roulette-qty-btns">
+            <button class="btn btn-ghost btn-small" type="button" data-cmd="roulette-qty" data-arg="minus" ${r.spinning || r.qty <= 1 ? "disabled" : ""}>−1</button>
+            <button class="btn btn-ghost btn-small" type="button" data-cmd="roulette-qty" data-arg="all" ${r.spinning || r.qty >= picked.count ? "disabled" : ""}>全部投入</button>
+            <button class="btn btn-ghost btn-small" type="button" data-cmd="roulette-qty" data-arg="plus" ${r.spinning || r.qty >= picked.count ? "disabled" : ""}>+1</button>
+          </div>
+          <div class="roulette-pick-note">持有 ${picked.count} 份；最多可投入 ${picked.count} 份</div>
+        </div>`
+      : `<div class="roulette-pick is-empty">还没有选择投入物品。选择后可以调整投入数量。</div>`;
+    const disabled = !picked || S.ap <= 0 || r.spinning;
+    return `
+      <section class="modal roulette-modal" role="dialog" aria-modal="true" aria-label="幸运转盘">
+        ${r.spinning ? "" : modalX()}
+        <header class="modal-head">
+          <p class="eyebrow">营地 · 幸运转盘</p>
+          <h2>把多余的，交给运气</h2>
+          <p class="modal-lead">每次转动消耗 1 行动点。祈愿转盘可能让投入物品消失、原样返还、翻倍或变为三倍；随机转化会把每份投入物品变成随机资源。转盘里还藏着约 0.2% 的救生船，抽中直接通关。</p>
+        </header>
+        <div class="roulette-modes">
+          <button class="roulette-mode ${r.mode === "wish" ? "is-active" : ""}" type="button" data-cmd="roulette-mode" data-arg="wish" ${r.spinning ? "disabled" : ""}>祈愿转盘</button>
+          <button class="roulette-mode ${r.mode === "convert" ? "is-active" : ""}" type="button" data-cmd="roulette-mode" data-arg="convert" ${r.spinning ? "disabled" : ""}>随机转化</button>
+        </div>
+        <div class="modal-body">
+          <div class="roulette-layout">
+            <div class="roulette-left">
+              ${rouletteWheelHtml(r)}
+              <div class="roulette-odds">${esc(odds)}</div>
+              ${pickHtml}
+              ${resultHtml}
+            </div>
+            <div class="roulette-right">
+              <div class="roulette-section-title">${icon("supply")}选择投入物品</div>
+              <div class="roulette-items">${itemHtml}</div>
+            </div>
+          </div>
+        </div>
+        <footer class="modal-foot">
+          <span class="foot-note">当前行动点：${S.ap} / ${D.meta.apPerDay} · 转盘结果会立即写入自动存档</span>
+          ${r.spinning ? "" : `<button class="btn btn-ghost btn-small" type="button" data-cmd="close-modal">离开</button>`}
+          <button class="btn btn-primary" type="button" data-cmd="roulette-spin" ${disabled ? "disabled" : ""}>${r.spinning ? "转动中…" : "转动转盘 · 1 AP"}</button>
+        </footer>
+      </section>`;
+  }
+
+  function openRoulette() {
+    if (!S || S.over) return;
+    ui.roulette = { mode: "wish", selected: null, qty: 1, result: null, spinning: false, reveal: false };
+    showRouletteModal();
+  }
+
+  function showRouletteModal() {
+    if (!S || !ui.roulette) return;
+    openModal(rouletteModalHtml(), {
+      type: "roulette", dismissible: !ui.roulette.spinning,
+      onClose: () => { ui.roulette = null; }
+    });
+  }
+
+  function onRouletteMode(arg) {
+    const r = ui.roulette;
+    if (!r || r.spinning || !["wish", "convert"].includes(arg)) return;
+    r.mode = arg;
+    r.result = null;
+    r.reveal = false;
+    showRouletteModal();
+  }
+
+  function onRouletteSelect(arg) {
+    const r = ui.roulette;
+    if (!r || r.spinning) return;
+    r.selected = arg;
+    r.qty = 1;
+    r.result = null;
+    r.reveal = false;
+    rouletteNormalize();
+    showRouletteModal();
+  }
+
+  function onRouletteQty(arg) {
+    const r = ui.roulette;
+    if (!r || r.spinning || !r.selected) return;
+    const item = rouletteItem(r.selected);
+    if (!item) return;
+    if (arg === "all") r.qty = item.count;
+    else if (arg === "plus") r.qty = Math.min(item.count, (r.qty || 1) + 1);
+    else if (arg === "minus") r.qty = Math.max(1, (r.qty || 1) - 1);
+    r.result = null;
+    r.reveal = false;
+    showRouletteModal();
+  }
+
+  function onRouletteSpin() {
+    const r = ui.roulette;
+    if (!r || r.spinning) return;
+    rouletteNormalize();
+    const item = r.selected ? rouletteItem(r.selected) : null;
+    if (!item) { showToast("先选择要投入的物品。", "bad"); return; }
+    const stake = item.kind === "res"
+      ? { kind: "res", key: item.ref, count: r.qty }
+      : { kind: "food", id: item.ref, count: r.qty };
+    const res = R.spinRoulette(S, { mode: r.mode, stakes: [stake] });
+    if (!res.ok) { showToast(res.text, "bad"); return; }
+    if (res.rescue) clearSave(); else writeSave(S);
+    r.result = res;
+    r.spinning = true;
+    r.reveal = false;
+    renderAll();
+    showRouletteModal();
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setTimeout(() => {
+      const cur = ui.roulette;
+      if (!cur) return;
+      cur.spinning = false;
+      cur.reveal = true;
+      if (res.rescue) {
+        ui.roulette = null;
+        clearSave();
+        closeModal(true);
+        renderAll();
+        showEnd();
+        return;
+      }
+      rouletteNormalize();
+      renderAll();
+      showRouletteModal();
+    }, reduced ? 80 : 1250);
+  }
+
   function showEnd() {
     if (!S || !S.over) return;
     const over = S.over;
     const origin = R.getOrigin(S);
     const win = over.type === "win";
+    const rescue = win && over.rescue;
     const stats = [
-      { value: win ? D.meta.sliceDays : over.day, label: "存活天数" },
+      { value: win ? (rescue ? over.day : D.meta.sliceDays) : over.day, label: "存活天数" },
       { value: S.stats.meals, label: "吃过的饭" },
       { value: S.stats.huntsWon, label: "成功狩猎" },
       { value: S.stats.builds + S.stats.toolsCrafted, label: "建造与制作" }
     ];
     const statsHtml = stats.map(s => `<div class="end-stat"><b>${s.value}</b><span>${s.label}</span></div>`).join("");
     const extra = toolDisplayList().map(t => t.label).join(" · ");
-    const summary = win
-      ? `第 ${D.meta.sliceDays} 天清晨，海平线上出现了一艘船的影子。你带着营地里的烟火气，等到了离开的机会。<br><b>垂直切片到此结束</b>；完整版会继续到第 365 天，并加入四季、周度大事件与救援线索。`
-      : `第 ${over.day} 天，你因<b>${esc(over.cause)}</b>倒下了。荒岛不会记住每一场失败；下一次，你会更早为夜晚做准备。`;
-    const heroTitle = win ? "你等到了船影" : "没能撑到最后";
-    const kicker = win ? "垂直切片通关" : `求生失败 · 第 ${over.day} 天 · 死因：${over.cause}`;
+    const summary = rescue
+      ? `第 ${over.day} 天，转盘指向了救生船。它绕过礁石滩，把你带离了这座荒岛。<br><b>幸运通关</b>；下一次，也许可以试试亲手撑到第 ${D.meta.sliceDays} 天。`
+      : (win
+        ? `第 ${D.meta.sliceDays} 天清晨，海平线上出现了一艘船的影子。你带着营地里的烟火气，等到了离开的机会。<br><b>垂直切片到此结束</b>；完整版会继续到第 365 天，并加入四季、周度大事件与救援线索。`
+        : `第 ${over.day} 天，你因<b>${esc(over.cause)}</b>倒下了。荒岛不会记住每一场失败；下一次，你会更早为夜晚做准备。`);
+    const heroTitle = rescue ? "救生船靠岸了" : (win ? "你等到了船影" : "没能撑到最后");
+    const kicker = rescue ? `幸运通关 · 第 ${over.day} 天 · 救生船` : (win ? "垂直切片通关" : `求生失败 · 第 ${over.day} 天 · 死因：${over.cause}`);
     const heroImg = win ? "assets/art/scenes/title.webp" : "assets/art/scenes/camp.webp";
     openModal(`
-      <section class="modal end-modal ${win ? "is-win" : "is-dead"}" role="dialog" aria-modal="true" aria-label="${win ? "通关结算" : "死亡结算"}">
+      <section class="modal end-modal ${win ? "is-win" : "is-dead"} ${rescue ? "is-rescue" : ""}" role="dialog" aria-modal="true" aria-label="${win ? "通关结算" : "死亡结算"}">
         <div class="end-hero">
           <img src="${heroImg}" alt="">
           <div class="end-hero-shade"></div>
@@ -1506,6 +1804,14 @@
     "skip-meal": () => finishDayFlow(null),
     "confirm-night": () => confirmNight(),
     "event-choice": (arg) => onEventChoice(arg),
+    "roulette": () => openRoulette(),
+    "roulette-mode": (arg) => onRouletteMode(arg),
+    "roulette-select": (arg) => onRouletteSelect(arg),
+    "roulette-qty": (arg) => onRouletteQty(arg),
+    "roulette-spin": () => onRouletteSpin(),
+    "open-bag": () => showBagModal(false),
+    "bag-discard": (arg) => onBagDiscard(arg),
+    "craft-tab": (arg) => { if (["营地", "装备", "工具"].includes(arg)) { ui.craftTab = arg; showCraftModal(); } },
     "portrait-upload": () => { const input = $("#survivor-upload"); if (input) input.click(); },
     "portrait-reset": () => resetCustomSurvivor(),
     "dismiss-outcome": () => hideOutcome(),
