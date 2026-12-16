@@ -66,6 +66,35 @@
     },
     seasonPool: ["spring", "summer", "autumn"],
 
+    // 营地设施等级：基础建造为 Lv1，之后可用「升级」配方继续强化。
+    buildings: {
+      shelter: {
+        name: "居所", maxLevel: 3,
+        levels: {
+          0: { raidDamage: 28, sleepHeal: 0 },
+          1: { raidDamage: 18, sleepHeal: 2 },
+          2: { raidDamage: 10, sleepHeal: 3 },
+          3: { raidDamage: 4, sleepHeal: 4 }
+        }
+      },
+      warehouse: {
+        name: "储物仓库", maxLevel: 2,
+        levels: { 0: { capacityBonus: 0 }, 1: { capacityBonus: 24 }, 2: { capacityBonus: 48 } }
+      },
+      rainCollector: {
+        name: "集雨器", maxLevel: 2,
+        levels: { 0: { waterPerNight: 0 }, 1: { waterPerNight: 1 }, 2: { waterPerNight: 2 } }
+      },
+      smokeRack: {
+        name: "熏肉架", maxLevel: 2,
+        levels: { 0: { smokeDays: 0 }, 1: { smokeDays: 6 }, 2: { smokeDays: 9 } }
+      },
+      fireStarter: {
+        name: "生火装置", maxLevel: 2,
+        levels: { 0: {}, 1: {}, 2: { freeFirewood: true } }
+      }
+    },
+
     tiers: { S: 0.95, A: 0.85, B: 0.70, C: 0.50, D: 0.30 },
     tierOrder: ["D", "C", "B", "A", "S"],
     hpByStamina: { S: 150, A: 120, B: 100, C: 80, D: 60 },
@@ -282,6 +311,36 @@
         id: "rainCollector", name: "搭建集雨器", icon: "water", group: "营地", target: "rainCollector",
         cost: { wood: 4, fiber: 2, stone: 1 }, skill: "building",
         effect: "每天入夜后自动收集 1 份淡水（背包需有空位）", once: true
+      },
+      {
+        id: "shelter2", name: "扩建居所 Lv2", icon: "shelter", group: "营地", target: "upgrade", building: "shelter", level: 2,
+        cost: { wood: 5, stone: 2, fiber: 2 }, skill: "building",
+        effect: "夜袭伤害 18 → 10；每夜恢复 3 点体力"
+      },
+      {
+        id: "shelter3", name: "扩建居所 Lv3", icon: "shelter", group: "营地", target: "upgrade", building: "shelter", level: 3,
+        cost: { wood: 8, stone: 4, fiber: 3 }, skill: "building",
+        effect: "夜袭伤害 10 → 4；每夜恢复 4 点体力"
+      },
+      {
+        id: "warehouse2", name: "扩建仓库 Lv2", icon: "supply", group: "营地", target: "upgrade", building: "warehouse", level: 2,
+        cost: { wood: 6, stone: 4, fiber: 3 }, skill: "building",
+        effect: "背包容量 48 → 72"
+      },
+      {
+        id: "rainCollector2", name: "升级集雨器 Lv2", icon: "water", group: "营地", target: "upgrade", building: "rainCollector", level: 2,
+        cost: { wood: 4, stone: 2, fiber: 2 }, skill: "building",
+        effect: "每夜自动收集 2 份淡水（背包需有空位）"
+      },
+      {
+        id: "smokeRack2", name: "升级熏肉架 Lv2", icon: "smoke", group: "营地", target: "upgrade", building: "smokeRack", level: 2,
+        cost: { wood: 3, stone: 1, fiber: 2 }, skill: "crafting",
+        effect: "烟熏食物保鲜 6 → 9 天"
+      },
+      {
+        id: "fireStarter2", name: "升级生火装置 Lv2", icon: "fire", group: "营地", target: "upgrade", building: "fireStarter", level: 2,
+        cost: { wood: 3, stone: 4, fiber: 2 }, skill: "building",
+        effect: "夜间火种续燃不再消耗木材"
       },
       {
         id: "axe", name: "石斧", icon: "axe", group: "工具", target: "tool", toolId: "axe",

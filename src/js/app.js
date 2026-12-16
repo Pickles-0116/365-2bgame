@@ -49,6 +49,10 @@
       if (st.fireStarter === undefined) st.fireStarter = false;
       if (st.rainCollector === undefined) st.rainCollector = false;
       if (!D.seasons[st.season]) st.season = D.seasonPool[0];
+      if (!st.buildingLevels) st.buildingLevels = {};
+      for (const id of ["warehouse", "smokeRack", "rainCollector", "fireStarter"]) {
+        if (st.buildingLevels[id] === undefined) st.buildingLevels[id] = st[id] ? 1 : 0;
+      }
       if (!st.flags) st.flags = { wreckDone: false, guideSeen: false, eventHistory: [] };
       if (!Array.isArray(st.flags.eventHistory)) st.flags.eventHistory = [];
       return st;
@@ -532,7 +536,10 @@
     if (R.isMalnourished(S)) chips.push(`<span class="chip chip-warn">${icon("fat")}营养不良 · 回血减半</span>`);
     if (S.stress >= 90) chips.push(`<span class="chip chip-bad">${icon("stress")}抑郁 · 次日行动点或 −1</span>`);
     else if (S.stress >= 70) chips.push(`<span class="chip chip-warn">${icon("stress")}不安 · 生火/钓鱼/采摘 ×0.9</span>`);
-    if (S.fireStarter) chips.push(`<span class="chip chip-info">${icon("fire")}生火装置 · 必定点燃</span>`);
+    if (S.fireStarter) {
+      const fsLevel = R.getBuildingLevel(S, "fireStarter");
+      chips.push(`<span class="chip chip-info">${icon("fire")}生火装置 Lv${fsLevel} · ${fsLevel >= 2 ? "自动续燃" : "必定点燃"}</span>`);
+    }
     if (!chips.length) chips.push(`<span class="chip chip-ok">${icon("check")}状态良好</span>`);
     $("#status-chips").innerHTML = chips.join("");
   }
@@ -549,8 +556,8 @@
     const woodForFire = (S.res.wood || 0) > 0;
     $("#camp-fire-state").textContent = S.fire ? (woodForFire ? "火种燃烧中" : "火种缺柴") : "火种未点燃";
     setFact("fact-fire", "fact-fire-text", S.fire, S.fire ? (woodForFire ? "燃烧中" : "缺柴") : "未点燃", S.fire && !woodForFire);
-    setFact("fact-shelter", "fact-shelter-text", S.shelter >= 1, S.shelter >= 1 ? "已建" : "未建", false);
-    setFact("fact-rack", "fact-rack-text", S.smokeRack, S.smokeRack ? "已建" : "未建", false);
+    setFact("fact-shelter", "fact-shelter-text", S.shelter >= 1, S.shelter >= 1 ? `Lv${S.shelter}` : "未建", false);
+    setFact("fact-rack", "fact-rack-text", S.smokeRack, S.smokeRack ? `Lv${R.getBuildingLevel(S, "smokeRack")}` : "未建", false);
     setFact("fact-trap", "fact-trap-text", S.traps > 0, `${S.traps}/${R.getTrapMax(S)}`, false);
     const tools = toolDisplayList();
     $("#tools-line").innerHTML = tools.map(t => `<span class="tool-chip" title="${esc(t.desc)}">${icon(t.icon)}${esc(t.label)}</span>`).join("");
@@ -566,8 +573,11 @@
     rows.push(totalFood > 0
       ? `<li class="is-good">${icon("fruit")}<span><b>食物</b>：${totalFood} 份可食，入夜前记得吃晚餐。</span></li>`
       : `<li class="is-bad">${icon("meat")}<span><b>缺粮</b>：没有可吃的食物，入夜会损失 20 点体力。</span></li>`);
+    const freeFire = R.getBuildingLevel(S, "fireStarter") >= 2;
     if (S.fire) {
-      if (woodForFireCheck()) {
+      if (freeFire) {
+        rows.push(`<li class="is-good">${icon("fire")}<span><b>火种</b>：正在燃烧，生火装置 Lv2 会自动续燃，不消耗木材。</span></li>`);
+      } else if (woodForFireCheck()) {
         rows.push(`<li class="is-good">${icon("fire")}<span><b>火种</b>：正在燃烧，今晚续燃需要 1 木材。</span></li>`);
       } else {
         rows.push(`<li class="is-warn">${icon("wood")}<span><b>火种</b>：没有木材续燃，今晚会熄灭。</span></li>`);
@@ -575,13 +585,16 @@
     } else {
       rows.push(`<li class="is-neutral">${icon("fire")}<span><b>火种</b>：未点燃，不能煮水、烤熟生食或享受篝火安神。</span></li>`);
     }
-    const fireForNight = S.fire && woodForFireCheck();
+    const fireForNight = S.fire && (freeFire || woodForFireCheck());
     const raidPct = Math.round(R.getNightRaidChance(S) * 1000) / 10;
     const raidNote = fireForNight
       ? "火种会继续燃烧，风险已减半；遭遇时可用火把驱赶，或投食引开。"
       : (S.fire ? "没有木材续燃，火种今晚会熄灭；点亮火种可让夜袭风险减半。" : "点亮火种可让夜袭风险减半；遭遇时可用火把驱赶，或投食引开。");
     rows.push(`<li class="${fireForNight ? "is-neutral" : "is-warn"}">${icon("paw")}<span><b>夜袭</b>：风险约 ${raidPct}%。${raidNote}</span></li>`);
-    if (S.rainCollector) rows.push(`<li class="is-good">${icon("water")}<span><b>集雨器</b>：入夜后会自动收集 1 份淡水。</span></li>`);
+    if (S.rainCollector) {
+      const waterPerNight = R.getBuildingLevelData(S, "rainCollector").waterPerNight || 1;
+      rows.push(`<li class="is-good">${icon("water")}<span><b>集雨器</b>：入夜后会自动收集 ${waterPerNight} 份淡水。</span></li>`);
+    }
     if (S.ap <= 0) rows.push(`<li class="is-warn">${icon("sleep")}<span><b>行动点</b>：已经用尽，点击「结束今日」安排晚餐。</span></li>`);
     $("#tonight-list").innerHTML = rows.join("");
   }
@@ -940,7 +953,7 @@
           <div class="recipe-side">
             ${chance}
             ${row.reason ? `<span class="recipe-reason">${esc(row.reason)}</span>` : ""}
-            <button class="btn btn-primary btn-small" data-cmd="recipe" data-arg="${row.id}" ${canDo ? "" : "disabled"}>${row.group === "营地" ? "建造" : "制作"} · 1 AP</button>
+            <button class="btn btn-primary btn-small" data-cmd="recipe" data-arg="${row.id}" ${canDo ? "" : "disabled"}>${row.target === "upgrade" ? "升级" : (row.group === "营地" ? "建造" : "制作")} · 1 AP</button>
           </div>
         </div>`;
     }).join("");
@@ -950,7 +963,7 @@
         <header class="modal-head">
           <p class="eyebrow">营地 · 建造与制作</p>
           <h2>把材料变成工具</h2>
-          <p class="modal-lead">判定失败只会消耗 1 行动点，材料不会损失。居所、仓库、生火装置、集雨器、熏肉架和陷阱属于营地建筑；武器、工具与兽皮护甲、皮毯属于随身装备，不占背包容量。</p>
+          <p class="modal-lead">判定失败只会消耗 1 行动点，材料不会损失。居所、仓库、生火装置、集雨器、熏肉架和陷阱属于营地建筑；建好的居所、仓库、集雨器、熏肉架和生火装置可以继续升级。武器、工具与兽皮护甲、皮毯属于随身装备，不占背包容量。</p>
         </header>
         <div class="craft-tabs" role="tablist" aria-label="配方分类">${tabs}</div>
         <div class="modal-body">
@@ -1172,7 +1185,7 @@
         ? (opt.available ? `消耗 ${opt.sacrifice} ×1 · 压力 +10` : opt.reason)
         : (opt.id === "fire"
           ? (opt.available ? `无需消耗物资 · 防守成功率 ${pct(opt.chance)}` : opt.reason)
-          : `无需消耗物资 · 失败伤害 ${D.meta.raidDamageByShelter[S.shelter] || 28}`);
+          : `无需消耗物资 · 失败伤害 ${R.getShelterRaidDamage(S)}`);
       return `
         <button class="event-choice ${opt.available ? (opt.id === "hold" ? "risky" : "safe") : "is-disabled"}" data-cmd="raid-choice" data-arg="${opt.id}" ${opt.available ? "" : "disabled"}>
           <span class="choice-head"><strong>${esc(opt.name)}</strong><em>${esc(tag)}</em></span>
@@ -1499,7 +1512,7 @@
             </div>
             <div class="help-card">
               <h4>${icon("fire")}火与熟食</h4>
-              <p>生火后可以煮水。火种每晚续燃消耗 1 木材；木材不足，火种会在夜里熄灭。搭好生火装置后，生火时可直接选「营地生火装置」必定成功。有火时，生肉和生鱼会在晚餐时自动烤熟，不会触发生食风险；无火时生食有 20% 概率生病。熏肉架可以制作烟熏食物，保存更久。</p>
+              <p>生火后可以煮水。火种每晚续燃消耗 1 木材；木材不足，火种会在夜里熄灭；生火装置升到 Lv2 后会自动续燃、不再消耗木材。搭好生火装置后，生火时可直接选「营地生火装置」必定成功。有火时，生肉和生鱼会在晚餐时自动烤熟，不会触发生食风险；无火时生食有 20% 概率生病。熏肉架可以制作烟熏食物，Lv2 保存更久。</p>
             </div>
             <div class="help-card">
               <h4>${icon("water")}每晚的消耗</h4>
@@ -1519,15 +1532,15 @@
             </div>
             <div class="help-card">
               <h4>${icon("supply")}背包容量与仓库</h4>
-              <p>材料和食物每 1 份占 1 格，初始 ${D.meta.inventoryBase} 格；工具与装备不占容量。建造储物仓库后容量提升到 ${D.meta.inventoryBase + D.meta.inventoryWarehouseBonus} 格。背包满时采集类行动会提示并无法继续获得资源；右上角「整理」可以丢弃资源或食物腾出空间，不消耗行动点。部分夜间或事件收获会因空间不足而装不下。</p>
+              <p>材料和食物每 1 份占 1 格，初始 ${D.meta.inventoryBase} 格；工具与装备不占容量。储物仓库 Lv1 提升到 ${D.meta.inventoryBase + D.buildings.warehouse.levels[1].capacityBonus} 格，Lv2 提升到 ${D.meta.inventoryBase + D.buildings.warehouse.levels[2].capacityBonus} 格。背包满时采集类行动会提示并无法继续获得资源；右上角「整理」可以丢弃资源或食物腾出空间，不消耗行动点。部分夜间或事件收获会因空间不足而装不下。</p>
             </div>
             <div class="help-card">
               <h4>${icon("shelter")}建造与判定</h4>
-              <p>建筑和工具制作消耗 1 AP 并需要对应能力判定；失败不损失材料。居所让夜袭伤害从 28 降到 18，并每夜恢复 2 体力；仓库扩大背包；生火装置在「生火」中提供必定成功的取火方式；集雨器每夜收集 1 淡水；熏肉架解锁熏制；陷阱每夜概率捕猎。工具与装备（弓箭、兽皮护甲、皮毯等）不占容量，可同时持有。</p>
+              <p>建筑和工具制作消耗 1 AP 并需要对应能力判定；失败不损失材料。建好的营地设施可以继续升级：居所 Lv1/2/3 的夜袭伤害为 18/10/4、每夜恢复 2/3/4 体力；仓库 Lv2 容量到 72 格；集雨器 Lv2 每夜收集 2 淡水；熏肉架 Lv2 的烟熏食物保鲜 9 天；生火装置 Lv2 自动续燃不耗木材。陷阱通过布置更多个来提升产能。工具与装备（弓箭、兽皮护甲、皮毯等）不占容量，可同时持有。</p>
             </div>
             <div class="help-card">
               <h4>${icon("star")}幸运转盘</h4>
-              <p>界面右上角「幸运转盘」可以投入任意一种资源、食物或随身工具/装备（一次一种）。资源和食物可调整数量；装备一次 1 件，不能复制：祈愿出现翻倍/三倍时会返还装备，并把多出的倍数折算成随机材料；随机转化则按装备折算份数变成 8 种资源之一。每次转动消耗 1 AP，有约 0.2% 的概率抽中救生船，直接通关。</p>
+              <p>界面右上角「幸运转盘」可以投入任意一种资源、食物或随身工具/装备（一次一种）。资源和食物可调整数量；装备一次 1 件，不能复制：祈愿出现翻倍/三倍时会返还装备，并把多出的倍数折算成随机材料；随机转化则按装备折算份数变成 8 种资源之一。转动转盘不消耗行动点，有约 0.2% 的概率抽中救生船，直接通关。</p>
             </div>
             <div class="help-card">
               <h4>${icon("fish")}鱼种与品质</h4>
@@ -1676,19 +1689,35 @@
     r.qty = Math.max(1, Math.min(r.qty || 1, item.count));
   }
 
+  function rouletteSegments(r) {
+    return r.mode === "convert"
+      ? D.roulette.convertPool.map(key => ({ label: D.resources[key].name, short: "", icon: D.resources[key].icon, tone: "info" }))
+      : [...D.roulette.wishOutcomes.map(o => ({ label: o.label, short: o.short, icon: "", tone: o.tone })), { label: "救生船", short: "船", icon: "", tone: "rescue" }];
+  }
+  function rouletteResultIndex(r) {
+    if (!r.result) return null;
+    if (r.mode === "convert") {
+      const index = D.roulette.convertPool.indexOf(r.result.pointerKey);
+      return index >= 0 ? index : 0;
+    }
+    if (r.result.rescue) return D.roulette.wishOutcomes.length;
+    const index = D.roulette.wishOutcomes.findIndex(o => o.id === (r.result.outcome && r.result.outcome.id));
+    return index >= 0 ? index : 0;
+  }
   function rouletteWheelHtml(r) {
     const palette = r.mode === "convert"
       ? ["#8cbf6a", "#4f9c8a", "#e0b25c", "#d47c5a", "#7e9ac9", "#b58fc4", "#c7a46a", "#5b8aa8"]
       : ["#c9563d", "#e0b25c", "#93b678", "#6d95c4", "#7f6a9d"];
-    const segments = r.mode === "convert"
-      ? D.roulette.convertPool.map(key => ({ label: D.resources[key].name, short: "", icon: D.resources[key].icon, tone: "info" }))
-      : [...D.roulette.wishOutcomes.map(o => ({ label: o.label, short: o.short, icon: "", tone: o.tone })), { label: "救生船", short: "船", icon: "", tone: "rescue" }];
+    const segments = rouletteSegments(r);
     const n = segments.length;
+    const segmentAngle = 360 / n;
     const stops = segments.map((s, i) => `${palette[i % palette.length]} ${(i * 360 / n).toFixed(2)}deg ${((i + 1) * 360 / n).toFixed(2)}deg`);
     const spokes = segments.map((s, i) => {
       const mark = s.icon ? `<img src="${ICONS}${s.icon}.svg" alt="">` : `<span>${esc(s.short || s.label)}</span>`;
-      return `<span class="roulette-spoke" style="--a:${((i * 360) / n).toFixed(2)}deg"><span class="roulette-mark is-${s.tone}">${mark}</span></span>`;
+      return `<span class="roulette-spoke" style="--a:${((i + 0.5) * segmentAngle).toFixed(2)}deg"><span class="roulette-mark is-${s.tone}">${mark}</span></span>`;
     }).join("");
+    const targetIndex = (r.result && (r.spinning || r.reveal)) ? rouletteResultIndex(r) : null;
+    const targetAngle = targetIndex === null ? null : 3 * 360 - (targetIndex + 0.5) * segmentAngle;
     const hubLabel = r.reveal && r.result
       ? (r.result.outcome.id === "convert" ? "转化" : (r.result.outcome.short || r.result.outcome.label || "结果"))
       : (r.mode === "convert" ? "转化" : "祈愿");
@@ -1696,7 +1725,7 @@
       <div class="roulette-stage">
         <span class="roulette-pointer" aria-hidden="true"></span>
         <div class="roulette-wheel ${r.spinning ? "is-spinning" : ""}" aria-hidden="true">
-          <div class="roulette-disc" style="background: conic-gradient(from -90deg, ${stops.join(", ")});">${spokes}</div>
+          <div class="roulette-disc" ${targetIndex === null ? "" : `data-target-index="${targetIndex}" data-target-label="${esc(segments[targetIndex].label)}"`} style="background: conic-gradient(${stops.join(", ")});${targetAngle === null ? "" : ` --final-angle:${targetAngle.toFixed(2)}deg; --spin-to:${targetAngle.toFixed(2)}deg;`}">${spokes}</div>
           <div class="roulette-hub"><span class="roulette-hub-label">${esc(hubLabel)}</span></div>
         </div>
       </div>`;
@@ -1732,14 +1761,14 @@
             : `持有 ${picked.count} 份；最多可投入 ${picked.count} 份`}</div>
         </div>`
       : `<div class="roulette-pick is-empty">还没有选择投入物品。选择后可以调整投入数量。</div>`;
-    const disabled = !picked || S.ap <= 0 || r.spinning;
+    const disabled = !picked || r.spinning;
     return `
       <section class="modal roulette-modal" role="dialog" aria-modal="true" aria-label="幸运转盘">
         ${r.spinning ? "" : modalX()}
         <header class="modal-head">
           <p class="eyebrow">营地 · 幸运转盘</p>
           <h2>把多余的，交给运气</h2>
-          <p class="modal-lead">每次转动消耗 1 行动点。资源、食物与随身装备都可以投入；祈愿转盘可能让投入物品消失、原样返还、翻倍或变为三倍，随机转化会把每份投入物品变成随机资源。装备无法复制，多倍会折算成材料。转盘里还藏着约 0.2% 的救生船，抽中直接通关。</p>
+          <p class="modal-lead">转动转盘不消耗行动点。资源、食物与随身装备都可以投入；祈愿转盘可能让投入物品消失、原样返还、翻倍或变为三倍，随机转化会把每份投入物品变成随机资源。装备无法复制，多倍会折算成材料。转盘里还藏着约 0.2% 的救生船，抽中直接通关。</p>
         </header>
         <div class="roulette-modes">
           <button class="roulette-mode ${r.mode === "wish" ? "is-active" : ""}" type="button" data-cmd="roulette-mode" data-arg="wish" ${r.spinning ? "disabled" : ""}>祈愿转盘</button>
@@ -1760,9 +1789,9 @@
           </div>
         </div>
         <footer class="modal-foot">
-          <span class="foot-note">当前行动点：${S.ap} / ${D.meta.apPerDay} · 转盘结果会立即写入自动存档</span>
+          <span class="foot-note">转动转盘不消耗行动点 · 转盘结果会立即写入自动存档</span>
           ${r.spinning ? "" : `<button class="btn btn-ghost btn-small" type="button" data-cmd="close-modal">离开</button>`}
-          <button class="btn btn-primary" type="button" data-cmd="roulette-spin" ${disabled ? "disabled" : ""}>${r.spinning ? "转动中…" : "转动转盘 · 1 AP"}</button>
+          <button class="btn btn-primary" type="button" data-cmd="roulette-spin" ${disabled ? "disabled" : ""}>${r.spinning ? "转动中…" : "转动转盘"}</button>
         </footer>
       </section>`;
   }

@@ -250,6 +250,29 @@ try {
   check("不同种子会抽到非春季落地季并显示在顶栏", s.season === "autumn"
     && (await js("document.getElementById('season-pill').textContent.trim() === '秋' && document.getElementById('scene').dataset.season === 'autumn'")), JSON.stringify({ season: s.season }));
 
+  await js(`(() => {
+    const st = window.__islandSlice.getState();
+    st.shelter = 1; st.ap = 5; st.abilities.building = 1;
+    st.res = { wood: 5, stone: 2, fiber: 2, herb: 0, water: 0, hide: 0, bandage: 0, antibiotic: 0 };
+  })()`);
+  await clickSel('.loc-tab[data-arg="reef"]'); await sleep(120);
+  await clickSel('.loc-tab[data-arg="camp"]'); await sleep(200);
+  if (!(await clickSel('.action-card[data-arg="craft"]'))) throw new Error("open craft modal (upgrade) failed");
+  await waitFor(async () => (await getUi()).modal?.type === "craft", "craft modal (upgrade)");
+  await clickSel('.craft-tab[data-arg="营地"]'); await sleep(140);
+  check("已建居所后出现可用的升级配方", await js(`(() => {
+    const b = document.querySelector('[data-cmd="recipe"][data-arg="shelter2"]');
+    return !!b && !b.disabled && b.textContent.includes('升级');
+  })()`));
+  await js("document.querySelector('.recipe-list [data-arg=\"shelter2\"]')?.scrollIntoView({ block: 'center' })");
+  await sleep(200);
+  await shot("11b-craft-upgrade", 600);
+  if (!(await clickSel('[data-cmd="recipe"][data-arg="shelter2"]'))) throw new Error("shelter Lv2 upgrade click failed");
+  await sleep(500); await waitNoModal();
+  s = await getState();
+  check("居所可升级到 Lv2", s.shelter === 2 && s.ap === 4
+    && (await js("document.getElementById('fact-shelter-text').textContent.trim() === 'Lv2'")), JSON.stringify({ shelter: s.shelter, ap: s.ap }));
+
   /* =====================================================
      5. 14 天完整 UI 自动试玩（种子 20261216）
      ===================================================== */
@@ -559,13 +582,39 @@ try {
   if (!(await clickSel('[data-cmd="roulette-spin"]'))) throw new Error("roulette spin click failed");
   await sleep(1600);
   s = await getState();
-  check("转动转盘消耗 1 AP 并显示结果", s.ap === 2 && (await getUi()).modal?.type === "roulette" && (await js("!!document.querySelector('.roulette-result.is-good')")), JSON.stringify({ ap: s.ap, modal: (await getUi()).modal }));
+  check("转动转盘不消耗 AP 并显示结果", s.ap === 3 && (await getUi()).modal?.type === "roulette" && (await js("!!document.querySelector('.roulette-result.is-good')")), JSON.stringify({ ap: s.ap, modal: (await getUi()).modal }));
+  check("转化动画停在真实产出对应的扇区", await js(`(() => {
+    const disc = document.querySelector('.roulette-disc');
+    const target = disc?.dataset.targetLabel || '';
+    const resultText = document.querySelector('.roulette-result')?.innerText || '';
+    const idx = Number(disc?.dataset.targetIndex);
+    const n = window.GAME_DATA.roulette.convertPool.length;
+    const angle = parseFloat(disc?.style.getPropertyValue('--final-angle'));
+    const expected = 3 * 360 - (idx + 0.5) * 360 / n;
+    return !!target && resultText.includes(target) && Number.isFinite(angle) && Math.abs(angle - expected) < 0.01;
+  })()`));
   if (!(await clickSel('.roulette-item[data-arg="equip:perk:pelt"]'))) throw new Error("roulette gear select click failed");
   await sleep(160);
   if (!(await clickSel('[data-cmd="roulette-spin"]'))) throw new Error("roulette gear spin click failed");
   await sleep(1600);
   s = await getState();
-  check("装备（皮毯）可实际投入转盘并随机转化", s.pelt === false && s.ap === 1, JSON.stringify({ pelt: s.pelt, ap: s.ap }));
+  check("装备（皮毯）可实际投入转盘并随机转化", s.pelt === false && s.ap === 3, JSON.stringify({ pelt: s.pelt, ap: s.ap }));
+  await js("window.__islandSlice.getState().rngState = 5");
+  await clickSel('.roulette-item[data-arg="res:wood"]'); await sleep(160);
+  await clickSel('.roulette-mode[data-arg="wish"]'); await sleep(160);
+  if (!(await clickSel('[data-cmd="roulette-spin"]'))) throw new Error("roulette wish spin click failed");
+  await sleep(1600);
+  s = await getState();
+  check("祈愿转盘停在真实结果扇区且不消耗 AP", s.ap === 3 && (await js(`(() => {
+    const disc = document.querySelector('.roulette-disc');
+    const target = disc?.dataset.targetLabel || '';
+    const title = document.querySelector('.roulette-result h3')?.innerText || '';
+    const idx = Number(disc?.dataset.targetIndex);
+    const n = window.GAME_DATA.roulette.wishOutcomes.length + 1;
+    const angle = parseFloat(disc?.style.getPropertyValue('--final-angle'));
+    const expected = 3 * 360 - (idx + 0.5) * 360 / n;
+    return !!target && title.includes(target) && Number.isFinite(angle) && Math.abs(angle - expected) < 0.01;
+  })()`)), JSON.stringify({ ap: s.ap }));
   await clickSel('.roulette-modal [data-cmd="close-modal"]'); await sleep(160);
   await waitFor(async () => await js("document.querySelectorAll('#toast-root .toast').length === 0"), "bag toasts cleared", 6000);
 

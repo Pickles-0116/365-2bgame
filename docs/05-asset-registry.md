@@ -24,7 +24,7 @@
 | 编号 | 名称 | 类型 | 文件路径 | 来源/作者 | 授权/许可 | 用途 | 状态 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | A-011 | 图标集（44 枚） | 美术/图标 | `assets/art/icons/*.svg` | 自制；`tools/build_icons.py` 生成 | 项目原创 | 资源、行动、工具、兽种、状态与 UI 图标 | 已入库 | 64×64；统一墨线与圆角；图标名见清单 |
-| A-012 | 界面验收截图（26 张） | 文档/截图 | `docs/screenshots/*.png` | 自制；`tools/browser-check.mjs` 自动生成 | 项目原创 | README、PRD、测试报告 | 已入库 | 1440×900 与 1280×720；含随机落地季引导、转盘装备列表、生火装置、治疗、随机事件、夜间随机事件与野兽夜袭弹窗；随 UI 更新重新生成 |
+| A-012 | 界面验收截图（27 张） | 文档/截图 | `docs/screenshots/*.png` | 自制；`tools/browser-check.mjs` 自动生成 | 项目原创 | README、PRD、测试报告 | 已入库 | 1440×900 与 1280×720；含随机落地季引导、转盘装备列表、营地升级配方、生火装置、治疗、随机事件、夜间随机事件与野兽夜袭弹窗；随 UI 更新重新生成 |
 | A-013 | 标题 / 终局主视觉 | 美术/场景 | `assets/art/scenes/title.webp` | Summer Engine：Soraia gomes《The Sunlit Shore and Reef》 | License: Free（CC0），详见 [credits](credits.md) | 标题画面、通关横幅 | 已入库 | 原图 1376×768，裁切/缩放为 1600×900；WebP q88 |
 | A-014 | 营地场景 | 美术/场景 | `assets/art/scenes/camp.webp` | Summer Engine：Bursuc《Summer Beach Background》 | License: Free（CC0），详见 [credits](credits.md) | 营地地点背景、死亡结算横幅 | 已入库 | 原图 1280×720，居中裁切为 1200×720；WebP q88 |
 | A-015 | 丛林场景 | 美术/场景 | `assets/art/scenes/jungle.webp` | Summer Engine：thanh tran《Jungle arena bay, middle B (bamboo and ruins)》 | License: Free（CC0），详见 [credits](credits.md) | 丛林地点背景 | 已入库 | 原图 1184×880；取景中心 (0.5, 0.72)，1200×720；WebP q88 |

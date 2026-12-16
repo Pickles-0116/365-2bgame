@@ -24,6 +24,7 @@ function cleanState(originId = "soldier") {
   s.season = "spring";
   s.fire = false; s.shelter = 0; s.smokeRack = false; s.traps = 0; s.tent = false; s.pelt = false;
   s.warehouse = false; s.fireStarter = false; s.rainCollector = false;
+  s.buildingLevels = { warehouse: 0, smokeRack: 0, rainCollector: 0, fireStarter: 0 };
   s.res = { wood: 0, stone: 0, fiber: 0, herb: 0, water: 0, hide: 0, bandage: 0, antibiotic: 0 };
   s.foods = []; s.nextFoodId = 1;
   s.hp = 100; s.maxHp = 100; s.stress = 0; s.protein = 50; s.fat = 50;
@@ -165,6 +166,41 @@ test("生火装置：搭建后提供必定成功的取火方式；练习靶与�
   const doctor = cleanState("doctor"); doctor.tools = { spear: true };
   assert.ok(R.getHuntChance(doctor, "deer") < D.meta.huntGate);
 });
+test("营地升级：居所/仓库/集雨器/熏肉架/生火装置可按等级继续升级", () => {
+  const s = cleanState("soldier"); s.ap = 20; s.abilities.building = 1; s.abilities.crafting = 1;
+  s.res = { wood: 100, stone: 100, fiber: 100, herb: 0, water: 0, hide: 0, bandage: 0, antibiotic: 0 };
+  const craft = id => {
+    const res = R.doAction(s, "craft", { recipeId: id });
+    assert.equal(res.ok, true, id + ": " + (res.text || res.title));
+  };
+  craft("shelter"); craft("shelter2"); craft("shelter3");
+  assert.equal(s.shelter, 3);
+  assert.equal(R.getShelterRaidDamage(s), 4);
+  assert.equal(R.getBuildingLevelData(s, "shelter").sleepHeal, 4);
+  craft("warehouse"); assert.equal(R.getInventoryCap(s), 48);
+  craft("warehouse2"); assert.equal(R.getInventoryCap(s), 72);
+  craft("rainCollector"); craft("rainCollector2");
+  assert.equal(R.getBuildingLevelData(s, "rainCollector").waterPerNight, 2);
+  craft("smokeRack"); craft("smokeRack2");
+  assert.equal(R.getSmokedShelfLife(s), 9);
+  craft("fireStarter"); craft("fireStarter2");
+  assert.equal(R.getBuildingLevel(s, "fireStarter"), 2);
+  assert.equal(R.getRecipes(s).find(r => r.id === "shelter2").available, false);
+  assert.equal(R.getRecipes(s).find(r => r.id === "warehouse").available, false);
+  assert.equal(D.recipes.filter(r => r.target === "upgrade").length, 6);
+});
+test("营地升级效果：生火装置 Lv2 自动续燃，集雨器 Lv2 每夜收集 2 水", () => {
+  const fireState = cleanState("soldier"); fireState.fire = true; fireState.fireStarter = true;
+  fireState.buildingLevels.fireStarter = 2; fireState.res.wood = 0; fireState.res.water = 1; addFruit(fireState, 1); fireState.hp = 80;
+  const { s, res } = findQuiet(fireState, x => R.finishDay(x, x.foods[0].id));
+  assert.equal(s.fire, true); assert.equal(s.res.wood, 0);
+  assert.ok(res.steps.some(step => step.title === "火种续燃" && step.lines.includes("木材 −0")));
+
+  const rainState = cleanState("soldier"); rainState.rainCollector = true; rainState.buildingLevels.rainCollector = 2;
+  rainState.res.water = 1; addFruit(rainState, 1); rainState.hp = 80;
+  const { s: afterRain } = findQuiet(rainState, x => R.finishDay(x, x.foods[0].id));
+  assert.equal(afterRain.res.water, 2);
+});
 test("背包容量 24 格：满包时阻止采集；储物仓库扩容到 48 格", () => {
   const base = cleanState("soldier");
   assert.equal(R.getInventoryCap(base), 24);
@@ -285,14 +321,15 @@ test("钓鱼：鱼有鱼种与 C/B/A/S 品质，鱼肉份数和每份营养随�
   assert.ok(high.protein > low.protein); assert.ok(high.heal >= low.heal); assert.ok(high.stress < low.stress);
   assert.equal(R.getFoodValues({ kind: "fish", species: "carp", grade: "S", label: "鲤鱼", preserve: "raw" }).stress, -5);
 });
-test("幸运转盘：转化与祈愿消耗 1 AP，可能失去/翻倍，极小概率救生船", () => {
+test("幸运转盘：转化与祈愿不消耗 AP，可能失去/翻倍，极小概率救生船", () => {
   const base = cleanState("soldier"); base.ap = 3; base.res.wood = 6;
   const conv = clone(base); conv.rngState = 1;
   const convRes = R.spinRoulette(conv, { mode: "convert", stakes: [{ kind: "res", key: "wood", count: 3 }] });
-  assert.equal(convRes.ok, true); assert.equal(conv.ap, 2); assert.equal(convRes.rescue, false);
+  assert.equal(convRes.ok, true); assert.equal(conv.ap, 3); assert.equal(convRes.rescue, false);
   assert.equal(R.getInventoryUsed(conv), 6);
   const noAp = clone(base); noAp.ap = 0;
-  assert.equal(R.spinRoulette(noAp, { mode: "wish", stakes: [{ kind: "res", key: "wood", count: 1 }] }).ok, false);
+  assert.equal(R.spinRoulette(noAp, { mode: "wish", stakes: [{ kind: "res", key: "wood", count: 1 }] }).ok, true);
+  assert.equal(noAp.ap, 0);
   let vanish = null, triple = null, rescue = null;
   for (let rng = 1; rng < 4000 && (!vanish || !triple || !rescue); rng++) {
     const t = clone(base); t.rngState = rng;
@@ -302,10 +339,10 @@ test("幸运转盘：转化与祈愿消耗 1 AP，可能失去/翻倍，极小�
     else if (!res.rescue && res.outcome && res.outcome.id === "vanish" && !vanish) vanish = { t, res };
     else if (!res.rescue && res.outcome && res.outcome.id === "triple" && !triple) triple = { t, res };
   }
-  assert.ok(vanish); assert.equal(vanish.t.res.wood, 4); assert.equal(vanish.t.ap, 2);
-  assert.ok(triple); assert.equal(triple.t.res.wood, 10); assert.equal(triple.t.ap, 2);
+  assert.ok(vanish); assert.equal(vanish.t.res.wood, 4); assert.equal(vanish.t.ap, 3);
+  assert.ok(triple); assert.equal(triple.t.res.wood, 10); assert.equal(triple.t.ap, 3);
   assert.ok(rescue); assert.equal(rescue.t.over.type, "win"); assert.equal(rescue.t.over.rescue, true);
-  assert.equal(rescue.t.ap, 2);
+  assert.equal(rescue.t.ap, 3);
   assert.equal(D.roulette.wishOutcomes.reduce((sum, o) => sum + o.weight, 0), 100);
   assert.ok(D.roulette.rescueChance > 0 && D.roulette.rescueChance <= 0.005);
 });
@@ -320,7 +357,7 @@ test("幸运转盘：工具与装备（含皮毯）可投入，装备不可复�
   const conv = clone(base); conv.rngState = 1;
   const before = Object.values(conv.res).reduce((sum, n) => sum + n, 0);
   const convRes = R.spinRoulette(conv, { mode: "convert", stakes: [{ kind: "equip", equipType: "perk", id: "pelt", count: 1 }] });
-  assert.equal(convRes.ok, true); assert.equal(conv.pelt, false); assert.equal(conv.ap, 2);
+  assert.equal(convRes.ok, true); assert.equal(conv.pelt, false); assert.equal(conv.ap, 3);
   assert.equal(Object.values(conv.res).reduce((sum, n) => sum + n, 0), before + 5);
 
   let vanish = null, double = null;

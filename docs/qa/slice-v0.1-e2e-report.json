@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-16T13:54:23.389Z",
+  "date": "2026-12-16T14:36:56.560Z",
   "url": "http://127.0.0.1:4173/",
   "viewport": "1440x900 & 1280x720",
   "checks": [
@@ -259,6 +259,16 @@
       "detail": "{\"season\":\"autumn\"}"
     },
     {
+      "name": "已建居所后出现可用的升级配方",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "居所可升级到 Lv2",
+      "pass": true,
+      "detail": "{\"shelter\":2,\"ap\":4}"
+    },
+    {
       "name": "种子 20261216 抽到医生 / 火柴 / 石矛 / 抗生素",
       "pass": true,
       "detail": ""
@@ -424,14 +434,24 @@
       "detail": ""
     },
     {
-      "name": "转动转盘消耗 1 AP 并显示结果",
+      "name": "转动转盘不消耗 AP 并显示结果",
       "pass": true,
-      "detail": "{\"ap\":2,\"modal\":{\"type\":\"roulette\",\"dismissible\":true}}"
+      "detail": "{\"ap\":3,\"modal\":{\"type\":\"roulette\",\"dismissible\":true}}"
+    },
+    {
+      "name": "转化动画停在真实产出对应的扇区",
+      "pass": true,
+      "detail": ""
     },
     {
       "name": "装备（皮毯）可实际投入转盘并随机转化",
       "pass": true,
-      "detail": "{\"pelt\":false,\"ap\":1}"
+      "detail": "{\"pelt\":false,\"ap\":3}"
+    },
+    {
+      "name": "祈愿转盘停在真实结果扇区且不消耗 AP",
+      "pass": true,
+      "detail": "{\"ap\":3}"
     },
     {
       "name": "点击结束今日（空粮缺水）",

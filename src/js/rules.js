@@ -93,8 +93,38 @@
     state.journal.push({ day: state.day, text, kind: kind || "info" });
     if (state.journal.length > 160) state.journal.shift();
   }
+  function getBuildingLevel(state, target) {
+    if (target === "shelter") return Math.max(0, Number(state.shelter) || 0);
+    if (target === "trap") return Math.max(0, Number(state.traps) || 0);
+    const levels = state.buildingLevels || {};
+    const raw = levels[target];
+    if (raw !== undefined && Number(raw) > 0) return Number(raw);
+    return state[target] ? 1 : 0;
+  }
+  function setBuildingLevel(state, target, level) {
+    const next = Math.max(0, Number(level) || 0);
+    if (target === "shelter") { state.shelter = next; return; }
+    state[target] = next > 0;
+    if (!state.buildingLevels) state.buildingLevels = {};
+    state.buildingLevels[target] = next;
+  }
+  function getBuildingDef(state, target) {
+    return D.buildings[target] || null;
+  }
+  function getBuildingLevelData(state, target) {
+    const def = getBuildingDef(state, target);
+    if (!def) return {};
+    return def.levels[getBuildingLevel(state, target)] || def.levels[0] || {};
+  }
+  function getShelterRaidDamage(state) {
+    const data = getBuildingLevelData(state, "shelter");
+    return data.raidDamage !== undefined ? data.raidDamage : (M.raidDamageByShelter[getBuildingLevel(state, "shelter")] || 28);
+  }
+  function getSmokedShelfLife(state) {
+    return getBuildingLevelData(state, "smokeRack").smokeDays || D.foods.shelfLife.smoked;
+  }
   function getInventoryCap(state) {
-    return M.inventoryBase + (state.warehouse ? M.inventoryWarehouseBonus : 0);
+    return M.inventoryBase + (getBuildingLevelData(state, "warehouse").capacityBonus || 0);
   }
   function getInventoryUsed(state) {
     let used = 0;
@@ -182,7 +212,6 @@
   function spinRoulette(state, params) {
     params = params || {};
     if (state.over) return { ok: false, text: "这局求生已经结束。" };
-    if (state.ap <= 0) return { ok: false, text: "今日行动点已用尽，明天再来转动转盘。" };
     const mode = params.mode === "convert" ? "convert" : "wish";
     const rawStakes = Array.isArray(params.stakes) ? params.stakes : [];
     const snapshots = [];
@@ -231,7 +260,6 @@
     }
     if (!totalCount) return { ok: false, text: "先选择要投入的物品。" };
 
-    beginAP(state);
     if (roll(state, D.roulette.rescueChance)) {
       state.over = { type: "win", cause: "救生船", rescue: true, day: state.day };
       log(state, "转盘指向了救生船，你获救了！", "good");
@@ -328,6 +356,7 @@
     return {
       ok: true, mode, rescue: false, outcome: { id: "convert", label: "随机转化", tone: "good" },
       title: "随机转化", text: "指针停下，投入的物品被重新组合成了别的材料。",
+      pointerKey: outputs[0] ? outputs[0].key : null,
       lines: [`${inText} → ${outText}`, ...outputs.map(o => `${o.name} ×${o.got}`)], tone: "good", icon: "craft"
     };
   }
@@ -494,6 +523,7 @@
       warehouse: false,
       fireStarter: false,
       rainCollector: false,
+      buildingLevels: { warehouse: 0, smokeRack: 0, rainCollector: 0, fireStarter: 0 },
       res: {
         wood: M.startingWood, stone: 0, fiber: 0, herb: 0, water: 0,
         hide: 0, bandage: 0, antibiotic: 0
@@ -689,7 +719,12 @@
         have: state.res[key] || 0, need, ok: (state.res[key] || 0) >= need
       }));
       let ownedReason = "";
-      if (r.target === "shelter" && state.shelter >= 1) ownedReason = "已经拥有居所";
+      if (r.target === "upgrade") {
+        const current = getBuildingLevel(state, r.building);
+        if (current >= r.level) ownedReason = `已经达到 Lv${r.level}`;
+        else if (current !== r.level - 1) ownedReason = current === 0 ? "需要先建造" : `需要先达到 Lv${r.level - 1}`;
+      }
+      else if (r.target === "shelter" && state.shelter >= 1) ownedReason = "已经拥有居所";
       else if (r.target === "smokeRack" && state.smokeRack) ownedReason = "已经拥有熏肉架";
       else if (r.target === "warehouse" && state.warehouse) ownedReason = "已经拥有储物仓库";
       else if (r.target === "fireStarter" && state.fireStarter) ownedReason = "已经拥有生火装置";
@@ -755,7 +790,7 @@
     const hasFood = state.foods.some(f => f.count > 0 && foodDaysLeft(state, f) >= 1);
     if ((state.res.water || 0) <= 0) warnings.push("今晚没有淡水：入夜将 −30 体力");
     if (!hasFood) warnings.push("今晚没有食物：入夜将 −20 体力");
-    if (state.fire && (state.res.wood || 0) <= 0) warnings.push("没有木材添火：今晚火种会熄灭");
+    if (state.fire && !getBuildingLevelData(state, "fireStarter").freeFirewood && (state.res.wood || 0) <= 0) warnings.push("没有木材添火：今晚火种会熄灭");
     return warnings;
   }
 
@@ -925,13 +960,13 @@
         for (const old of converted) {
           addFoodStack(state, {
             kind: old.kind, label: old.label, grade: old.grade, preserve: "smoked",
-            count: old.count, acquiredDay: state.day, shelfLife: D.foods.shelfLife.smoked
+            count: old.count, acquiredDay: state.day, shelfLife: getSmokedShelfLife(state)
           });
           total += old.count;
         }
         state.stats.smoked += total;
         log(state, `熏制了 ${total} 份生食，可保存更久。`, "good");
-        return makeOutcome("熏制完成", "烟火慢慢带走水分，肉和鱼的颜色变深了。", [`熏制 ${total} 份 · 保鲜 6 天`], "good", "smoke");
+        return makeOutcome("熏制完成", "烟火慢慢带走水分，肉和鱼的颜色变深了。", [`熏制 ${total} 份 · 保鲜 ${getSmokedShelfLife(state)} 天`], "good", "smoke");
       }
       case "craft": {
         const row = getRecipeRows(state).find(r => r.id === params.recipeId);
@@ -943,14 +978,20 @@
         }
         if (row.skill) growAbility(state, row.skill);
         for (const c of row.costItems) state.res[c.key] -= c.need;
+        if (row.target === "upgrade") {
+          setBuildingLevel(state, row.building, row.level);
+          state.stats.builds += 1;
+          log(state, `${row.name}完成。`, "good");
+          return makeOutcome(`${row.name}完成`, `营地设施升级到了 Lv${row.level}。`, [row.effect], "good", row.icon);
+        }
         if (row.target === "shelter") {
-          state.shelter = 1;
+          setBuildingLevel(state, "shelter", 1);
           state.stats.builds += 1;
           log(state, "搭建好了居所。", "good");
           return makeOutcome("居所落成", "你用木材和藤蔓搭起了一个能遮风挡雨的棚屋。", ["夜袭伤害降至 18", "每夜体力 +2"], "good", "shelter");
         }
         if (row.target === "smokeRack") {
-          state.smokeRack = true;
+          setBuildingLevel(state, "smokeRack", 1);
           state.stats.builds += 1;
           log(state, "搭建好了熏肉架。", "good");
           return makeOutcome("熏肉架搭好了", "木架立在火堆旁，以后可以把生食熏制得更耐放。", ["解锁行动：熏制"], "good", "smoke");
@@ -968,19 +1009,19 @@
           return makeOutcome(`${row.name}制作完成`, "新工具握在手里，你能做的事情更多了。", [row.effect], "good", row.icon);
         }
         if (row.target === "warehouse") {
-          state.warehouse = true;
+          setBuildingLevel(state, "warehouse", 1);
           state.stats.builds += 1;
           log(state, "搭建好了储物仓库，背包容量增加了。", "good");
           return makeOutcome("储物仓库落成", "木架和棚布把营地收拾得井井有条，你能装下更多东西了。", [`背包容量 ${getInventoryCap(state)}`, "工具与装备不占容量"], "good", row.icon);
         }
         if (row.target === "fireStarter") {
-          state.fireStarter = true;
+          setBuildingLevel(state, "fireStarter", 1);
           state.stats.builds += 1;
           log(state, "搭好了营地生火装置。", "good");
           return makeOutcome("生火装置搭好了", "石头、木杆和藤索组成一套取火装置。以后生火时可以稳稳地点燃火种。", ["生火时可选：营地生火装置（必定成功）"], "good", row.icon);
         }
         if (row.target === "rainCollector") {
-          state.rainCollector = true;
+          setBuildingLevel(state, "rainCollector", 1);
           state.stats.builds += 1;
           log(state, "搭建好了集雨器。", "good");
           return makeOutcome("集雨器搭好了", "倾斜的叶片和竹槽能把夜里的潮气汇进容器。", ["每夜自动收集 1 份淡水"], "good", row.icon);
@@ -1099,7 +1140,7 @@
   // ------------------------------ 夜间事件 ------------------------------
   function getNightRaidChance(state, fireForNight) {
     const fireOn = fireForNight === undefined
-      ? (!!state.fire && (state.res.wood || 0) > 0)
+      ? (!!state.fire && (getBuildingLevelData(state, "fireStarter").freeFirewood || (state.res.wood || 0) > 0))
       : !!fireForNight;
     return M.nightRaidChance * (fireOn ? (M.raidFireChanceMult || 0.5) : 1);
   }
@@ -1188,7 +1229,9 @@
 
     // 2. 火种续燃
     if (state.fire) {
-      if ((state.res.wood || 0) > 0) {
+      if (getBuildingLevelData(state, "fireStarter").freeFirewood) {
+        push("fire", "火种续燃", "生火装置自动添柴，篝火整夜没有熄灭。", ["木材 −0"], "neutral");
+      } else if ((state.res.wood || 0) > 0) {
         state.res.wood -= 1;
         push("fire", "火种续燃", "添了一份木材，篝火在夜里继续燃烧。", ["木材 −1"], "neutral");
       } else {
@@ -1212,10 +1255,11 @@
 
     // 3.5 集雨器：从夜里潮气中收集淡水
     if (state.rainCollector) {
-      const added = addRes(state, "water", 1);
+      const waterPerNight = getBuildingLevelData(state, "rainCollector").waterPerNight || 1;
+      const added = addRes(state, "water", waterPerNight);
       if (added > 0) {
         push("water", "集雨器", "夜里的潮气凝成水珠，顺着槽流进了容器。", [`淡水 +${added}`], "good");
-        log(state, "集雨器收集到了 1 份淡水。", "good");
+        log(state, `集雨器收集到了 ${added} 份淡水。`, "good");
       } else {
         push("water", "集雨器", "集雨器里积了一点水，但背包已经满了。", ["背包已满，没能收集"], "neutral");
       }
@@ -1357,7 +1401,7 @@
     let sleepHeal = 0;
     if (state.tent) sleepHeal += M.sleepHeal.tent;
     if (state.pelt) sleepHeal += M.sleepHeal.pelt;
-    if (state.shelter >= 1) sleepHeal += M.sleepHeal.shelter;
+    sleepHeal += getBuildingLevelData(state, "shelter").sleepHeal || 0;
     if (sleepHeal > 0) {
       const before = state.hp;
       state.hp = Math.min(state.maxHp, state.hp + sleepHeal);
@@ -1405,7 +1449,7 @@
         addStep("paw", "野兽夜袭", text, [stressLine, `防守成功率 ${pct(chance)}`], "good");
         log(state, "夜里击退了一只来袭的野兽。", "good");
       } else {
-        const dmg = M.raidDamageByShelter[state.shelter] || 28;
+        const dmg = getShelterRaidDamage(state);
         applyDamage(state, dmg, "野兽袭击");
         addStep("paw", "野兽夜袭", opt.id === "fire" ? "火把没能挡住野兽，它闯进了营地。" : "野兽闯进营地，你没能挡住它。", [`体力 −${dmg}`, stressLine, state.over ? "死因：野兽袭击" : null], "bad");
         log(state, `夜里遭到野兽袭击，体力 −${dmg}。`, "bad");
@@ -1789,6 +1833,10 @@
     getSeasonConfig,
     getSeasonForSeed,
     getRouletteEquips,
+    getBuildingLevel,
+    getBuildingLevelData,
+    getShelterRaidDamage,
+    getSmokedShelfLife,
     doAction,
     beginNight,
     resolveNightRaid,
