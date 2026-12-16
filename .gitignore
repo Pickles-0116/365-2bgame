@@ -1,0 +1,32 @@
+# 系统与编辑器
+Thumbs.db
+desktop.ini
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# 依赖与缓存
+node_modules/
+.cache/
+tmp/
+temp/
+*.log
+
+# 环境变量与密钥
+.env
+.env.*
+!.env.example
+
+# 构建产物
+dist/
+/builds/*
+!/builds/.gitkeep
+
+# 游戏引擎生成目录（确定引擎后按需取消注释）
+# Library/
+# Temp/
+# Obj/
+# Logs/
+# UserSettings/
+# .godot/
