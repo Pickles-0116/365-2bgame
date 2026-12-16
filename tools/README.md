@@ -7,7 +7,7 @@
 | 脚本 | 用途 | 用法 |
 | --- | --- | --- |
 | `serve.mjs` | 零依赖静态文件服务器 | `node tools/serve.mjs` → `http://127.0.0.1:4173/` |
-| `test-rules.js` | 规则层单测（40 项） | `node tools/test-rules.js` |
+| `test-rules.js` | 规则层单测（41 项） | `node tools/test-rules.js` |
 | `autoplayer.js` | 自动试玩策略（只调用规则公开接口，被模拟器与浏览器测试共用） | 作为模块使用 |
 | `sim-slice.js` | 垂直切片数值模拟 / 单局追踪 | `node tools/sim-slice.js 3000 1`；`node tools/sim-slice.js trace 20261216` |
 | `cdp.mjs` | Chrome DevTools Protocol 极简封装 | 作为模块使用 |

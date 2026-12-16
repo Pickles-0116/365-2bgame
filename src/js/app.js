@@ -386,7 +386,7 @@
         <header class="modal-head">
           <p class="eyebrow">第一天上岛 · 新手引导</p>
           <h2>先做这三件事，今晚就能站稳脚跟</h2>
-          <p class="modal-lead">你落在了<b>${esc(season.label)}</b>。别急着一次做完所有事，先解决火、水和今晚的饭，剩下的行动点再攒木材——每天只有 3 点行动点，花在刀刃上。</p>
+          <p class="modal-lead">你落在了<b>${esc(season.label)}</b>。别急着一次做完所有事，先解决火、水和今晚的饭，剩下的行动点再攒木材——每天基础 3 点行动点，居所升到 Lv2/Lv3 后可以提高到 4/5 点。</p>
         </header>
         <div class="modal-body">
           <div class="guide-steps">
@@ -982,7 +982,7 @@
           <div class="recipe-list">${cards || `<div class="empty-note">这个分类暂时没有配方。</div>`}</div>
         </div>
         <footer class="modal-foot">
-          <span class="foot-note">当前行动点：${S.ap} / ${D.meta.apPerDay}</span>
+          <span class="foot-note">当前行动点：${S.ap} / ${R.getDailyAp(S)}</span>
           <button class="btn btn-ghost btn-small" data-cmd="close-modal">收起</button>
         </footer>
       </section>`, { type: "craft", dismissible: true });
@@ -1035,7 +1035,7 @@
           <p class="hunt-foot-note">${icon("warning")} 狩猎成功获得的生肉只能保存 2 天；有火时可以烤熟再吃，有熏肉架时可以熏制保存 6 天。</p>
         </div>
         <footer class="modal-foot">
-          <span class="foot-note">当前行动点：${S.ap} / ${D.meta.apPerDay}</span>
+          <span class="foot-note">当前行动点：${S.ap} / ${R.getDailyAp(S)}</span>
           <button class="btn btn-ghost btn-small" data-cmd="close-modal">转身离开</button>
         </footer>
       </section>`, { type: "hunt", dismissible: true });
@@ -1075,7 +1075,7 @@
         </header>
         <div class="modal-body">${html}</div>
         <footer class="modal-foot">
-          <span class="foot-note">当前行动点：${S.ap} / ${D.meta.apPerDay}</span>
+          <span class="foot-note">当前行动点：${S.ap} / ${R.getDailyAp(S)}</span>
           <button class="btn btn-ghost btn-small" data-cmd="close-modal">再等等</button>
         </footer>
       </section>`, { type: "treat", dismissible: true });
@@ -1282,7 +1282,7 @@
     } else if (over && over.type === "win") {
       summary = `<span>存活 ${D.meta.sliceDays} 天</span><span>垂直切片通关</span>`;
     } else {
-      summary = `<span>第 ${S.day} 天 · 行动点 ${S.ap}/${D.meta.apPerDay}</span><span>体力 ${fmtHp()}</span><span>${foodCount()} 份食物</span>`;
+      summary = `<span>第 ${S.day} 天 · 行动点 ${S.ap}/${R.getDailyAp(S)}</span><span>体力 ${fmtHp()}</span><span>${foodCount()} 份食物</span>`;
     }
     openModal(`
       <section class="modal settlement-modal" role="dialog" aria-modal="true" aria-label="夜晚结算">
@@ -1503,8 +1503,8 @@
               <p>落地季：<b>${esc(season.label)}</b>。${esc(season.desc)} 14 天切片不会跨季；完整版按 91 天推进四季。</p>
             </div>
             <div class="help-card">
-              <h4>${icon("ap")}每天 3 行动点</h4>
-              <p>每天有 3 点行动点（AP），切片共有 14 种行动。每个行动消耗 1 AP；用完后点击「结束今日」安排晚餐并入夜。行动点用不完也可以提前结束。</p>
+              <h4>${icon("ap")}每天 3–5 行动点</h4>
+              <p>每天基础 3 点行动点（AP），居所升到 Lv2/Lv3 后每日行动点提高到 4/5 点；切片共有 14 种行动。每个行动消耗 1 AP；用完后点击「结束今日」安排晚餐并入夜。行动点用不完也可以提前结束。</p>
             </div>
             <div class="help-card">
               <h4>${icon("map")}三个地点</h4>
@@ -1536,7 +1536,7 @@
             </div>
             <div class="help-card">
               <h4>${icon("shelter")}建造与判定</h4>
-              <p>建筑和工具制作消耗 1 AP 并需要对应能力判定；失败不损失材料。建好的营地设施可以继续升级：居所 Lv1/2/3 的夜袭伤害为 18/10/4、每夜恢复 2/3/4 体力；仓库 Lv2 容量到 72 格；集雨器 Lv2 每夜收集 2 淡水；熏肉架 Lv2 的烟熏食物保鲜 9 天；生火装置 Lv2 自动续燃不耗木材。陷阱通过布置更多个来提升产能。工具与装备（弓箭、兽皮护甲、皮毯等）不占容量，可同时持有。</p>
+              <p>建筑和工具制作消耗 1 AP 并需要对应能力判定；失败不损失材料。建好的营地设施可以继续升级：居所 Lv1 每夜恢复 2 体力、夜袭伤害 18；升级到 Lv2/Lv3 后每日行动点提高到 4/5，夜袭伤害降到 10/4；仓库 Lv2 容量到 72 格；集雨器 Lv2 每夜收集 2 淡水；熏肉架 Lv2 的烟熏食物保鲜 9 天；生火装置 Lv2 自动续燃不耗木材。陷阱通过布置更多个来提升产能。工具与装备（弓箭、兽皮护甲、皮毯等）不占容量，可同时持有。</p>
             </div>
             <div class="help-card">
               <h4>${icon("star")}幸运转盘</h4>

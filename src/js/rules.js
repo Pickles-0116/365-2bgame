@@ -120,6 +120,12 @@
     const data = getBuildingLevelData(state, "shelter");
     return data.raidDamage !== undefined ? data.raidDamage : (M.raidDamageByShelter[getBuildingLevel(state, "shelter")] || 28);
   }
+  function getApBonus(state) {
+    return getBuildingLevelData(state, "shelter").apBonus || 0;
+  }
+  function getDailyAp(state) {
+    return Math.max(0, M.apPerDay + getApBonus(state) - (isDepressed(state) ? 1 : 0));
+  }
   function getSmokedShelfLife(state) {
     return getBuildingLevelData(state, "smokeRack").smokeDays || D.foods.shelfLife.smoked;
   }
@@ -979,10 +985,13 @@
         if (row.skill) growAbility(state, row.skill);
         for (const c of row.costItems) state.res[c.key] -= c.need;
         if (row.target === "upgrade") {
+          const apBefore = getApBonus(state);
           setBuildingLevel(state, row.building, row.level);
+          const apGain = getApBonus(state) - apBefore;
+          if (apGain > 0) state.ap += apGain;
           state.stats.builds += 1;
           log(state, `${row.name}完成。`, "good");
-          return makeOutcome(`${row.name}完成`, `营地设施升级到了 Lv${row.level}。`, [row.effect], "good", row.icon);
+          return makeOutcome(`${row.name}完成`, `营地设施升级到了 Lv${row.level}。${apGain > 0 ? `每日行动点提升，今日行动点 +${apGain}。` : ""}`, [row.effect, apGain > 0 ? `今日行动点 +${apGain}` : null], "good", row.icon);
         }
         if (row.target === "shelter") {
           setBuildingLevel(state, "shelter", 1);
@@ -1478,7 +1487,7 @@
         log(state, `撑过了第 ${M.sliceDays} 天，垂直切片通关。`, "good");
       } else {
         state.day += 1;
-        state.ap = M.apPerDay - (isDepressed(state) ? 1 : 0);
+        state.ap = getDailyAp(state);
         state.huntOffers = generateHuntOffers(state);
         scheduleMorningEvent(state);
       }
@@ -1837,6 +1846,8 @@
     getBuildingLevelData,
     getShelterRaidDamage,
     getSmokedShelfLife,
+    getApBonus,
+    getDailyAp,
     doAction,
     beginNight,
     resolveNightRaid,

@@ -71,10 +71,10 @@
       shelter: {
         name: "居所", maxLevel: 3,
         levels: {
-          0: { raidDamage: 28, sleepHeal: 0 },
-          1: { raidDamage: 18, sleepHeal: 2 },
-          2: { raidDamage: 10, sleepHeal: 3 },
-          3: { raidDamage: 4, sleepHeal: 4 }
+          0: { raidDamage: 28, sleepHeal: 0, apBonus: 0 },
+          1: { raidDamage: 18, sleepHeal: 2, apBonus: 0 },
+          2: { raidDamage: 10, sleepHeal: 2, apBonus: 1 },
+          3: { raidDamage: 4, sleepHeal: 2, apBonus: 2 }
         }
       },
       warehouse: {
@@ -315,12 +315,12 @@
       {
         id: "shelter2", name: "扩建居所 Lv2", icon: "shelter", group: "营地", target: "upgrade", building: "shelter", level: 2,
         cost: { wood: 5, stone: 2, fiber: 2 }, skill: "building",
-        effect: "夜袭伤害 18 → 10；每夜恢复 3 点体力"
+        effect: "每日行动点 3 → 4；夜袭伤害 18 → 10"
       },
       {
         id: "shelter3", name: "扩建居所 Lv3", icon: "shelter", group: "营地", target: "upgrade", building: "shelter", level: 3,
         cost: { wood: 8, stone: 4, fiber: 3 }, skill: "building",
-        effect: "夜袭伤害 10 → 4；每夜恢复 4 点体力"
+        effect: "每日行动点 4 → 5；夜袭伤害 10 → 4"
       },
       {
         id: "warehouse2", name: "扩建仓库 Lv2", icon: "supply", group: "营地", target: "upgrade", building: "warehouse", level: 2,

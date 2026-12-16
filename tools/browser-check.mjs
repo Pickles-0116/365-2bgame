@@ -270,7 +270,7 @@ try {
   if (!(await clickSel('[data-cmd="recipe"][data-arg="shelter2"]'))) throw new Error("shelter Lv2 upgrade click failed");
   await sleep(500); await waitNoModal();
   s = await getState();
-  check("居所可升级到 Lv2", s.shelter === 2 && s.ap === 4
+  check("居所可升级到 Lv2 并提高每日行动点", s.shelter === 2 && s.ap === 5
     && (await js("document.getElementById('fact-shelter-text').textContent.trim() === 'Lv2'")), JSON.stringify({ shelter: s.shelter, ap: s.ap }));
 
   /* =====================================================

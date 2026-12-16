@@ -176,7 +176,8 @@ test("营地升级：居所/仓库/集雨器/熏肉架/生火装置可按等级�
   craft("shelter"); craft("shelter2"); craft("shelter3");
   assert.equal(s.shelter, 3);
   assert.equal(R.getShelterRaidDamage(s), 4);
-  assert.equal(R.getBuildingLevelData(s, "shelter").sleepHeal, 4);
+  assert.equal(R.getBuildingLevelData(s, "shelter").sleepHeal, 2);
+  assert.equal(R.getDailyAp(s), 5);
   craft("warehouse"); assert.equal(R.getInventoryCap(s), 48);
   craft("warehouse2"); assert.equal(R.getInventoryCap(s), 72);
   craft("rainCollector"); craft("rainCollector2");
@@ -188,6 +189,19 @@ test("营地升级：居所/仓库/集雨器/熏肉架/生火装置可按等级�
   assert.equal(R.getRecipes(s).find(r => r.id === "shelter2").available, false);
   assert.equal(R.getRecipes(s).find(r => r.id === "warehouse").available, false);
   assert.equal(D.recipes.filter(r => r.target === "upgrade").length, 6);
+});
+test("居所 Lv2/Lv3 提高每日行动点，升级当天立即补发行动点", () => {
+  const s = cleanState("soldier"); s.shelter = 1; s.ap = 3; s.abilities.building = 1;
+  s.res = { wood: 5, stone: 2, fiber: 2, herb: 0, water: 0, hide: 0, bandage: 0, antibiotic: 0 };
+  assert.equal(R.getDailyAp(s), 3);
+  const res = R.doAction(s, "craft", { recipeId: "shelter2" });
+  assert.equal(res.ok, true); assert.equal(s.shelter, 2);
+  assert.equal(s.ap, 3); // 3 − 1 AP 升级，再补发 +1
+  assert.equal(R.getDailyAp(s), 4);
+  s.shelter = 3;
+  assert.equal(R.getDailyAp(s), 5);
+  s.stress = 100;
+  assert.equal(R.getDailyAp(s), 4); // 抑郁 −1
 });
 test("营地升级效果：生火装置 Lv2 自动续燃，集雨器 Lv2 每夜收集 2 水", () => {
   const fireState = cleanState("soldier"); fireState.fire = true; fireState.fireStarter = true;
