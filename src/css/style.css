@@ -1296,6 +1296,18 @@ img { user-select: none; -webkit-user-drag: none; }
 .event-hero-copy h2 { margin: 0; font-size: 2rem; text-shadow: 0 2px 8px rgba(0, 0, 0, .4); }
 .event-modal .modal-body { padding-top: 14px; }
 .event-text { margin: 0 0 12px; color: #50402f; font-size: .89rem; line-height: 1.75; }
+.event-inv {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin: 0 0 10px; padding: 7px 9px;
+  border: 1px solid rgba(47, 42, 36, .14); border-radius: 12px;
+  background: rgba(236, 223, 198, .58);
+}
+.event-inv-title { font-size: .66rem; font-weight: 800; letter-spacing: .08em; color: #6c563f; white-space: nowrap; }
+.event-inv-item { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid transparent; border-radius: 999px; font-size: .7rem; font-weight: 800; white-space: nowrap; }
+.event-inv-item .ico { width: 15px; height: 15px; flex: none; }
+.event-inv-item.is-ok { background: #e1ead0; border-color: rgba(78, 105, 54, .2); color: #3f5a32; }
+.event-inv-item.is-missing { background: #f3d5c6; border-color: rgba(160, 64, 38, .2); color: #873a24; }
+.event-inv-item.is-info { background: rgba(47, 42, 36, .07); color: #5b4937; }
 .event-choices { display: flex; flex-direction: column; gap: 10px; }
 .event-choice {
   width: 100%;
@@ -1318,6 +1330,12 @@ img { user-select: none; -webkit-user-drag: none; }
 .event-choice p { margin: 5px 0 7px; color: #64503b; font-size: .76rem; line-height: 1.55; }
 .choice-preview, .choice-risk { display: inline-block; padding: 3px 8px; border-radius: 8px; background: rgba(47, 42, 36, .07); color: #4d3b2b; font-size: .69rem; font-weight: 800; line-height: 1.5; }
 .choice-risk { background: rgba(190, 80, 45, .12); color: #8a3721; }
+.choice-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.choice-need { display: inline-flex; align-items: center; gap: 3px; padding: 3px 8px; border-radius: 8px; font-size: .69rem; font-weight: 800; line-height: 1.5; }
+.choice-need .ico { width: 14px; height: 14px; flex: none; }
+.choice-need.is-ok { background: #e1ead0; color: #3f5a32; }
+.choice-need.is-missing { background: #f3d5c6; color: #873a24; }
+.choice-need.is-info { background: rgba(47, 42, 36, .07); color: #5b4937; }
 
 /* ---------- 结算 / 终局 ---------- */
 .modal.end-modal { width: min(100%, 740px); padding: 0; }

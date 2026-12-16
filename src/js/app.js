@@ -1193,18 +1193,105 @@
   /* =========================================================
      事件
      ========================================================= */
+  function eventWeapon() {
+    const id = ["spear", "bow", "knife"].find(key => R.hasTool(S, key));
+    return id ? { id, name: D.tools[id].name, icon: D.tools[id].icon } : null;
+  }
+
+  function eventBagChip() {
+    const free = R.getInventoryFree(S);
+    return { icon: "supply", label: "背包空位", value: `${free}/${R.getInventoryCap(S)}`, tone: free > 0 ? "info" : "missing" };
+  }
+
+  /* 事件弹层只展示与当前事件相关的随身物品，避免被场景/背包面板遮挡后看不清。 */
+  function eventSupplyItems(evId) {
+    const count = key => (S.res && S.res[key]) || 0;
+    const items = [];
+    const addRes = (key, need = 1) => {
+      const def = D.resources[key];
+      items.push({ icon: def.icon, label: def.name, value: `×${count(key)}`, tone: count(key) >= need ? "ok" : "missing" });
+    };
+    const weapon = eventWeapon();
+    if (evId === "storm") {
+      items.push({ icon: "shelter", label: "居所", value: S.shelter >= 1 ? "已建" : "未建", tone: S.shelter >= 1 ? "ok" : "info" });
+      items.push({ icon: "wood", label: "木材", value: `×${count("wood")}`, tone: S.shelter >= 1 ? "info" : (count("wood") >= 2 ? "ok" : "missing") });
+    } else if (evId === "fever") {
+      addRes("herb", 1);
+      addRes("antibiotic", 1);
+    } else if (evId === "scratch") {
+      addRes("bandage", 1);
+      addRes("herb", 1);
+    } else if (evId === "tracks") {
+      items.push({ icon: weapon ? weapon.icon : "warning", label: "武器", value: weapon ? weapon.name : "无", tone: weapon ? "ok" : "missing" });
+      items.push({ icon: "paw", label: "狩猎训练", value: `${S.huntTraining || 0}/${D.meta.huntTrainingMax}`, tone: "info" });
+      items.push({ icon: "trap", label: "陷阱", value: `${S.traps || 0} 个`, tone: "info" });
+      items.push(eventBagChip());
+    } else if (evId === "berries" || evId === "wreckedBoat") {
+      items.push(eventBagChip());
+    }
+    return items;
+  }
+
+  function eventChoiceNeed(evId, choiceId) {
+    const count = key => (S.res && S.res[key]) || 0;
+    const weapon = eventWeapon();
+    if (evId === "storm") {
+      if (choiceId === "reinforce") {
+        if (S.shelter >= 1) return { icon: "shelter", tone: "ok", text: "居所已建 · 无消耗" };
+        if (count("wood") >= 2) return { icon: "wood", tone: "ok", text: `持有木材 ×${count("wood")} · 够加固` };
+        return { icon: "wood", tone: "missing", text: `木材 ${count("wood")}/2 · 不足` };
+      }
+      return { icon: "check", tone: "info", text: "无物资消耗" };
+    }
+    if (evId === "fever") {
+      if (choiceId === "herbal") return count("herb") > 0
+        ? { icon: "herb", tone: "ok", text: `持有草药 ×${count("herb")}` }
+        : { icon: "herb", tone: "missing", text: "缺少草药" };
+      if (choiceId === "antibiotic") return count("antibiotic") > 0
+        ? { icon: "medicine", tone: "ok", text: `持有抗生素 ×${count("antibiotic")}` }
+        : { icon: "medicine", tone: "missing", text: "缺少抗生素" };
+    }
+    if (evId === "scratch") {
+      if (choiceId === "bandage") return count("bandage") > 0
+        ? { icon: "bandage", tone: "ok", text: `持有绷带 ×${count("bandage")}` }
+        : { icon: "bandage", tone: "missing", text: "缺少绷带" };
+      if (choiceId === "herb") return count("herb") > 0
+        ? { icon: "herb", tone: "ok", text: `持有草药 ×${count("herb")}` }
+        : { icon: "herb", tone: "missing", text: "缺少草药" };
+    }
+    if (evId === "tracks") {
+      if (choiceId === "avoid") return { icon: "trap", tone: S.traps > 0 ? "ok" : "info", text: S.traps > 0 ? `陷阱 ${S.traps} 个` : "暂无陷阱" };
+      if (choiceId === "track") return weapon
+        ? { icon: weapon.icon, tone: "ok", text: `${weapon.name} · 训练 ${S.huntTraining || 0}/${D.meta.huntTrainingMax}` }
+        : { icon: "warning", tone: "missing", text: "缺少武器" };
+    }
+    if (evId === "berries" || evId === "wreckedBoat") {
+      const free = R.getInventoryFree(S);
+      return { icon: "supply", tone: free > 0 ? "info" : "missing", text: free > 0 ? `背包空位 ${free}` : "背包已满" };
+    }
+    return null;
+  }
+
   function showEvent() {
     const ev = R.getPendingEvent(S);
     if (!ev) return;
+    const supplies = eventSupplyItems(ev.id);
+    const supplyHtml = supplies.length ? `
+      <div class="event-inv" aria-label="事件相关随身物品">
+        <span class="event-inv-title">随身物品</span>
+        ${supplies.map(item => `<span class="event-inv-item is-${item.tone}">${icon(item.icon)}<span>${esc(item.label)}</span><b>${esc(item.value)}</b></span>`).join("")}
+      </div>` : "";
     const choices = ev.choices.map(c => {
       const chance = R.getEventChoiceChance(S, ev.id, c.id);
       const em = chance > 0 ? `${Math.round(chance * 100)}% 成功` : "无风险";
       const detail = c.tone === "risky" ? `<span class="choice-risk">${c.risk}</span>` : `<span class="choice-preview">${esc(c.preview || c.risk)}</span>`;
+      const need = eventChoiceNeed(ev.id, c.id);
+      const needHtml = need ? `<span class="choice-need is-${need.tone}">${icon(need.icon)}${esc(need.text)}</span>` : "";
       return `
         <button class="event-choice ${esc(c.tone || "safe")}" data-cmd="event-choice" data-arg="${esc(c.id)}">
           <span class="choice-head"><strong>${esc(c.title)}</strong><em>${esc(em)}</em></span>
           <p>${esc(c.desc)}</p>
-          ${detail}
+          <span class="choice-foot">${detail}${needHtml}</span>
         </button>`;
     }).join("");
     openModal(`
@@ -1219,6 +1306,7 @@
         </div>
         <div class="modal-body">
           <p class="event-text">${esc(ev.text)}</p>
+          ${supplyHtml}
           <div class="event-choices">${choices}</div>
         </div>
       </section>`, { type: "event", dismissible: false });

@@ -270,6 +270,7 @@ try {
   let nightRaidsSeen = 0;
   let treatedModalSeen = false;
   let randomEventSeen = false;
+  let eventSupplySeen = false;
   while (guard++ < 2000) {
     s = await getState();
     const u = await getUi();
@@ -287,6 +288,12 @@ try {
         const ev = D.events[eventId];
         const choiceId = ev && ev.choices && ev.choices[0] ? ev.choices[0].id : null;
         if (!choiceId) throw new Error("event has no choices: " + eventId);
+        const eventHelp = await js(`(() => ({
+          items: document.querySelectorAll(".event-modal .event-inv-item").length,
+          needs: document.querySelectorAll(".event-modal .choice-need").length,
+          invText: document.querySelector(".event-modal .event-inv")?.innerText || ""
+        }))()`);
+        if (eventHelp.items > 0 && eventHelp.needs > 0 && eventHelp.invText.trim().length > 0) eventSupplySeen = true;
         if (eventId === "wreckedBoat") {
           await captureOnce("event", "14-event-modal", 650);
         } else {
@@ -387,6 +394,7 @@ try {
   check("自动试玩覆盖夜晚结算弹层", !!shotFlags.settlement);
   check("自动试玩覆盖第 4 天事件卡", !!shotFlags.event);
   check("自动试玩覆盖随机事件卡", randomEventSeen);
+  check("事件卡显示当前随身物品与持有/缺少提示", eventSupplySeen);
 
   /* =====================================================
      6. 终局操作：回到标题
