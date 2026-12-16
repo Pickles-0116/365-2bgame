@@ -35,7 +35,7 @@ node tools/serve.mjs
 - **狩猎/钓鱼**：狩猎从当日 3 个猎物中选目标，胜率不足 55% 不能出手；失败按威胁档反伤并负伤 3 天。钓鱼需要鱼竿。
 - **事件卡**：第 4 天「搁浅的旧船」带插画与二选一（稳妥搜刮 / 冒险撬底舱 65%）。
 - **结算与存档**：晚餐弹层、夜晚结算弹层、第 14 天通关结算、死亡结算、营地日志、玩法说明；每次行动/事件/结算后自动存档，刷新后可「继续求生」；种子显示与可复现 RNG。
-- **画面与动画**：标题、营地、丛林、礁石滩、旧船事件主视觉使用 Summer Engine Asset Store 的免费 CC0 插画（见 [素材来源与授权](docs/credits.md)）；营地纸艺对象、浮木堆、44 枚图标与界面为自制；镜头缓慢呼吸、漂浮叶片、萤火虫、水面波光、火焰/烟雾/萤火虫、热点脉冲、抽签卡、弹层、资源数字与结算步骤动画；支持 `prefers-reduced-motion`。
+- **画面与动画**：标题、营地、丛林、礁石滩、旧船事件主视觉，以及求生者、篝火与吊锅、披屋居所、风干架、绳套陷阱、柴堆，均使用 Summer Engine Asset Store 的免费 CC0 插画（见 [素材来源与授权](docs/credits.md)）；44 枚界面图标、界面与动效为本项目自制。镜头缓慢呼吸、漂浮叶片、萤火虫、水面波光、火光呼吸、火焰/烟雾、热点脉冲、抽签卡、弹层、资源数字与结算步骤动画；支持 `prefers-reduced-motion`。
 - **适配**：1440×900 与 1280×720 桌面视口；980px 以下流式降级布局。
 
 暂不包含：完整 365 天与夏/秋/冬、毒/食物中毒/流感、周度大事件、救援线索链、溪谷/山顶、音频、移动端专用布局、手动多存档槽。
@@ -55,9 +55,9 @@ game-project/
 │  ├─ art/
 │  │  ├─ scenes/                  # title/camp/jungle/reef.webp（CC0 外部插画，已裁切）
 │  │  ├─ events/                  # wrecked-boat.webp（事件插画）
-│  │  ├─ objects/                 # 主角、火、居所、熏肉架、陷阱、浮木堆（自制 SVG）
+│  │  ├─ objects/                 # 求生者、火、居所、熏肉架、陷阱、柴堆（透明 WebP，CC0 插画）
 │  │  └─ icons/                   # 44 枚图标（自制 SVG）
-│  └─ source/external/summer-engine/ # 外部场景原图归档
+│  └─ source/external/summer-engine/ # 外部场景、人物与道具原图归档
 ├─ tools/                         # 美术处理、静态服务器、模拟器、单测、CDP 浏览器测试
 ├─ docs/
 │  ├─ prd/                        # PRD v1.4（当前基线）与 v1.3（归档）
@@ -110,15 +110,15 @@ node tools/sim-slice.js trace 20261216
 美术资源处理（修改原图或生成脚本后重新运行）：
 
 ```text
-python tools/process_scene_art.py   # 外部原图 -> assets/art/scenes & events 的 WebP
-python tools/build_icons.py         # 44 枚图标（自制 SVG）
-python tools/build_objects.py       # 营地纸艺对象与浮木堆（自制 SVG）
+python tools/process_scene_art.py   # 场景/事件原图 -> assets/art/scenes & events 的 WebP（Pillow）
+python tools/process_camp_props.py  # 求生者/营地道具抠图 -> assets/art/objects 的透明 WebP（Pillow + rembg）
+python tools/build_icons.py         # 44 枚界面图标（自制 SVG）
 ```
 
 当前测试结果摘要（2026-12-16）：
 
 - 规则单测：23 项全部通过。
-- 浏览器 E2E：72 项检查全部通过（1440×900 与 1280×720；含新手引导、浮木堆热点拾柴、14 天完整界面自动通关、刷新继续、狩猎、事件、夜晚结算、死亡与重试等）。
+- 浏览器 E2E：73 项检查全部通过（1440×900 与 1280×720；含人物/道具图片资源、新手引导、浮木堆热点拾柴、14 天完整界面自动通关、刷新继续、狩猎、事件、夜晚结算、死亡与重试等）。
 - 3000 局自动策略模拟：2996 局存活（99.9%）；0 个非法动作；死亡 4 局（饥饿 2、野兽袭击 2）。切片为春季 14 天教学/验证段，难度偏轻，结论不外推到全年。
 
 ## 工作约定
@@ -136,6 +136,7 @@ python tools/build_objects.py       # 营地纸艺对象与浮木堆（自制 SV
 - [x] PRD v1.3 评审与 PRD v1.4 升级
 - [x] 14 天垂直切片 v0.1（规则、美术、UI、动效、存档）
 - [x] 体验修订：免费 CC0 场景插画替换、场景动画升级、浮木堆/拾浮木/交互热点、第一天上岛引导、材料来源指引
+- [x] 画面续修：求生者与营地道具（篝火、居所、风干架、陷阱、柴堆）全部替换为 Summer Engine 免费 CC0 插画
 - [x] 规则单测、3000 局模拟、浏览器 E2E 回归
 - [ ] 真人试玩 5–8 人并回收结论（M2）
 - [ ] 完整春季 91 天（M3）
@@ -146,7 +147,7 @@ python tools/build_objects.py       # 营地纸艺对象与浮木堆（自制 SV
 
 ## 素材与许可
 
-- **场景/事件主视觉**：Summer Engine Asset Store 的免费素材（页面标注 License: Free，按站点说明为 CC0）——The Sunlit Shore and Reef、Summer Beach Background、Jungle arena bay (middle B)、Hawaiian Tropical Beach Background、Sandy Atoll with Shipwreck Parts。作者、链接与处理说明见 [docs/credits.md](docs/credits.md)。
-- **自制部分**：营地纸艺对象（含浮木堆）、44 枚图标、代码、界面、动效、文档与截图，均为本项目原创。
+- **场景/事件、人物与营地道具**：Summer Engine Asset Store 的免费素材（页面标注 License: Free，按站点说明为 CC0）——The Sunlit Shore and Reef、Summer Beach Background、Jungle arena bay (middle B)、Hawaiian Tropical Beach Background、Sandy Atoll with Shipwreck Parts；以及 A Weathered Island Scavenger、survivalist lean-to shelter、small campfire、A-frame drying rack、primitive snare trap、chopped firewood pile。作者、链接与处理说明见 [docs/credits.md](docs/credits.md)。
+- **自制部分**：44 枚界面图标、代码、界面、动效、文档与截图，均为本项目原创。
 - **字体**：使用操作系统自带中文字体，不随项目分发；**音频**：切片暂未接入。
 - 当前为内部开发版本；对外发布前请按 [credits.md](docs/credits.md) 复核外部素材页面与生成模型的许可条款。

@@ -1228,7 +1228,7 @@
             </div>
           </div>
           <div class="help-note">${icon("star")} <b>建议节奏</b>：先保证今晚有火、有水、有饭吃，再考虑扩大储备。不要空着肚子入夜，也不要把所有行动点都花在砍柴上。</div>
-          <p class="help-credit">标题、营地、丛林、礁石滩与旧船事件插画来自 Summer Engine Asset Store（免费 CC0 素材，作者与链接见 docs/credits.md）；营地纸艺对象、浮木堆、图标与界面为本项目自制。</p>
+          <p class="help-credit">标题、营地、丛林、礁石滩、旧船事件、求生者与营地道具插画来自 Summer Engine Asset Store（免费 CC0 素材，作者与链接见 docs/credits.md）；44 枚界面图标、界面与动效为本项目自制。</p>
         </div>
         <footer class="modal-foot"><button class="btn btn-secondary btn-small" data-cmd="close-modal">知道了</button></footer>
       </section>`;

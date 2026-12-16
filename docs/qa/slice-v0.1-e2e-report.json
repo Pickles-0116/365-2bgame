@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-16T09:41:19.377Z",
+  "date": "2026-12-16T10:30:33.846Z",
   "url": "http://127.0.0.1:4173/",
   "viewport": "1440x900 & 1280x720",
   "checks": [
@@ -74,9 +74,14 @@
       "detail": ""
     },
     {
+      "name": "求生者与营地道具均使用图片素材（WebP）且加载成功",
+      "pass": true,
+      "detail": "[{\"id\":\"obj-shelter\",\"src\":\"assets/art/objects/shelter.webp\",\"ok\":true},{\"id\":\"obj-smoke-rack\",\"src\":\"assets/art/objects/smoke-rack.webp\",\"ok\":true},{\"id\":\"obj-trap\",\"src\":\"assets/art/objects/trap.webp\",\"ok\":true},{\"id\":\"obj-survivor\",\"src\":\"assets/art/objects/survivor.webp\",\"ok\":true},{\"id\":\"obj-fire\",\"src\":\"assets/art/objects/fire.webp\",\"ok\":true},{\"id\":\"obj-woodpile\",\"src\":\"assets/art/objects/woodpile.webp\",\"ok\":true}]"
+    },
+    {
       "name": "开局体力为上限",
       "pass": true,
-      "detail": "100/100"
+      "detail": "120/120"
     },
     {
       "name": "确认抽签后写入本地自动存档",

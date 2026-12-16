@@ -552,12 +552,21 @@ img { user-select: none; -webkit-user-drag: none; }
   filter: drop-shadow(0 6px 5px rgba(20, 25, 20, .36));
 }
 .obj.is-visible { visibility: visible; opacity: 1; transform: none; }
-.obj-shelter { left: 30.83%; top: 48.6%; z-index: 2; width: 30%; }
-.obj-smoke-rack { left: 64.17%; top: 54.4%; z-index: 3; width: 20.4%; }
-.obj-trap { left: 23.75%; top: 77.8%; z-index: 4; width: 9.17%; }
-.obj-survivor { left: 35%; top: 54.6%; z-index: 4; width: 13.83%; }
-.obj-fire { left: 46.67%; top: 65.3%; z-index: 5; width: 15.83%; }
-.obj-woodpile { left: 13%; top: 71.5%; z-index: 3; width: 11%; }
+.obj-shelter { left: 28%; bottom: 13%; z-index: 2; width: 33%; }
+.obj-smoke-rack { left: 64%; bottom: 10%; z-index: 3; width: 17%; }
+.obj-trap { left: 21%; bottom: 8%; z-index: 4; width: 8%; }
+.obj-survivor { left: 33.8%; bottom: 2.8%; z-index: 4; width: 14.5%; }
+.obj-fire { left: 47.5%; bottom: 6.5%; z-index: 5; width: 13.5%; }
+.obj-woodpile { left: 8.5%; bottom: 10%; z-index: 3; width: 13%; }
+.obj-fire.is-visible { animation: fireFlicker 2.2s ease-in-out infinite alternate; }
+@keyframes fireFlicker {
+  from {
+    filter: drop-shadow(0 6px 5px rgba(20, 25, 20, .36)) drop-shadow(0 0 9px rgba(255, 170, 70, .28)) brightness(1);
+  }
+  to {
+    filter: drop-shadow(0 6px 5px rgba(20, 25, 20, .36)) drop-shadow(0 0 18px rgba(255, 170, 70, .52)) brightness(1.06);
+  }
+}
 
 /* 场景环境粒子：漂浮叶片、萤火虫、水面波光 */
 .scene-ambient { position: absolute; inset: 0; z-index: 6; overflow: hidden; pointer-events: none; }

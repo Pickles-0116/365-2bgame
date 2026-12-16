@@ -130,6 +130,8 @@ try {
   let s = await getState();
   check("进入主界面并生成第 1 天状态", s.day === 1 && s.ap === 3 && await js("!document.getElementById('screen-game').hidden && document.getElementById('screen-title').hidden"));
   check("引导已读标记随自动存档保存", s.flags.guideSeen === true && (await saveExists()) === true);
+  const campObjects = await js(`Promise.all(Array.from(document.querySelectorAll('.scene-objects .obj')).map(i => (i.complete ? Promise.resolve() : new Promise(res => { i.addEventListener('load', res); i.addEventListener('error', res); })).then(() => ({ id: i.id, src: i.getAttribute('src'), ok: i.naturalWidth > 0 }))))`);
+  check("求生者与营地道具均使用图片素材（WebP）且加载成功", campObjects.length === 6 && campObjects.every(o => o.src.endsWith(".webp") && o.ok), JSON.stringify(campObjects));
   check("开局体力为上限", s.hp === s.maxHp && s.hp >= 60, `${s.hp}/${s.maxHp}`);
   check("确认抽签后写入本地自动存档", (await saveExists()) === true);
   const savedAtStart = JSON.parse(await js(`localStorage.getItem(${JSON.stringify(D.meta.saveKey)})`));

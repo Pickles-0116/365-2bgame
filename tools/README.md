@@ -1,6 +1,6 @@
 # 工具脚本
 
-所有脚本均从 `game-project` 目录运行，除 Node.js、本机 Chrome/Edge、Python（`process_scene_art.py` 需要 Pillow）外无第三方依赖。
+所有脚本均从 `game-project` 目录运行，除 Node.js、本机 Chrome/Edge、Python（`process_scene_art.py` 需要 Pillow；`process_camp_props.py` 需要 Pillow、rembg、onnxruntime、numpy）外无第三方依赖。
 
 ## 游戏运行与测试
 
@@ -17,12 +17,11 @@
 
 | 脚本 | 输出 |
 | --- | --- |
-| `artkit.py` | 公用 SVG 绘图辅助（渐变、波浪、云、棕榈、叶片、颗粒等） |
 | `build_icons.py` | `assets/art/icons/*.svg`（44 枚图标） |
-| `build_objects.py` | `assets/art/objects/{survivor,fire,shelter,smoke-rack,trap,woodpile}.svg`（自制纸艺对象） |
 | `process_scene_art.py` | 把 `assets/source/external/summer-engine/` 中的外部原图裁切/缩放为 `assets/art/scenes/*.webp` 与 `assets/art/events/wrecked-boat.webp` |
+| `process_camp_props.py` | 把外部人物/道具原图抠图、去背景/去溢色、裁切压缩为 `assets/art/objects/{survivor,fire,shelter,smoke-rack,trap,woodpile}.webp`（透明 WebP） |
 
-外部场景原图的来源、作者与 Free/CC0 授权见 `docs/credits.md`。旧版 `build_backgrounds.py` 已随旧 SVG 背景一起移除。
+外部插画原图的来源、作者与 Free/CC0 授权见 `docs/credits.md`。`process_camp_props.py` 使用的 `rembg` 首次运行会下载约 179MB 的 `isnet-general-use` 模型到用户目录，不随项目分发。旧版 `build_backgrounds.py`、`build_objects.py` 与 `artkit.py` 已随旧 SVG 美术一起移除。
 修改美术脚本后运行对应 Python 文件，再跑一次 `tools/browser-check.mjs` 重新生成验收截图与更新测试报告。
 
 ## 约定

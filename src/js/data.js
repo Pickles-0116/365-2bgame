@@ -228,8 +228,8 @@
         desc: "火种与居所所在的地方。生火、煮水、建造与休整都在这里；浮木堆可以直接点击拾柴（+1 木材），去丛林砍柴更快（+2）。",
         actions: ["lightFire", "boil", "pickWood", "craft", "smoke", "rest", "treat"],
         hotspots: [
-          { id: "hotspot-pickwood", type: "action", action: "pickWood", label: "拾浮木 +1", icon: "wood", x: 18.5, y: 67, pulse: true },
-          { id: "hotspot-fire", type: "fire", icon: "fire", x: 54.6, y: 57.5 },
+          { id: "hotspot-pickwood", type: "action", action: "pickWood", label: "拾浮木 +1", icon: "wood", x: 15, y: 69.5, pulse: true },
+          { id: "hotspot-fire", type: "fire", icon: "fire", x: 54.2, y: 60.5 },
           { id: "hotspot-go-jungle", type: "location", target: "jungle", label: "去丛林砍柴 →", icon: "wood", x: 82, y: 37 }
         ]
       },
