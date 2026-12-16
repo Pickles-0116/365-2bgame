@@ -585,7 +585,7 @@ img { user-select: none; -webkit-user-drag: none; }
 .obj-shelter { left: 28%; bottom: 13%; z-index: 2; width: 33%; }
 .obj-smoke-rack { left: 64%; bottom: 10%; z-index: 3; width: 17%; }
 .obj-trap { left: 21%; bottom: 8%; z-index: 4; width: 8%; }
-.obj-survivor { left: 33.8%; bottom: 2.8%; z-index: 4; height: 53.5%; width: auto; max-width: 18%; object-fit: contain; object-position: bottom center; }
+.obj-survivor { left: 32%; bottom: 2.8%; z-index: 4; height: 50%; width: auto; max-width: 25%; object-fit: contain; object-position: bottom center; }
 .obj-fire { left: 47.5%; bottom: 6.5%; z-index: 5; width: 13.5%; }
 .obj-woodpile { left: 8.5%; bottom: 10%; z-index: 3; width: 13%; }
 .obj-fire.is-visible { animation: fireFlicker 2.2s ease-in-out infinite alternate; }

@@ -18,10 +18,11 @@
 | 脚本 | 输出 |
 | --- | --- |
 | `build_icons.py` | `assets/art/icons/*.svg`（44 枚图标） |
-| `process_scene_art.py` | 把 `assets/source/external/summer-engine/` 中的外部原图裁切/缩放为 `assets/art/scenes/*.webp` 与 `assets/art/events/wrecked-boat.webp` |
-| `process_camp_props.py` | 把外部人物/道具原图抠图、去背景/去溢色、裁切压缩为 `assets/art/objects/{survivor,fire,shelter,smoke-rack,trap,woodpile}.webp`（透明 WebP） |
+| `process_scene_art.py` | 把 `assets/source/external/summer-engine/` 中的外部原图裁切/缩放为 `assets/art/scenes/*.webp` 与 `assets/art/events/{wrecked-boat,storm}.webp` |
+| `process_camp_props.py` | 把外部营地道具原图抠图、去背景/去溢色、裁切压缩为 `assets/art/objects/{fire,shelter,smoke-rack,trap,woodpile}.webp`（透明 WebP） |
+| `process_user_survivor.py` | 从用户提供的三视图 `assets/source/user/whale-maid-three-view.jpg` 取正面视图，用 rembg `isnet-anime` 去背景并压缩为 `assets/art/objects/survivor.webp` |
 
-外部插画原图的来源、作者与 Free/CC0 授权见 `docs/credits.md`。`process_camp_props.py` 使用的 `rembg` 首次运行会下载约 179MB 的 `isnet-general-use` 模型到用户目录，不随项目分发。旧版 `build_backgrounds.py`、`build_objects.py` 与 `artkit.py` 已随旧 SVG 美术一起移除。
+外部插画原图的来源、作者与 Free/CC0 授权见 `docs/credits.md`；默认求生者三视图由用户提供，授权说明同样见该文件。`process_camp_props.py` 使用的 `rembg` 首次运行会下载约 179MB 的 `isnet-general-use` 模型，`process_user_survivor.py` 使用约 176MB 的 `isnet-anime` 模型，均下载到用户目录，不随项目分发。旧版 `build_backgrounds.py`、`build_objects.py` 与 `artkit.py` 已随旧 SVG 美术一起移除。
 修改美术脚本后运行对应 Python 文件，再跑一次 `tools/browser-check.mjs` 重新生成验收截图与更新测试报告。
 
 ## 约定

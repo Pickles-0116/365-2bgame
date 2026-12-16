@@ -10,7 +10,7 @@
 | `assets/audio/` | 最终进入游戏的音乐、音效、配音 | 原始录音工程、临时导出 |
 | `assets/fonts/` | 游戏使用的字体文件及许可证 | 来源或授权不明的字体 |
 | `assets/references/` | 参考图、灵感板、竞品截图、外部资料 | 未登记来源的素材 |
-| `assets/source/` | 可编辑源文件（PSD、Aseprite、Blender、音频工程等）与外部素材原图（如 `assets/source/external/summer-engine/`） | 游戏直接加载的导出文件 |
+| `assets/source/` | 可编辑源文件（PSD、Aseprite、Blender、音频工程等）、外部素材原图（如 `assets/source/external/summer-engine/`）与用户提供的原图（如 `assets/source/user/`） | 游戏直接加载的导出文件 |
 | `docs/` | 设计文档、路线图、决策记录、资产登记表 | 二进制大文件 |
 | `src/` | 游戏源代码与工程配置 | 原始美术/音频大文件 |
 | `tools/` | 构建、导出、资源处理脚本 | 临时文件 |
@@ -36,6 +36,7 @@
 - 修改他人素材前先确认许可是否允许改编；保留原始授权说明。
 - AI 生成素材需记录工具名称、生成日期和关键提示词，并确认目标发布平台的相关政策。
 - 本项目使用的 Summer Engine Asset Store 免费素材为 AI 生成/编辑素材：已在 [credits.md](credits.md) 记录作者、素材页面、页面展示的生成工具、检索日期、源文件与本地处理方式；页面标注 License: Free，按站点说明为 CC0。发布前须复核。
+- 用户提供的素材（如当前默认求生者的三视图 `assets/source/user/whale-maid-three-view.jpg`）必须记录提供者、提供日期、用途和原文件；在提供者没有声明 CC0/开放许可时，不得按 CC0 处理。对外发布或再分发前，须由提供者确认来源与授权；如无法确认，应替换为授权明确的素材。详见 [credits.md](credits.md) 第 2 节。
 - 未确定最终是否使用的参考图放入 `assets/references/`，并在登记表中注明“仅作参考，不进入游戏”。
 
 ## 4. 资产登记流程

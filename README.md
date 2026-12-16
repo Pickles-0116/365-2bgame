@@ -38,7 +38,7 @@ node tools/serve.mjs
 - **事件卡**：第 4 天「搁浅的旧船」带插画与二选一（稳妥搜刮 / 冒险撬底舱 65%）。从第 2 天起每天 42% 概率出现随机事件（暴雨、夜半发热、荆棘划伤、兽踪、陌生果丛），可用木材/绷带/草药/抗生素/武器作出选择，每个随机事件一局最多出现一次。
 - **自定义人物形象**：营地「换形象」或玩法说明中的「选择图片」，可用本机图片替换场景中的求生者；图片只保存在浏览器本地，可恢复默认。也可以直接替换 `assets/art/objects/survivor.webp`。
 - **结算与存档**：晚餐弹层、夜晚结算弹层、第 14 天通关结算、死亡结算、营地日志、玩法说明；每次行动/事件/结算后自动存档，刷新后可「继续求生」；种子显示与可复现 RNG。
-- **画面与动画**：标题、营地、丛林、礁石滩、旧船事件主视觉，以及求生者、篝火与吊锅、披屋居所、风干架、绳套陷阱、柴堆，均使用 Summer Engine Asset Store 的免费 CC0 插画（见 [素材来源与授权](docs/credits.md)）；44 枚界面图标、界面与动效为本项目自制。镜头缓慢呼吸、漂浮叶片、萤火虫、水面波光、火光呼吸、火焰/烟雾、热点脉冲、抽签卡、弹层、资源数字与结算步骤动画；支持 `prefers-reduced-motion`。
+- **画面与动画**：标题、营地、丛林、礁石滩、旧船/暴雨事件主视觉，以及篝火与吊锅、披屋居所、风干架、绳套陷阱、柴堆，使用 Summer Engine Asset Store 的免费 CC0 插画；当前默认求生者使用用户提供的三视图素材（正面裁切、透明背景，见 [素材来源与授权](docs/credits.md)）；44 枚界面图标、界面与动效为本项目自制。镜头缓慢呼吸、漂浮叶片、萤火虫、水面波光、火光呼吸、火焰/烟雾、热点脉冲、抽签卡、弹层、资源数字与结算步骤动画；支持 `prefers-reduced-motion`。
 - **适配**：1440×900 与 1280×720 桌面视口；980px 以下流式降级布局。
 
 暂不包含：完整 365 天与夏/秋/冬、毒/食物中毒/流感、周度大事件、救援线索链、溪谷/山顶、音频、移动端专用布局、手动多存档槽。
@@ -58,9 +58,9 @@ game-project/
 │  ├─ art/
 │  │  ├─ scenes/                  # title/camp/jungle/reef.webp（CC0 外部插画，已裁切）
 │  │  ├─ events/                  # wrecked-boat.webp、storm.webp（事件插画）
-│  │  ├─ objects/                 # 求生者、火、居所、熏肉架、陷阱、柴堆（透明 WebP，CC0 插画）
+│  │  ├─ objects/                 # 求生者与营地道具（透明 WebP；默认求生者为用户提供三视图正面）
 │  │  └─ icons/                   # 44 枚图标（自制 SVG）
-│  └─ source/external/summer-engine/ # 外部场景、人物与道具原图归档
+│  └─ source/                     # external/summer-engine/ 外部 CC0 原图；user/ 用户提供原图
 ├─ tools/                         # 美术处理、静态服务器、模拟器、单测、CDP 浏览器测试
 ├─ docs/
 │  ├─ prd/                        # PRD v1.4（当前基线）与 v1.3（归档）
@@ -114,7 +114,8 @@ node tools/sim-slice.js trace 20261216
 
 ```text
 python tools/process_scene_art.py   # 场景/事件原图 -> assets/art/scenes & events 的 WebP（Pillow）
-python tools/process_camp_props.py  # 求生者/营地道具抠图 -> assets/art/objects 的透明 WebP（Pillow + rembg）
+python tools/process_camp_props.py  # 营地道具抠图 -> assets/art/objects 的透明 WebP（Pillow + rembg）
+python tools/process_user_survivor.py # 默认求生者三视图正面 -> 透明 WebP（Pillow + rembg isnet-anime）
 python tools/build_icons.py         # 44 枚界面图标（自制 SVG）
 ```
 
@@ -139,7 +140,8 @@ python tools/build_icons.py         # 44 枚界面图标（自制 SVG）
 - [x] PRD v1.3 评审与 PRD v1.4 升级
 - [x] 14 天垂直切片 v0.1（规则、美术、UI、动效、存档）
 - [x] 体验修订：免费 CC0 场景插画替换、场景动画升级、浮木堆/拾浮木/交互热点、第一天上岛引导、材料来源指引
-- [x] 画面续修：求生者与营地道具（篝火、居所、风干架、陷阱、柴堆）全部替换为 Summer Engine 免费 CC0 插画
+- [x] 画面续修：营地道具（篝火、居所、风干架、陷阱、柴堆）全部替换为 Summer Engine 免费 CC0 插画
+- [x] 默认人物替换：按用户提供的三视图取正面视图，抠图为透明 WebP 作为新的默认求生者（原图与侧/背视图保留归档）
 - [x] 玩法闭环：练习狩猎/武器训练、兽皮护甲与皮毯、绷带应急包扎、随机事件池、背包容量与储物仓库、集雨器、自定义人物图片
 - [x] 规则单测、3000 局模拟、浏览器 E2E 回归
 - [ ] 真人试玩 5–8 人并回收结论（M2）
@@ -151,7 +153,8 @@ python tools/build_icons.py         # 44 枚界面图标（自制 SVG）
 
 ## 素材与许可
 
-- **场景/事件、人物与营地道具**：Summer Engine Asset Store 的免费素材（页面标注 License: Free，按站点说明为 CC0）——The Sunlit Shore and Reef、Summer Beach Background、Jungle arena bay (middle B)、Hawaiian Tropical Beach Background、Sandy Atoll with Shipwreck Parts、Stormy Island Menu Background；以及 A Weathered Island Scavenger、survivalist lean-to shelter、small campfire、A-frame drying rack、primitive snare trap、chopped firewood pile。作者、链接与处理说明见 [docs/credits.md](docs/credits.md)。
+- **场景/事件、营地道具**：Summer Engine Asset Store 的免费素材（页面标注 License: Free，按站点说明为 CC0）——The Sunlit Shore and Reef、Summer Beach Background、Jungle arena bay (middle B)、Hawaiian Tropical Beach Background、Sandy Atoll with Shipwreck Parts、Stormy Island Menu Background；以及 survivalist lean-to shelter、small campfire、A-frame drying rack、primitive snare trap、chopped firewood pile。作者、链接与处理说明见 [docs/credits.md](docs/credits.md)。
+- **默认求生者**：用户于 2026-12-16 提供的三视图素材 `assets/source/user/whale-maid-three-view.jpg`，取正面视图抠图后作为 `assets/art/objects/survivor.webp`；侧/背视图保留在原图中。该素材由用户提供，项目未声明其为 CC0 或开放许可，对外发布前需由提供者确认授权。原默认角色 A Weathered Island Scavenger 的原图仍归档，但当前不再加载。
 - **自制部分**：44 枚界面图标、代码、界面、动效、文档与截图，均为本项目原创。
 - **字体**：使用操作系统自带中文字体，不随项目分发；**音频**：切片暂未接入。
 - 当前为内部开发版本；对外发布前请按 [credits.md](docs/credits.md) 复核外部素材页面与生成模型的许可条款。

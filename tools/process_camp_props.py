@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""把 Summer Engine 的角色/营地道具插画处理成透明背景的 WebP。
+"""把 Summer Engine 的营地道具插画处理成透明背景的 WebP。
 
 来源与授权登记见 docs/credits.md 与 docs/05-asset-registry.md。
 原图保存在 assets/source/external/summer-engine/。
+默认求生者（assets/art/objects/survivor.webp）由 tools/process_user_survivor.py 处理，
+不再由此脚本生成。
 
 需要额外依赖：Pillow、rembg、onnxruntime、numpy。
 rembg 首次运行会下载 isnet-general-use 模型（约 179MB）到用户目录，不随项目分发。
@@ -11,7 +13,6 @@ rembg 首次运行会下载 isnet-general-use 模型（约 179MB）到用户目�
   python tools/process_camp_props.py
 
 输出（assets/art/objects/，均为透明背景）：
-  survivor.webp       求生者（原图米色背景去除）
   fire.webp           点燃的篝火 / 吊锅架（原图绿幕去除）
   shelter.webp        简陋披屋居所（原图绿幕去除）
   smoke-rack.webp     风干架（原图深灰背景去除）
@@ -31,7 +32,6 @@ MODEL = "isnet-general-use"
 
 # 原始文件, 输出文件名, 最长边目标像素, 是否去掉绿幕溢色
 JOBS = [
-    ("a-weathered-island-scavenger.png", "survivor.webp", 900, False),
     ("small-campfire.png", "fire.webp", 800, True),
     ("survivalist-lean-to-shelter.png", "shelter.webp", 900, True),
     ("drying-rack.png", "smoke-rack.webp", 800, False),
