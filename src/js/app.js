@@ -139,6 +139,8 @@
     let custom = null;
     try { custom = localStorage.getItem(CUSTOM_SURVIVOR_KEY); } catch (err) { custom = null; }
     img.src = custom || DEFAULT_SURVIVOR_SRC;
+    const row = $("#survivor-custom-row");
+    if (row) row.hidden = !custom;
   }
   function resetCustomSurvivor() {
     try { localStorage.removeItem(CUSTOM_SURVIVOR_KEY); } catch (err) { /* 忽略 */ }
@@ -175,7 +177,7 @@
           return;
         }
         applyCustomSurvivor();
-        showToast("人物形象已替换，下次打开页面也会保留。", "good");
+        showToast("形象已替换并保存在本机，可用左侧「恢复默认」换回。", "good");
       };
       pic.src = reader.result;
     };
@@ -1326,7 +1328,7 @@
             </div>
             <div class="help-card">
               <h4>${icon("star")}替换人物形象</h4>
-              <p>可以用自己的图片替换场景里的求生者。建议使用透明背景的竖版 PNG/WebP；图片只保存在本机浏览器，不会上传。默认人物会保留，可随时恢复。也可以在营地场景的「换形象」按钮直接更换。</p>
+              <p>可以用自己的图片替换场景里的求生者。建议使用透明背景的竖版 PNG/WebP；图片只保存在本机浏览器，不会上传。默认人物会保留，可随时恢复。换形象后，左侧求生者面板会出现「恢复默认」按钮；也可以在本页直接恢复，或在营地场景的「换形象」按钮继续更换。</p>
               <div class="gather-links" style="margin-top:7px">
                 <button class="btn btn-ghost btn-small" data-cmd="portrait-upload">选择图片</button>
                 <button class="btn btn-ghost btn-small" data-cmd="portrait-reset">恢复默认</button>

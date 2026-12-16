@@ -417,6 +417,33 @@ try {
   check("1280×720 下中栏不超出视口", fit.scene.bottom <= fit.vh + 1 && fit.scene.right <= fit.vw + 1, JSON.stringify({ sceneBottom: fit.scene.bottom, vh: fit.vh }));
 
   /* =====================================================
+     7a. 角色外观自定义：上传后从左侧面板恢复默认
+     ===================================================== */
+  const uploadResult = await js(`(async () => {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 128;
+    const g = c.getContext('2d'); g.fillStyle = '#c45a3a'; g.fillRect(0, 0, 64, 128);
+    const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+    const file = new File([blob], 'custom.png', { type: 'image/png' });
+    const dt = new DataTransfer(); dt.items.add(file);
+    const input = document.getElementById('survivor-upload');
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    for (let i = 0; i < 80; i++) {
+      await new Promise(r => setTimeout(r, 50));
+      if (localStorage.getItem(${JSON.stringify(D.meta.customSurvivorKey)})) break;
+    }
+    const img = document.getElementById('obj-survivor');
+    const stored = !!localStorage.getItem(${JSON.stringify(D.meta.customSurvivorKey)});
+    return { stored, data: (img.getAttribute('src') || '').startsWith('data:image/'), resetVisible: !document.getElementById('survivor-custom-row').hidden };
+  })()`);
+  check("可上传本地图片并在求生者面板显示「恢复默认」入口", uploadResult.stored && uploadResult.data && uploadResult.resetVisible, JSON.stringify(uploadResult));
+  check("点击面板「恢复默认」按钮", await clickSel('#survivor-custom-row [data-cmd="portrait-reset"]'));
+  await sleep(180);
+  const resetResult = await js(`({ src: document.getElementById('obj-survivor').getAttribute('src'), stored: !!localStorage.getItem(${JSON.stringify(D.meta.customSurvivorKey)}), rowHidden: document.getElementById('survivor-custom-row').hidden })`);
+  check("恢复默认人物形象会清除本机自定义图片并隐藏入口", !resetResult.stored && resetResult.src.endsWith("survivor.webp") && resetResult.rowHidden, JSON.stringify(resetResult));
+  await waitFor(async () => await js("document.querySelectorAll('#toast-root .toast').length === 0"), "image toasts cleared", 6000);
+
+  /* =====================================================
      7b. 死亡结算与“再试一次”（构造低体力、无粮无水的夜晚）
      ===================================================== */
   await js(`(() => {
@@ -440,32 +467,6 @@ try {
   check("死亡后可点击再试一次", await clickSel('#modal-root [data-cmd="retry"]'));
   await waitFor(async () => (await getUi()).modal?.type === "draw", "draw modal after retry");
   check("再试一次进入新的抽签且不提前写档", (await getUi()).pendingNew === true && (await saveExists()) === false);
-
-  /* =====================================================
-     7c. 角色外观自定义：本地图片替换与恢复默认
-     ===================================================== */
-  const uploadResult = await js(`(async () => {
-    const c = document.createElement('canvas'); c.width = 64; c.height = 128;
-    const g = c.getContext('2d'); g.fillStyle = '#c45a3a'; g.fillRect(0, 0, 64, 128);
-    const blob = await new Promise(r => c.toBlob(r, 'image/png'));
-    const file = new File([blob], 'custom.png', { type: 'image/png' });
-    const dt = new DataTransfer(); dt.items.add(file);
-    const input = document.getElementById('survivor-upload');
-    input.files = dt.files;
-    input.dispatchEvent(new Event('change', { bubbles: true }));
-    for (let i = 0; i < 80; i++) {
-      await new Promise(r => setTimeout(r, 50));
-      if (localStorage.getItem(${JSON.stringify(D.meta.customSurvivorKey)})) break;
-    }
-    const img = document.getElementById('obj-survivor');
-    const stored = !!localStorage.getItem(${JSON.stringify(D.meta.customSurvivorKey)});
-    return { stored, data: (img.getAttribute('src') || '').startsWith('data:image/') };
-  })()`);
-  check("可上传本地图片替换求生者形象并保存到浏览器", uploadResult.stored && uploadResult.data, JSON.stringify(uploadResult));
-  await js(`(() => { const b = document.createElement('button'); b.dataset.cmd = 'portrait-reset'; document.body.appendChild(b); b.click(); b.remove(); })()`);
-  await sleep(120);
-  const resetResult = await js(`({ src: document.getElementById('obj-survivor').getAttribute('src'), stored: !!localStorage.getItem(${JSON.stringify(D.meta.customSurvivorKey)}) })`);
-  check("恢复默认人物形象会清除本机自定义图片", !resetResult.stored && resetResult.src.endsWith("survivor.webp"), JSON.stringify(resetResult));
 
   /* =====================================================
      8. 汇总

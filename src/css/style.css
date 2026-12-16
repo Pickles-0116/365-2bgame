@@ -371,6 +371,13 @@ img { user-select: none; -webkit-user-drag: none; }
   cursor: pointer;
 }
 .panel-mini:hover { background: #fff8ea; }
+.survivor-custom-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 6px; padding: 4px 7px;
+  border: 1px dashed rgba(180, 110, 60, .38); border-radius: 10px;
+  background: rgba(250, 240, 221, .62); color: #7a5b3e; font-size: .68rem;
+}
+.survivor-custom-row .panel-mini { flex: none; }
 .bag-cap-row {
   display: flex;
   align-items: center;

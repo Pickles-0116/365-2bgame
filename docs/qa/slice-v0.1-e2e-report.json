@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-16T11:35:57.824Z",
+  "date": "2026-12-16T11:54:03.800Z",
   "url": "http://127.0.0.1:4173/",
   "viewport": "1440x900 & 1280x720",
   "checks": [
@@ -81,7 +81,7 @@
     {
       "name": "开局体力为上限",
       "pass": true,
-      "detail": "120/120"
+      "detail": "80/80"
     },
     {
       "name": "确认抽签后写入本地自动存档",
@@ -349,6 +349,21 @@
       "detail": "{\"sceneBottom\":554,\"vh\":720}"
     },
     {
+      "name": "可上传本地图片并在求生者面板显示「恢复默认」入口",
+      "pass": true,
+      "detail": "{\"stored\":true,\"data\":true,\"resetVisible\":true}"
+    },
+    {
+      "name": "点击面板「恢复默认」按钮",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "恢复默认人物形象会清除本机自定义图片并隐藏入口",
+      "pass": true,
+      "detail": "{\"src\":\"assets/art/objects/survivor.webp\",\"stored\":false,\"rowHidden\":true}"
+    },
+    {
       "name": "点击结束今日（空粮缺水）",
       "pass": true,
       "detail": ""
@@ -387,16 +402,6 @@
       "name": "再试一次进入新的抽签且不提前写档",
       "pass": true,
       "detail": ""
-    },
-    {
-      "name": "可上传本地图片替换求生者形象并保存到浏览器",
-      "pass": true,
-      "detail": "{\"stored\":true,\"data\":true}"
-    },
-    {
-      "name": "恢复默认人物形象会清除本机自定义图片",
-      "pass": true,
-      "detail": "{\"src\":\"assets/art/objects/survivor.webp\",\"stored\":false}"
     },
     {
       "name": "浏览器控制台 / 运行时无错误",
