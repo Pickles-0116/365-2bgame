@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-17T10:57:12.004Z",
+  "date": "2026-12-17T11:48:41.229Z",
   "url": "http://127.0.0.1:4173/",
   "viewport": "1440x900 & 1280x720",
   "checks": [
@@ -559,6 +559,81 @@
       "detail": "第 2 阶段 · 第 1/6 天 · AP 18/18"
     },
     {
+      "name": "探索科技「林间小径」可研究",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "研究林间小径解锁鸣溪谷标签",
+      "pass": true,
+      "detail": "{\"E1\":true}"
+    },
+    {
+      "name": "首次进入潮谷触发屿民接触事件",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "初次接触写入屿民关系与旗标",
+      "pass": true,
+      "detail": "{\"flags\":{\"contact\":true,\"trade\":false,\"taught\":false,\"commune\":false,\"conflict\":false,\"reconciled\":false,\"alliance\":false},\"relation\":10}"
+    },
+    {
+      "name": "屿民面板显示关系阶段并受潮汐手语门槛限制",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "学会潮汐手语后可进行屿民交易",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "屿民交易扣除材料并提升关系",
+      "pass": true,
+      "detail": "{\"relation\":12,\"clay\":0,\"flags\":{\"contact\":true,\"trade\":true,\"taught\":false,\"commune\":false,\"conflict\":false,\"reconciled\":false,\"alliance\":false}}"
+    },
+    {
+      "name": "项目板显示 5 条项目线与推进按钮",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "项目阶段消耗 AP 并写入阶段旗标",
+      "pass": true,
+      "detail": "{\"projects\":{\"campAutomation\":1,\"tideBeacon\":0,\"newBoat\":0,\"tidePact\":0,\"ironWhale\":0},\"flags\":{\"wreckDone\":false,\"guideSeen\":true,\"eventHistory\":[\"s_valley_climb\",\"s_native_first\"],\"campAutomation1\":true,\"projectStage_campAutomation_0\":true},\"ap\":6}"
+    },
+    {
+      "name": "项目最终阶段触发并结算故事事件",
+      "pass": true,
+      "detail": "{\"event\":\"项目 · 听潮信标\\n\\n海上的回声\\n\\n电台里传来一段很轻的杂音，随后是断续的人声。他们听见了，正在确认你的方位。\\n\\n随身物品\\n背包空位\\n22/24\\n回应呼号\\n无风\",\"projects\":{\"campAutomation\":1,\"tideBeacon\":5,\"newBoat\":0,\"tidePact\":0,\"ironWhale\":0},\"flags\":{\"wreckDone\":false,\"guideSeen\":true,\"eventHistory\":[\"s_valley_climb\",\"s_native_first\",\"p_beacon_response\"],\"campAutomation1\":true,\"projectStage_campAutomation_0\":true,\"signalBeaconBonus\":false,\"projectTideBeacon\":true,\"signalReady\":true,\"projectStage_tideBeacon_4\":true,\"beaconAnswered\":true}}"
+    },
+    {
+      "name": "出身页签提供退役军人专属配方",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "制作军用信号枪生效",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "搭建观察哨生效",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "信号枪面板提供威慑/信标/线索三种用法",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "信号枪发射消耗弹药并写入线索加成",
+      "pass": true,
+      "detail": ""
+    },
+    {
       "name": "浏览器控制台 / 运行时无错误",
       "pass": true,
       "detail": ""
@@ -596,7 +671,9 @@
       "antibiotic": 0,
       "scrap": 0,
       "seed": 0,
-      "clay": 0
+      "clay": 0,
+      "whaleBone": 0,
+      "ammo": 0
     },
     "stats": {
       "actions": 42,

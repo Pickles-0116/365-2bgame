@@ -24,6 +24,13 @@ const REPORT = path.join(ROOT, "builds", "preview", "e2e-report.json");
 const PORT = Number(process.env.CDP_PORT || 9360);
 const FULL_RUN_SEED = 20261216;
 const HUNT_SEED = 8;
+function seedForOrigin(originId) {
+  for (let seed = 1; seed < 2000; seed++) {
+    if (R.createNewGame(seed).originId === originId) return seed;
+  }
+  throw new Error("no seed for origin " + originId);
+}
+const SOLDIER_SEED = seedForOrigin("soldier");
 
 mkdirSync(SHOT_DIR, { recursive: true });
 mkdirSync(path.dirname(REPORT), { recursive: true });
@@ -759,6 +766,142 @@ try {
   if (!(await clickSel('.stage-report-modal [data-cmd="confirm-stage"]'))) throw new Error("confirm-stage click failed");
   await waitNoModal();
   check("阶段推进后 HUD 显示自动化阶段与 AP 池", (await text("#day-sub")).includes("第 2 阶段") && (await text("#day-sub")).includes("AP 18/18") && (await text("#end-day-label")) === "阶段剩余 18 AP", await text("#day-sub"));
+
+  /* =====================================================
+     7c. P2：新地点/屿民/科技项目与出身制造
+     ===================================================== */
+  await beginWithSeedViaDraw(SOLDIER_SEED, { goalDay: 30 });
+  await js(`(() => {
+    const s = window.__islandSlice.getState();
+    s.day = 2; s.ap = 15; s.location = "camp";
+    s.res = Object.assign({}, s.res, { wood: 6, stone: 6, fiber: 6, herb: 0, water: 0, hide: 2, bandage: 0, antibiotic: 0, scrap: 0, seed: 0, clay: 0, whaleBone: 0, ammo: 0 });
+    s.buildingLevels = Object.assign({}, s.buildingLevels, { researchBench: 1 });
+    s.clues = Object.assign({}, s.clues, { jungleTrail: true });
+    s.flags = Object.assign({}, s.flags, { eventHistory: ["s_valley_climb"] });
+    return true;
+  })()`);
+  if (!(await clickSel('[data-cmd="engineering"]'))) throw new Error("P2 engineering open failed");
+  await waitFor(async () => (await getUi()).modal?.type === "engineering", "P2 engineering modal");
+  const canResearchE1 = await js(`!!document.querySelector('.engineering-modal [data-cmd="research-tech"][data-arg="E1"]:not([disabled])')`);
+  check("探索科技「林间小径」可研究", canResearchE1 === true);
+  if (!(await clickSel('.engineering-modal [data-cmd="research-tech"][data-arg="E1"]'))) throw new Error("research E1 click failed");
+  await waitNoModal();
+  const afterE1 = await getState();
+  check("研究林间小径解锁鸣溪谷标签", afterE1.tech.E1 === true && (await js(`!!document.querySelector('[data-cmd="switch-location"][data-arg="valley"]')`)), JSON.stringify(afterE1.tech));
+  if (!(await clickSel('[data-cmd="switch-location"][data-arg="valley"]'))) throw new Error("valley tab click failed");
+  await waitFor(async () => (await getState()).location === "valley", "valley location");
+  if (!(await clickSel('[data-cmd="action"][data-arg="wander"]'))) throw new Error("valley wander click failed");
+  await waitFor(async () => (await getUi()).modal?.type === "event", "native first contact event");
+  check("首次进入潮谷触发屿民接触事件", (await text("#modal-root .event-modal")).includes("梯田边的守潮人"));
+  await shot("22-native-event", 600);
+  if (!(await clickSel('.event-modal [data-cmd="event-choice"][data-arg="wave"]'))) throw new Error("native wave choice click failed");
+  await waitNoModal();
+  let p2State = await getState();
+  check("初次接触写入屿民关系与旗标", p2State.nativeFlags.contact === true && p2State.nativeRelation === 10, JSON.stringify({ flags: p2State.nativeFlags, relation: p2State.nativeRelation }));
+  if (!(await clickSel('[data-cmd="native"]'))) throw new Error("native button click failed");
+  await waitFor(async () => (await getUi()).modal?.type === "native", "native modal");
+  const nativeText = await text("#modal-root .native-modal");
+  const nativeLocked = await js(`!!document.querySelector('.native-modal [data-cmd="native-trade"][data-arg="lanpo:lanpoSeeds"]:disabled')`);
+  check("屿民面板显示关系阶段并受潮汐手语门槛限制", nativeText.includes("中立") && nativeText.includes("10") && nativeLocked === true);
+  await shot("23-native", 650);
+  if (!(await clickSel('.native-modal [data-cmd="close-modal"]'))) throw new Error("native close click failed");
+  await waitNoModal();
+  await js(`(() => {
+    const s = window.__islandSlice.getState();
+    s.tech = Object.assign({}, s.tech, { N1: true });
+    s.ap = 8; s.res = Object.assign({}, s.res, { clay: 2, wood: 5, stone: 5, fiber: 3, herb: 0, hide: 0, scrap: 0, seed: 0, whaleBone: 0, ammo: 0 });
+    s.buildingLevels = Object.assign({}, s.buildingLevels, { rainCollector: 2, fireStarter: 2 });
+    s.rainCollector = true; s.fireStarter = true; s.fire = true;
+    s.projects = Object.assign({}, s.projects, { campAutomation: 0 });
+    s.pendingEvent = null;
+    return true;
+  })()`);
+  if (!(await clickSel('[data-cmd="native"]'))) throw new Error("native button click 2 failed");
+  await waitFor(async () => (await getUi()).modal?.type === "native", "native modal 2");
+  const canTrade = await js(`!!document.querySelector('.native-modal [data-cmd="native-trade"][data-arg="lanpo:lanpoSeeds"]:not([disabled])')`);
+  check("学会潮汐手语后可进行屿民交易", canTrade === true);
+  if (!(await clickSel('.native-modal [data-cmd="native-trade"][data-arg="lanpo:lanpoSeeds"]'))) throw new Error("native trade click failed");
+  await waitNoModal();
+  p2State = await getState();
+  check("屿民交易扣除材料并提升关系", p2State.nativeRelation === 12 && p2State.res.clay === 0 && p2State.nativeFlags.trade === true, JSON.stringify({ relation: p2State.nativeRelation, clay: p2State.res.clay, flags: p2State.nativeFlags }));
+
+  // 项目板：推进营地自动化第 1 阶段。
+  if (!(await clickSel('[data-cmd="engineering"]'))) throw new Error("project engineering open failed");
+  await waitFor(async () => (await getUi()).modal?.type === "engineering", "project engineering modal");
+  if (!(await clickSel('.engineering-modal .craft-tab[data-arg="项目"]'))) throw new Error("project tab click failed");
+  await sleep(220);
+  const projectModalText = await text("#modal-root .engineering-modal");
+  check("项目板显示 5 条项目线与推进按钮", ["营地自动化", "听潮信标", "新舟", "潮汐之约", "铁鲸"].every(name => projectModalText.includes(name)) && (await js("document.querySelectorAll('.engineering-modal [data-cmd=\"advance-project\"]').length")) === 5);
+  const p2Before = await getState();
+  await shot("24-projects", 650);
+  if (!(await clickSel('.engineering-modal [data-cmd="advance-project"][data-arg="campAutomation"]'))) throw new Error("advance project click failed");
+  await waitNoModal();
+  p2State = await getState();
+  check("项目阶段消耗 AP 并写入阶段旗标", p2State.projects.campAutomation === 1 && p2State.flags.campAutomation1 === true && p2State.ap === p2Before.ap - 1, JSON.stringify({ projects: p2State.projects, flags: p2State.flags, ap: p2State.ap }));
+
+  // 项目最终阶段：注入听潮信标只差最后一步，点击后触发项目故事事件。
+  await js(`(() => {
+    const s = window.__islandSlice.getState();
+    s.tech = Object.assign({}, s.tech, { E4: true });
+    s.projects = Object.assign({}, s.projects, { tideBeacon: 4 });
+    s.ap = 6; s.pendingEvent = null;
+    s.res = Object.assign({}, s.res, { fiber: 2, wood: 0, stone: 0, herb: 0, hide: 0, scrap: 0, seed: 0, clay: 0, whaleBone: 0, ammo: 0 });
+    s.flags.signalBeaconBonus = false;
+    return true;
+  })()`);
+  if (!(await clickSel('[data-cmd="engineering"]'))) throw new Error("project event engineering open failed");
+  await waitFor(async () => (await getUi()).modal?.type === "engineering", "project event engineering modal");
+  if (!(await clickSel('.engineering-modal .craft-tab[data-arg="项目"]'))) throw new Error("project event tab click failed");
+  await sleep(200);
+  if (!(await clickSel('.engineering-modal [data-cmd="advance-project"][data-arg="tideBeacon"]'))) throw new Error("advance tideBeacon click failed");
+  await waitFor(async () => (await getUi()).modal?.type === "event", "project final event");
+  const projectEventText = await text("#modal-root .event-modal");
+  await shot("26-project-event", 600);
+  if (!(await clickSel('.event-modal [data-cmd="event-choice"][data-arg="reply"]'))) throw new Error("project event choice click failed");
+  await waitNoModal();
+  p2State = await getState();
+  check("项目最终阶段触发并结算故事事件", projectEventText.includes("海上的回声") && p2State.projects.tideBeacon === 5 && p2State.flags.projectTideBeacon === true && p2State.flags.eventHistory.includes("p_beacon_response"), JSON.stringify({ event: projectEventText.slice(0, 80), projects: p2State.projects, flags: p2State.flags }));
+
+  // 出身制造：退役军人的信号枪与观察哨属于「出身」页签，信号枪可实际发射。
+  await beginWithSeedViaDraw(SOLDIER_SEED, { goalDay: 30 });
+  await js(`(() => {
+    const s = window.__islandSlice.getState();
+    s.day = 2; s.ap = 10; s.location = "camp";
+    s.res = Object.assign({}, s.res, { wood: 10, stone: 5, fiber: 5, hide: 1, scrap: 5, ammo: 1 });
+    s.buildingLevels = Object.assign({}, s.buildingLevels, { warehouse: 2 });
+    s.warehouse = true;
+    s.abilities = Object.assign({}, s.abilities, { building: 1, crafting: 1 });
+    s.abilityCaps = Object.assign({}, s.abilityCaps, { building: 1, crafting: 1 });
+    return true;
+  })()`);
+  if (!(await clickSel('[data-cmd="action"][data-arg="craft"]'))) throw new Error("P2 craft open failed");
+  await waitFor(async () => (await getUi()).modal?.type === "craft", "P2 craft modal");
+  if (!(await clickSel('.craft-modal .craft-tab[data-arg="出身"]'))) throw new Error("origin craft tab click failed");
+  await sleep(200);
+  const canCraftGun = await js(`!!document.querySelector('.craft-modal [data-cmd="recipe"][data-arg="signalGun"]:not([disabled])')`);
+  check("出身页签提供退役军人专属配方", canCraftGun === true && (await text("#modal-root .craft-modal")).includes("制作军用信号枪"));
+  if (!(await clickSel('.craft-modal [data-cmd="recipe"][data-arg="signalGun"]'))) throw new Error("craft signalGun click failed");
+  await waitNoModal();
+  let craftState = await getState();
+  check("制作军用信号枪生效", craftState.tools && craftState.tools.signalGun === true);
+  if (!(await clickSel('[data-cmd="action"][data-arg="craft"]'))) throw new Error("P2 craft open 2 failed");
+  await waitFor(async () => (await getUi()).modal?.type === "craft", "P2 craft modal 2");
+  if (!(await clickSel('.craft-modal .craft-tab[data-arg="出身"]'))) throw new Error("origin craft tab click 2 failed");
+  await sleep(160);
+  if (!(await clickSel('.craft-modal [data-cmd="recipe"][data-arg="observationPost"]'))) throw new Error("craft observationPost click failed");
+  await waitNoModal();
+  craftState = await getState();
+  check("搭建观察哨生效", craftState.buildingLevels.observationPost === 1);
+  await sleep(160);
+  if (!(await clickSel('[data-cmd="action"][data-arg="signalGun"]'))) throw new Error("signalGun action click failed");
+  await waitFor(async () => (await getUi()).modal?.type === "signalGun", "signal gun modal");
+  const gunText = await text("#modal-root .signalgun-modal");
+  check("信号枪面板提供威慑/信标/线索三种用法", gunText.includes("威慑") && gunText.includes("推进听潮信标") && gunText.includes("照明"));
+  await shot("25-signal-gun", 600);
+  if (!(await clickSel('.signalgun-modal [data-cmd="signal-gun"][data-arg="clue"]'))) throw new Error("signal gun clue click failed");
+  await waitNoModal();
+  craftState = await getState();
+  check("信号枪发射消耗弹药并写入线索加成", craftState.flags.signalClue === true && craftState.res.ammo === 0);
 
   /* =====================================================
      8. 汇总

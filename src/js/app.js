@@ -72,7 +72,8 @@
      小工具
      ========================================================= */
   function getLocation() {
-    return D.locations.find(l => l.id === S.location) || D.locations[0];
+    const locations = R.getAvailableLocations(S);
+    return locations.find(l => l.id === S.location) || locations[0] || D.locations[0];
   }
   function fmtHp() {
     return `${Math.max(0, Math.round(S.hp))} / ${S.maxHp}`;
@@ -93,8 +94,8 @@
       const label = ft.uses !== null && ft.uses !== undefined ? `${def.name} ×${ft.uses}` : def.name;
       out.push({ icon: def.icon, label, desc: def.desc });
     }
-    for (const id of ["axe", "spear", "bow", "knife", "rod", "armor"]) {
-      if (R.hasTool(S, id)) out.push({ icon: D.tools[id].icon, label: D.tools[id].name, desc: D.tools[id].desc });
+    for (const [id, def] of Object.entries(D.tools)) {
+      if (R.hasTool(S, id)) out.push({ icon: def.icon, label: def.name, desc: def.desc });
     }
     if (S.tent) out.push({ icon: "shelter", label: "小帐篷", desc: "每夜恢复 5 点体力" });
     if (S.pelt) out.push({ icon: "hide", label: "皮毯", desc: "每夜恢复 2 点体力；冬季还能御寒" });
@@ -109,11 +110,14 @@
   }
   function foodStateTag(stack) {
     if (stack.kind === "fruit") return `<span class="tag">果实</span>`;
+    if (stack.kind === "tuber") return `<span class="tag">块茎</span>`;
+    if (stack.kind === "seaweed") return `<span class="tag">海藻</span>`;
+    if (stack.kind === "shellfish") return `<span class="tag">贝类</span>`;
     if (stack.preserve === "smoked") return `<span class="tag tag-smoked">烟熏</span>`;
     return `<span class="tag tag-raw">生</span>`;
   }
   function foodIconFor(kind) {
-    return kind === "fruit" ? "fruit" : kind === "fish" ? "fish" : "meat";
+    return ["fruit", "tuber", "seaweed", "shellfish", "fish"].includes(kind) ? kind : "meat";
   }
   function foodEffectsText(stack) {
     const values = R.getFoodValues(stack);
@@ -557,6 +561,10 @@
       const fsLevel = R.getBuildingLevel(S, "fireStarter");
       chips.push(`<span class="chip chip-info">${icon("fire")}生火装置 Lv${fsLevel} · ${fsLevel >= 2 ? "自动续燃" : "必定点燃"}</span>`);
     }
+    const nativeInfo = S.nativeFlags && S.nativeFlags.contact ? R.getNativeInfo(S) : null;
+    if (nativeInfo) {
+      chips.push(`<span class="chip ${nativeInfo.conflict ? "chip-bad" : "chip-info"}">${icon("paw")}屿民 · ${esc(nativeInfo.stage)} · 关系 ${nativeInfo.relation}</span>`);
+    }
     if (!chips.length) chips.push(`<span class="chip chip-ok">${icon("check")}状态良好</span>`);
     $("#status-chips").innerHTML = chips.join("");
   }
@@ -636,7 +644,7 @@
   function woodForFireCheck() { return (S.res.wood || 0) > 0; }
 
   function renderLocationTabs() {
-    $("#location-tabs").innerHTML = D.locations.map(loc => `
+    $("#location-tabs").innerHTML = R.getAvailableLocations(S).map(loc => `
       <button class="loc-tab ${loc.id === S.location ? "is-active" : ""}" data-cmd="switch-location" data-arg="${loc.id}"
         role="tab" aria-selected="${loc.id === S.location}" title="${esc(loc.desc)}">
         <span class="loc-thumb"><img src="${loc.scene}" alt=""></span>
@@ -743,8 +751,12 @@
     const loc = getLocation();
     const tray = $("#action-tray");
     ui.hintOverride = null;
-    tray.style.gridTemplateColumns = `repeat(${Math.max(1, loc.actions.length)}, minmax(0, 1fr))`;
-    tray.innerHTML = loc.actions.map(id => {
+    const actionIds = loc.actions.filter(id => {
+      const def = D.actions[id];
+      return !def || !def.requiresTool || R.hasTool(S, def.requiresTool);
+    });
+    tray.style.gridTemplateColumns = `repeat(${Math.max(1, actionIds.length)}, minmax(0, 1fr))`;
+    tray.innerHTML = actionIds.map(id => {
       const def = D.actions[id];
       const info = R.getActionInfo(S, id);
       const disabled = !info.enabled || !!S.over;
@@ -977,12 +989,13 @@
     if (id === "craft") { showCraftModal(); return; }
     if (id === "hunt") { showHuntModal(); return; }
     if (id === "treat") { showTreatModal(); return; }
+    if (id === "signalGun") { showSignalGunModal(); return; }
     handleOutcome(R.doAction(S, id));
   }
 
   function switchLocation(id) {
     if (!S || S.over || S.location === id) return;
-    if (!D.locations.some(l => l.id === id)) return;
+    if (!R.isLocationUnlocked(S, id)) return;
     S.location = id;
     writeSave(S);
     hideOutcome();
@@ -1084,7 +1097,7 @@
           <div class="recipe-side">
             ${chance}
             ${row.reason ? `<span class="recipe-reason">${esc(row.reason)}</span>` : ""}
-            <button class="btn btn-primary btn-small" data-cmd="recipe" data-arg="${row.id}" ${canDo ? "" : "disabled"}>${row.target === "upgrade" ? "升级" : (row.group === "营地" ? "建造" : "制作")} · 1 AP</button>
+            <button class="btn btn-primary btn-small" data-cmd="recipe" data-arg="${row.id}" ${canDo ? "" : "disabled"}>${row.target === "upgrade" ? "升级" : (row.group === "营地" || row.target === "building" || row.target === "shelter" ? "建造" : "制作")} · 1 AP</button>
           </div>
         </div>`;
     }).join("");
@@ -1162,12 +1175,33 @@
         <div class="craft-group-title">科技 · ${R.getTechRows(S).length} 项</div>
         <div class="recipe-list">${rows || `<div class="empty-note">暂时没有可研究的科技。</div>`}</div>`;
     } else {
+      const projects = R.getProjectRows(S);
+      const cards = projects.map(row => {
+        const next = row.nextStage;
+        const costs = next ? next.costItems.map(c => `<span class="cost-chip ${c.ok ? "" : "lack"}">${icon(c.icon)}${esc(c.name)} ${c.have}/${c.need}</span>`).join("") : "";
+        const canAdvance = !!next && next.available && S.ap >= next.apCost;
+        return `
+          <div class="recipe-card ${next && next.available ? "" : "is-disabled"}">
+            <span class="recipe-icon">${icon(row.icon)}</span>
+            <div class="recipe-main">
+              <h4>${esc(row.name)} <span class="tag">${esc(row.line)}</span></h4>
+              <p class="recipe-effect">${esc(row.desc)}</p>
+              <p class="recipe-effect">${esc(row.progressLabel)}${next ? ` · 下一阶段：${esc(next.name)}` : ""}</p>
+              ${next ? `<p class="recipe-effect">${esc(next.desc)}</p><div class="cost-row">${costs}</div>` : ""}
+            </div>
+            <div class="recipe-side">
+              ${next && next.reason ? `<span class="recipe-reason">${esc(next.reason)}</span>` : ""}
+              <button class="btn btn-primary btn-small" data-cmd="advance-project" data-arg="${row.id}" ${canAdvance ? "" : "disabled"}>${row.complete ? "已完成" : `推进 · ${next.apCost} AP`}</button>
+            </div>
+          </div>`;
+      }).join("");
       body = `
         <div class="gather-box">
           <div class="gather-title">${icon("map")}项目板</div>
-          <p class="gather-note">项目板与归潮航线将在后续阶段接入。当前阶段先通过科技和一阶设施建立自动化营地。</p>
+          <p class="gather-note">五条长线并行推进；每阶段消耗 AP 与材料，完成时会写入路线旗标并触发阶段故事。没有完成后备项目时，归潮日仍有保底救援。</p>
         </div>
-        <div class="empty-note">项目面板暂未开放。</div>`;
+        <div class="craft-group-title">项目 · ${projects.length} 项</div>
+        <div class="recipe-list">${cards || `<div class="empty-note">暂时没有项目。</div>`}</div>`;
     }
     openModal(`
       <section class="modal engineering-modal" role="dialog" aria-modal="true" aria-label="工程与科技">
@@ -1197,12 +1231,26 @@
     handleOutcome(res);
   }
 
+  function onAdvanceProject(projectId) {
+    const res = R.advanceProject(S, projectId);
+    if (!res.ok) {
+      showToast(res.text || "暂时无法推进项目。", "bad");
+      return;
+    }
+    closeModal();
+    hideOutcome();
+    handleOutcome(res);
+  }
+
   function showHuntModal() {
     const origin = R.getOrigin(S);
     const offers = R.getHuntOffers(S);
-    const weaponBonus = R.getWeaponBonus(S);
+    const weaponInfo = R.getHuntWeaponInfo(S);
+    const weaponBonus = weaponInfo.bonus || 0;
     const gate = D.meta.huntGate;
-    const weaponText = weaponBonus > 0 ? `武器加成 +${Math.round(weaponBonus * 100)}%` : "没有武器";
+    const weaponText = weaponInfo.id
+      ? `${weaponInfo.def.name} 加成 +${Math.round(weaponBonus * 100)}%${weaponInfo.ammoCost ? " · 弹药 −1" : ""}`
+      : "没有武器";
     const cards = offers.map(beast => {
       const chance = R.getHuntChance(S, beast);
       const allowed = chance >= gate - 1e-9;
@@ -1290,6 +1338,175 @@
       </section>`, { type: "treat", dismissible: true });
   }
 
+  function showSignalGunModal() {
+    if (!S || S.over) return;
+    if (!R.hasTool(S, "signalGun")) { showToast("需要军用信号枪。", "bad"); return; }
+    if ((S.res.ammo || 0) <= 0) { showToast("没有弹药。", "bad"); return; }
+    const flags = S.flags || {};
+    const stageIndex = (S.projects && S.projects.tideBeacon) || 0;
+    const beacon = R.getProjectRows(S).find(p => p.id === "tideBeacon");
+    const options = [
+      {
+        id: "deter", name: "威慑下一次夜袭 / 野兽", icon: "paw",
+        desc: "打出一发信号弹，让夜里的野兽退回黑暗。下一次会发生的夜袭/野兽袭击将被吓退。",
+        available: !flags.signalDeter,
+        reason: flags.signalDeter ? "已有待生效的威慑" : ""
+      },
+      {
+        id: "beacon", name: "推进听潮信标", icon: "map",
+        desc: "按照听潮台的频率打出信号，让下一次听潮信标阶段少花 1 AP（每阶段限 1 次）。",
+        available: !!(S.tech && S.tech.R1) && beacon && !beacon.complete
+          && !(flags.signalBeaconBonus && flags.signalBeaconBonusStage === stageIndex),
+        reason: !(S.tech && S.tech.R1) ? "尚未开启听潮信标项目"
+          : (beacon && beacon.complete) ? "听潮信标已经完成"
+            : (flags.signalBeaconBonus && flags.signalBeaconBonusStage === stageIndex) ? "本阶段已经助推过"
+              : ""
+      },
+      {
+        id: "clue", name: "照明搜查", icon: "star",
+        desc: "用照明弹看清周围的痕迹，让下一次搜查/逛逛额外发现 1 条线索。",
+        available: !flags.signalClue,
+        reason: flags.signalClue ? "下一次搜查已经带有额外线索" : ""
+      }
+    ];
+    const cards = options.map(opt => {
+      const can = opt.available && S.ap > 0;
+      return `
+        <div class="option-card ${opt.available ? "" : "is-disabled"}">
+          <span class="option-icon">${icon(opt.icon)}</span>
+          <div>
+            <div class="option-title">${esc(opt.name)}</div>
+            <div class="option-desc">${esc(opt.desc)}${opt.available ? "" : "（" + esc(opt.reason) + "）"}</div>
+          </div>
+          <div class="option-side">
+            <span class="chance-pill">1 弹药</span>
+            <button class="btn btn-primary btn-small" data-cmd="signal-gun" data-arg="${opt.id}" ${can ? "" : "disabled"}>发射 · 1 AP</button>
+          </div>
+        </div>`;
+    }).join("");
+    openModal(`
+      <section class="modal signalgun-modal" role="dialog" aria-modal="true" aria-label="使用军用信号枪">
+        ${modalX()}
+        <header class="modal-head">
+          <p class="eyebrow">出身工具 · 退役军人的军用信号枪</p>
+          <h2>打出哪一种信号？</h2>
+          <p class="modal-lead">每次发射消耗 1 AP 与 1 发弹药。三种效果不会叠加；当前弹药 ${S.res.ammo || 0} 发。</p>
+        </header>
+        <div class="modal-body"><div class="option-list">${cards}</div></div>
+        <footer class="modal-foot">
+          <span class="foot-note">当前行动点：${apPoolText()}</span>
+          <button class="btn btn-ghost btn-small" data-cmd="close-modal">收起</button>
+        </footer>
+      </section>`, { type: "signalGun", dismissible: true });
+  }
+
+  function onSignalGunMode(mode) {
+    const res = R.doAction(S, "signalGun", { mode });
+    if (!res.ok) { showToast(res.text || "无法发射信号枪。", "bad"); return; }
+    closeModal();
+    hideOutcome();
+    handleOutcome(res);
+  }
+
+  function showNativeModal() {
+    if (!S || S.over) return;
+    const info = R.getNativeInfo(S);
+    const contact = info.contact;
+    let body = "";
+    if (!contact) {
+      body = `
+        <div class="gather-box">
+          <div class="gather-title">${icon("paw")}尚未接触</div>
+          <p class="gather-note">你还没有正式遇见屿民。先去鸣溪谷（潮谷）或听潮顶逛逛；潮谷的梯田边有人生活。</p>
+        </div>
+        <div class="empty-note">遇到他们之后，这里会显示关系、交易和请教。</div>`;
+    } else {
+      const relationBox = `
+        <div class="gather-box">
+          <div class="gather-title">${icon("paw")}屿民关系 · ${esc(info.stage)}（${info.relation}）${info.conflict ? " · 存在冲突" : ""}</div>
+          <p class="gather-note">${info.conflict
+            ? "潮谷对你的做法仍有戒心。先用一次馈赠尝试和解，再谈交易与请教。"
+            : "交易与请教需要先研究「潮汐手语」。关系会随交易、请教和共祭提升。"}</p>
+        </div>`;
+      const callouts = [];
+      if (info.conflict) {
+        const canReconcile = info.reconcile.available && S.ap > 0;
+        callouts.push(`<div class="callout is-warn">${icon("warning")}<span>当前存在冲突：${esc(info.reconcile.reason || "可以进行和解")}。${info.reconcile.available ? `消耗 ${info.reconcile.costItems.map(c => `${esc(c.name)} ×${c.need}`).join("、")}，1 AP。` : ""}</span><button class="btn btn-secondary btn-small" data-cmd="native-reconcile" ${canReconcile ? "" : "disabled"}>尝试和解</button></div>`);
+      }
+      if (!(S.tech && S.tech.N1)) {
+        callouts.push(`<div class="callout">${icon("map")}<span>还需要在工程面板研究「潮汐手语」，才能和屿民交易与请教。</span></div>`);
+      }
+      const cards = info.npcs.map(npc => {
+        const offers = npc.offers.map(offer => {
+          const cost = offer.costItems.map(c => `<span class="cost-chip ${c.ok ? "" : "lack"}">${icon(c.icon)}${esc(c.name)} ${c.have}/${c.need}</span>`).join("");
+          const gain = offer.gainItems.map(g => `<span class="cost-chip">${icon(g.icon)}${esc(g.name)} +${g.count}</span>`).join("");
+          const can = offer.available && S.ap > 0;
+          return `
+            <div class="recipe-effect">${esc(offer.name)}：${esc(offer.desc)}</div>
+            <div class="cost-row">${cost}${gain}</div>
+            <span class="choice-preview">${offer.count}/${offer.limitCount} 次可用</span>
+            <button class="btn btn-primary btn-small" data-cmd="native-trade" data-arg="${npc.id}:${offer.id}" ${can ? "" : "disabled"}>交易 · 1 AP</button>
+            ${offer.reason ? `<span class="recipe-reason">${esc(offer.reason)}</span>` : ""}`;
+        }).join("");
+        const teach = npc.teaches;
+        const teachLabel = teach.learned ? "已学会" : "请教 · 1 AP";
+        return `
+          <div class="recipe-card ${npc.offers.some(o => o.available) || teach.available ? "" : "is-disabled"}">
+            <span class="recipe-icon">${icon(npc.icon)}</span>
+            <div class="recipe-main">
+              <h4>${esc(npc.name)} <span class="tag">${esc(npc.role)}</span></h4>
+              <p class="recipe-effect">${esc(npc.desc)}</p>
+              ${offers}
+              <div class="recipe-effect">请教：${esc(teach.name)}（${esc(teach.desc)}）${teach.relationMin ? ` · 关系需达到 ${teach.relationMin}` : ""}</div>
+              ${teach.reason ? `<span class="recipe-reason">${esc(teach.reason)}</span>` : ""}
+            </div>
+            <div class="recipe-side">
+              <button class="btn btn-secondary btn-small" data-cmd="native-learn" data-arg="${npc.id}:${teach.id}" ${teach.available && S.ap > 0 ? "" : "disabled"}>${teachLabel}</button>
+            </div>
+          </div>`;
+      }).join("");
+      body = relationBox + callouts.join("") + `<div class="recipe-list">${cards}</div>`;
+    }
+    openModal(`
+      <section class="modal native-modal" role="dialog" aria-modal="true" aria-label="屿民关系">
+        ${modalX()}
+        <header class="modal-head">
+          <p class="eyebrow">潮谷 · 屿民</p>
+          <h2>屿民关系</h2>
+          <p class="modal-lead">澜婆、阿汐、石生和岚各有自己的事务与坚持。交易、请教和共祭会改变你们之间的距离；在鲸眠月取用鲸骨或破坏石阵会让他们记住很久。</p>
+        </header>
+        <div class="modal-body">${body}</div>
+        <footer class="modal-foot">
+          <span class="foot-note">当前行动点：${apPoolText()}</span>
+          <button class="btn btn-ghost btn-small" data-cmd="close-modal">收起</button>
+        </footer>
+      </section>`, { type: "native", dismissible: true });
+  }
+
+  function onNativeTrade(arg) {
+    const [npcId, offerId] = String(arg || "").split(":");
+    const res = R.tradeNative(S, npcId, offerId);
+    if (!res.ok) { showToast(res.text || "现在不能交易。", "bad"); return; }
+    closeModal();
+    hideOutcome();
+    handleOutcome(res);
+  }
+  function onNativeLearn(arg) {
+    const [npcId, knowledgeId] = String(arg || "").split(":");
+    const res = R.learnNative(S, npcId, knowledgeId);
+    if (!res.ok) { showToast(res.text || "现在不能请教。", "bad"); return; }
+    closeModal();
+    hideOutcome();
+    handleOutcome(res);
+  }
+  function onNativeReconcile() {
+    const res = R.reconcileNative(S);
+    if (!res.ok) { showToast(res.text || "现在不能和解。", "bad"); return; }
+    closeModal();
+    hideOutcome();
+    handleOutcome(res);
+  }
+
   /* =========================================================
      晚餐与夜晚
      ========================================================= */
@@ -1304,7 +1521,7 @@
   function mealCardHtml(p) {
     const tags = [];
     tags.push(`<span class="tag tag-cooked">${esc(p.methodLabel)}</span>`);
-    if (p.kind !== "fruit") tags.push(`<span class="tag tag-grade">${esc(p.grade)} 级</span>`);
+    if (p.kind !== "fruit" && p.grade && p.grade !== "-") tags.push(`<span class="tag tag-grade">${esc(p.grade)} 级</span>`);
     if (p.daysLeft <= 1) tags.push(`<span class="tag tag-raw">今天必须吃掉</span>`);
     let note = "";
     if (p.rawRisk > 0) note = `<div class="meal-note risk">生食：有 20% 概率生病（无火烤熟）。</div>`;
@@ -1621,7 +1838,10 @@
     const choices = ev.choices.map(c => {
       const chance = R.getEventChoiceChance(S, ev.id, c.id);
       const em = chance >= 1 ? "无风险" : (chance > 0 ? `${Math.round(chance * 100)}% 成功` : "无风险");
-      const detail = c.tone === "risky" ? `<span class="choice-risk">${c.risk}</span>` : `<span class="choice-preview">${esc(c.preview || c.risk)}</span>`;
+      const detailText = c.risk || c.preview || "";
+      const detail = c.tone === "risky"
+        ? `<span class="choice-risk">${esc(detailText)}</span>`
+        : `<span class="choice-preview">${esc(c.preview || c.risk || "")}</span>`;
       const need = eventChoiceNeed(ev.id, c.id);
       const needHtml = need ? `<span class="choice-need is-${need.tone}">${icon(need.icon)}${esc(need.text)}</span>` : "";
       return `
@@ -1716,14 +1936,22 @@
             </div>
             <div class="help-card">
               <h4>${icon("ap")}每天 3–5 行动点</h4>
-              <p>每天基础 3 点行动点（AP），居所升到 Lv2/Lv3 后每日行动点提高到 4/5 点；切片共有 16 种行动。每个行动消耗 1 AP；正常新局用完后点击「结束今日」安排晚餐并入夜。自动化阶段改为每 10 天一个阶段、用阶段 AP 池结算。</p>
+              <p>每天基础 3 点行动点（AP），居所升到 Lv2/Lv3 后每日行动点提高到 4/5 点；切片当前共有 ${Object.keys(D.actions).length} 种行动。每个行动消耗 1 AP；正常新局用完后点击「结束今日」安排晚餐并入夜。自动化阶段改为每 10 天一个阶段、用阶段 AP 池结算。出身专属配方从第 2 天起在制作面板的「出身」页签开放。</p>
             </div>
             <div class="help-card">
-              <h4>${icon("craft")}工程与一阶自动化</h4>
-              <p>营地面板的「工程」可查看一阶设备进度并研究 S1–S3 科技：先搭研究台；「定置渔网」解锁自动渔网，「潮谷农法」解锁菜圃，「自动炊事」解锁自动炊事台（还需熏肉架 Lv2）。集雨器 Lv2、自动渔网、菜圃、自动炊事台、生火装置 Lv2 齐全后，开发版和完整版会在第 15 天起的下一个黎明进入自动化；当前正常新局仍以 14 天切片为目标。</p>
+              <h4>${icon("craft")}工程、科技与项目</h4>
+              <p>营地面板的「工程」分为科技和项目。科技现有 ${Object.keys(D.tech).length} 个节点：24 个公共节点和 8 个出身节点；S1–S3 解锁自动设施，E1/E2/E5 探索科技分别解锁鸣溪谷、听潮顶与潮下洞，R4 是旧船整备，N1 是潮汐手语。集雨器 Lv2、自动渔网、菜圃、自动炊事台、生火装置 Lv2 齐全后，开发版和完整版会在第 15 天起的下一个黎明进入自动化；渔夫也可以用潮汐渔网替代自动渔网。项目板有 ${Object.keys(D.projects).length} 条长线项目，每阶段消耗 AP 和材料，完成阶段会写入路线旗标并触发故事。当前正常新局仍以 14 天切片为目标。</p>
             </div>
             <div class="help-card">
-              <h4>${icon("map")}三个地点</h4>
+              <h4>${icon("paw")}屿民与潮谷</h4>
+              <p>第一次在鸣溪谷搜查会遇见屿民；关系从 −100 到 100，分为敌对、警惕、中立、友善、同盟（未接触时单独显示）。初次接触可以选择放下工具、等待或拿走鲸骨；拿走鲸骨会获得 1 份鲸骨但关系 −20 并进入冲突。冲突期间不能交易或请教，可以消耗 1 AP 与 2 份线材尝试和解。研究 N1「潮汐手语」后，可以向澜婆、阿汐、石生、岚交易和请教，每次请教提升 10 关系并揭示对应知识。</p>
+            </div>
+            <div class="help-card">
+              <h4>${icon("star")}出身专属工具与据点</h4>
+              <p>八个出身各有一个专属工具和一个据点配方：退役军人（信号枪、观察哨）、猎人（猎枪、猎具棚）、医生（采药剪、简易药房）、渔夫（鱼篓、潮汐渔网）、石匠（石匠凿、石工坊）、农夫（深耕锄、育苗棚）、探险家（望远镜、测绘站）、屠夫（剔骨刀、熏腌坊）。这些配方不占背包，工具可长期持有；观察哨/猎具棚制作弹药，药房自动治疗，育苗棚产种子，测绘站标线索，熏腌坊延长保存并自动加工。</p>
+            </div>
+            <div class="help-card">
+              <h4>${icon("map")}${D.locations.length} 个地点</h4>
               <p>${D.locations.map(l => `<b>${esc(l.name)}</b>：${esc(l.desc)}`).join("<br>")}</p>
             </div>
             <div class="help-card">
@@ -1732,7 +1960,7 @@
             </div>
             <div class="help-card">
               <h4>${icon("water")}每晚的消耗</h4>
-              <p>入夜消耗 1 淡水与 1 份晚餐。缺水 −30 体力；没有晚餐 −20 体力。生食 2 天内可吃，野果 4 天，烟熏食物 6 天（获得当天算第 1 天）。</p>
+              <p>入夜消耗 1 淡水与 1 份晚餐。缺水 −30 体力；没有晚餐 −20 体力。生肉/生鱼 2 天内可吃，海藻 4 天，块茎 6 天，野果 4 天，烟熏食物 6 天（熏肉架 Lv2 为 9 天；熏腌坊和屠夫科技会进一步延长；获得当天算第 1 天）。</p>
             </div>
             <div class="help-card">
               <h4>${icon("paw")}狩猎与负伤</h4>
@@ -1780,7 +2008,7 @@
             </div>
           </div>
           <div class="help-note">${icon("star")} <b>建议节奏</b>：先保证今晚有火、有水、有饭吃，再考虑扩大储备。不要空着肚子入夜，也不要把所有行动点都花在砍柴上。</div>
-          <p class="help-credit">标题、营地、丛林、礁石滩、旧船/暴雨事件与营地道具插画来自 Summer Engine Asset Store（免费 CC0 素材，作者与链接见 docs/credits.md）；默认求生者使用用户提供的三视图素材（正面视图，经裁切与抠图）；47 枚界面图标、界面与动效为本项目自制。</p>
+          <p class="help-credit">标题、营地、丛林、礁石滩、旧船/暴雨事件与营地道具插画来自 Summer Engine Asset Store（免费 CC0 素材，作者与链接见 docs/credits.md）；鸣溪谷、听潮顶、潮下洞为现有 CC0 原图裁切/调色的开发期场景；默认求生者使用用户提供的三视图素材（正面视图，经裁切与抠图）；52 枚界面图标、界面与动效为本项目自制。</p>
         </div>
         <footer class="modal-foot"><button class="btn btn-secondary btn-small" data-cmd="close-modal">知道了</button></footer>
       </section>`;
@@ -2155,6 +2383,12 @@
     "engineering": () => { hideOutcome(); showEngineeringModal(ui.engTab); },
     "engineering-tab": (arg) => { ui.engTab = arg === "项目" ? "项目" : "科技"; showEngineeringModal(ui.engTab); },
     "research-tech": (arg) => onResearchTech(arg),
+    "advance-project": (arg) => onAdvanceProject(arg),
+    "signal-gun": (arg) => onSignalGunMode(arg),
+    "native": () => { hideOutcome(); showNativeModal(); },
+    "native-trade": (arg) => onNativeTrade(arg),
+    "native-learn": (arg) => onNativeLearn(arg),
+    "native-reconcile": () => onNativeReconcile(),
     "help": () => showHelp(),
     "journal": () => { if (S) showJournal(); },
     "restart": () => askRestart(),

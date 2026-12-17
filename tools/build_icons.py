@@ -255,6 +255,30 @@ ICONS = {
 <path d="M12 25c0-4 8-6 20-6s20 2 20 6" fill="none"/>
 <path d="M19 29c5 3 21 3 26 0" fill="none" stroke="#e0a27a" stroke-width="2.4"/>
 <path d="M20 39c7 3 17 3 24 0" fill="none" stroke="#8c573a" stroke-width="2.2"/>""",
+    "whalebone": """
+<path d="M12 45c8-18 18-27 34-31 4 6 7 12 6 20-10 1-19 6-26 15-4 2-9 1-14-4z" fill="#e8dfc9"/>
+<path d="M22 41c7-4 13-8 20-12" fill="none" stroke="#b9a98a" stroke-width="2.2"/>
+<path d="M33 17c4 1 9 4 12 8M42 8c6 1 10 3 11 6" fill="none"/>
+<ellipse cx="45" cy="48" rx="7" ry="4.5" fill="#d3c4a3" transform="rotate(-25 45 48)"/>""",
+    "ammo": """
+<path d="M17 52h30v-9H17z" fill="#b9915e"/><rect x="23" y="17" width="8" height="27" rx="3" fill="#d7a64e"/>
+<rect x="35" y="17" width="8" height="27" rx="3" fill="#c98f3d"/>
+<path d="M23 17c0-5 8-5 8 0M35 17c0-5 8-5 8 0" fill="none"/>
+<path d="M20 43h24" fill="none" stroke="#8b5a3c" stroke-width="2.4"/><circle cx="45" cy="52" r="4" fill="#e8c58f"/>""",
+    "tuber": """
+<ellipse cx="30" cy="38" rx="16" ry="12" fill="#b5804f" transform="rotate(-20 30 38)"/>
+<ellipse cx="45" cy="44" rx="9" ry="7" fill="#c79761" transform="rotate(15 45 44)"/>
+<path d="M31 26c-1-7 3-12 9-15M27 25c-6-3-10-3-15-1M36 25c3-4 7-6 12-6" fill="none" stroke="#6f8f4d" stroke-width="2.6"/>
+<path d="M20 37c5-3 12-4 18-2M49 41c-2 1-4 2-6 4" fill="none" stroke="#825a3b" stroke-width="2"/>""",
+    "seaweed": """
+<path d="M20 55c-7-7-4-14 2-17-8-5-5-13 2-18 5 4 6 9 3 14 6-1 10 3 9 9 6-1 10 4 8 9-4 3-9 3-12 0-3 5-8 6-12 3z" fill="#6e9b64"/>
+<path d="M32 55c4-6 9-7 13-6 4 2 5 6 3 8" fill="none" stroke="#4d7b52"/>
+<path d="M27 30c-2 4-2 8 0 12M39 35c0 3-1 6-3 8" fill="none" stroke="#4d7b52" stroke-width="2.2"/>""",
+    "shellfish": """
+<path d="M8 38c7-14 18-21 26-21 7 0 16 6 22 21-15 8-34 8-48 0z" fill="#e9c996"/>
+<path d="M32 18v27M21 23l5 22M43 23l-5 22M13 32l10 12M51 32l-10 12" fill="none" stroke="#c38d5f" stroke-width="2.2"/>
+<path d="M26 54c4-2 8-2 12 0" fill="none"/><circle cx="32" cy="38" r="4" fill="#f6ead3"/>
+<path d="M32 34v8M28 38h8" fill="none" stroke="#b78b58" stroke-width="1.6"/>""",
 }
 
 

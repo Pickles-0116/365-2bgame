@@ -16,15 +16,15 @@
 
 ## 说明
 
-- 当前场景与事件主视觉、营地道具插画使用 Summer Engine Asset Store 的免费插画（页面标注 License: Free，按站点说明为 CC0）；默认求生者使用用户提供的三视图素材（正面视图，未声明开放许可）；47 枚界面图标仍为项目自制 SVG（P1 新增金属零件、种子、陶土）。界面使用系统中文字体，不随项目分发字体文件；切片暂未接入音频。
-- 外部素材的原始下载件保存在 `assets/source/external/summer-engine/`；游戏实际加载的是 `assets/art/` 中经 `tools/process_scene_art.py` 裁切/压缩后的场景 WebP，以及经 `tools/process_camp_props.py` 抠图/压缩后的透明道具 WebP。默认求生者由 `tools/process_user_survivor.py` 从 `assets/source/user/` 处理，授权说明见 [credits](credits.md)。
+- 当前场景与事件主视觉、营地道具插画使用 Summer Engine Asset Store 的免费插画（页面标注 License: Free，按站点说明为 CC0）；默认求生者使用用户提供的三视图素材（正面视图，未声明开放许可）；52 枚界面图标仍为项目自制 SVG（P1 新增金属零件、种子、陶土；P2 新增弹药、鲸骨、块茎、海藻、贝类）。界面使用系统中文字体，不随项目分发字体文件；切片暂未接入音频。
+- 外部素材的原始下载件保存在 `assets/source/external/summer-engine/`；游戏实际加载的是 `assets/art/` 中经 `tools/process_scene_art.py` 裁切/压缩后的场景 WebP，以及经 `tools/process_camp_props.py` 抠图/压缩后的透明道具 WebP。鸣溪谷、听潮顶、潮下洞由 `tools/process_p2_scenes.py` 从现有 CC0 原图裁切/调色生成，是开发期场景。默认求生者由 `tools/process_user_survivor.py` 从 `assets/source/user/` 处理，授权说明见 [credits](credits.md)。
 
 ## 当前生效资产
 
 | 编号 | 名称 | 类型 | 文件路径 | 来源/作者 | 授权/许可 | 用途 | 状态 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A-011 | 图标集（47 枚） | 美术/图标 | `assets/art/icons/*.svg` | 自制；`tools/build_icons.py` 生成 | 项目原创 | 资源、行动、工具、兽种、状态与 UI 图标 | 已入库 | 64×64；统一墨线与圆角；P1 新增 scrap、seed、clay；图标名见清单 |
-| A-012 | 界面验收截图（30 张） | 文档/截图 | `docs/screenshots/*.png` | 自制；`tools/browser-check.mjs` 自动生成 | 项目原创 | README、PRD、测试报告 | 已入库 | 1440×900 与 1280×720；含随机落地季引导、转盘装备列表、营地升级配方、生火装置、治疗、随机事件、夜间随机事件与野兽夜袭弹窗，以及 P1 搜查事件、工程面板、阶段报告；随 UI 更新重新生成 |
+| A-011 | 图标集（52 枚） | 美术/图标 | `assets/art/icons/*.svg` | 自制；`tools/build_icons.py` 生成 | 项目原创 | 资源、行动、工具、兽种、状态与 UI 图标 | 已入库 | 64×64；统一墨线与圆角；P1 新增 scrap、seed、clay；P2 新增 ammo、whalebone、tuber、seaweed、shellfish；图标名见清单 |
+| A-012 | 界面验收截图（35 张） | 文档/截图 | `docs/screenshots/*.png` | 自制；`tools/browser-check.mjs` 自动生成 | 项目原创 | README、PRD、测试报告 | 已入库 | 1440×900 与 1280×720；含随机落地季引导、转盘装备列表、营地升级配方、生火装置、治疗、随机事件、夜间随机事件与野兽夜袭弹窗，以及 P1 搜查事件、工程面板、阶段报告、P2 屿民事件/关系、项目板、信号枪与项目最终事件；随 UI 更新重新生成 |
 | A-013 | 标题 / 终局主视觉 | 美术/场景 | `assets/art/scenes/title.webp` | Summer Engine：Soraia gomes《The Sunlit Shore and Reef》 | License: Free（CC0），详见 [credits](credits.md) | 标题画面、通关横幅 | 已入库 | 原图 1376×768，裁切/缩放为 1600×900；WebP q88 |
 | A-014 | 营地场景 | 美术/场景 | `assets/art/scenes/camp.webp` | Summer Engine：Bursuc《Summer Beach Background》 | License: Free（CC0），详见 [credits](credits.md) | 营地地点背景、死亡结算横幅 | 已入库 | 原图 1280×720，居中裁切为 1200×720；WebP q88 |
 | A-015 | 丛林场景 | 美术/场景 | `assets/art/scenes/jungle.webp` | Summer Engine：thanh tran《Jungle arena bay, middle B (bamboo and ruins)》 | License: Free（CC0），详见 [credits](credits.md) | 丛林地点背景 | 已入库 | 原图 1184×880；取景中心 (0.5, 0.72)，1200×720；WebP q88 |
@@ -39,6 +39,9 @@
 | A-026 | 柴堆 / 浮木堆 | 美术/对象 | `assets/art/objects/woodpile.webp` | Summer Engine：Richard Kragten《Image: A stack of chopped firewood: split logs piled in a low neat stack》 | License: Free（CC0），详见 [credits](credits.md) | 营地可点击拾柴对象（浮木堆） | 已入库 | 原图 1024×1024；rembg 去背景，800×508 透明 WebP |
 | A-027 | 随机事件插画「暴雨将至」 | 美术/事件插画 | `assets/art/events/storm.webp` | Summer Engine：Kewin Skoglund《Stormy Island Menu Background》 | License: Free（CC0），详见 [credits](credits.md) | 随机事件「暴雨将至」卡面 | 已入库 | 原图 1280×720；居中裁切为 900×520；WebP q88 |
 | A-028 | 默认求生者（三视图正面） | 美术/对象 | `assets/art/objects/survivor.webp` | 用户提供：`assets/source/user/whale-maid-three-view.jpg` | 用户提供，未声明 CC0 或开放许可；对外发布前需由提供者确认授权 | 营地场景默认主角 | 已入库 | 原图 1792×1344 三视图；取正面视图，rembg `isnet-anime` 去背景，687×900 透明 WebP；侧/背视图保留在原图 |
+| A-029 | 鸣溪谷场景（开发期） | 美术/场景 | `assets/art/scenes/valley.webp` | 由 Summer Engine：thanh tran《Jungle arena bay, middle B (bamboo and ruins)》重新取景并暖绿调色；见 credits | License: Free（CC0）；衍生处理 | 鸣溪谷/潮谷地点背景、屿民初见事件 | 已入库 | `tools/process_p2_scenes.py`；取景中心 (0.5,0.42)，1200×720，WebP q88；待后续重绘 |
+| A-030 | 听潮顶场景（开发期） | 美术/场景 | `assets/art/scenes/peak.webp` | 由 Summer Engine：Kewin Skoglund《Stormy Island Menu Background》取景山顶并冷色调色；见 credits | License: Free（CC0）；衍生处理 | 听潮顶地点背景 | 已入库 | `tools/process_p2_scenes.py`；取景中心 (0.5,0.34)，1200×720，WebP q88；待后续重绘 |
+| A-031 | 潮下洞场景（开发期） | 美术/场景 | `assets/art/scenes/underwater-cave.webp` | 由 Summer Engine：Albín Kováčik《Sandy Atoll with Shipwreck Parts》取景并压暗偏蓝；见 credits | License: Free（CC0）；衍生处理 | 潮下洞地点背景、铁鲸项目事件 | 已入库 | `tools/process_p2_scenes.py`；取景中心 (0.42,0.42)，1200×720，WebP q88；待后续重绘 |
 
 ## 已替换 / 历史资产
 
@@ -59,11 +62,11 @@
 
 ## 图标清单（A-011）
 
-`wood, stone, fiber, herb, water, hide, bandage, medicine, fruit, meat, fish, fire, craft, smoke, rest, sleep, spear, bow, knife, axe, flint, lighter, matches, deer, porcupine, boar, wolf, bear, yak, paw, heart, ap, stress, protein, fat, warning, star, check, map, supply, shelter, trap, sick, injury, scrap, seed, clay`
+`wood, stone, fiber, herb, water, hide, bandage, medicine, fruit, meat, fish, fire, craft, smoke, rest, sleep, spear, bow, knife, axe, flint, lighter, matches, deer, porcupine, boar, wolf, bear, yak, paw, heart, ap, stress, protein, fat, warning, star, check, map, supply, shelter, trap, sick, injury, scrap, seed, clay, ammo, whalebone, tuber, seaweed, shellfish`
 
 ## 新增记录流程
 
-1. 复制一行并填写新的编号（从 `A-029` 递增）。
+1. 复制一行并填写新的编号（从 `A-032` 递增）。
 2. 补齐名称、类型、路径、来源/作者、授权、用途和状态。
 3. 外部素材必须同时在 [credits.md](credits.md) 记录素材页面 URL、作者、授权标注与检索日期，并保存原图。
 4. 修改已有资产时更新原记录状态或备注，不删除历史编号。

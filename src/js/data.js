@@ -10,7 +10,7 @@
     meta: {
       title: "荒岛求生 365 天",
       version: "0.1.0-slice",
-      saveVersion: 2,
+      saveVersion: 3,
       saveKey: "island365_slice_save_v1",
       customSurvivorKey: "island365_custom_survivor_v1",
       sliceDays: 14,
@@ -114,6 +114,38 @@
       researchBench: {
         name: "研究台", maxLevel: 1,
         levels: { 0: { research: false }, 1: { research: true } }
+      },
+      observationPost: {
+        name: "观察哨", maxLevel: 1,
+        levels: { 0: {}, 1: { ammoPerStage: 2, ammoScrapCost: 1, warning: true } }
+      },
+      hunterShed: {
+        name: "猎具棚", maxLevel: 1,
+        levels: { 0: {}, 1: { ammoPerStage: 4, ammoScrapCost: 2, hideBonus: 1 } }
+      },
+      pharmacy: {
+        name: "简易药房", maxLevel: 1,
+        levels: { 0: {}, 1: { autoCure: true } }
+      },
+      tideNet: {
+        name: "潮汐渔网", maxLevel: 1,
+        levels: { 0: { dailyFishMin: 0, dailyFishMax: 0 }, 1: { dailyFishMin: 0, dailyFishMax: 3 } }
+      },
+      stoneWorkshop: {
+        name: "石工坊", maxLevel: 1,
+        levels: { 0: {}, 1: { autoRepair: true, facilityDamageMult: 0.5 } }
+      },
+      nursery: {
+        name: "育苗棚", maxLevel: 1,
+        levels: { 0: {}, 1: { seedPerStage: 2, winterYield: 0.5 } }
+      },
+      surveyStation: {
+        name: "测绘站", maxLevel: 1,
+        levels: { 0: {}, 1: { cluePerStage: 1 } }
+      },
+      smokehouse: {
+        name: "熏腌坊", maxLevel: 1,
+        levels: { 0: {}, 1: { autoProcess: 2, smokeShelfMult: 1.5 } }
       }
     },
 
@@ -128,7 +160,176 @@
       ]
     },
 
-    // 研究节点（P1 先接入 T1 所需的三条科技；完整树在后续阶段补齐）。
+    // 5 条长线项目：每阶段消耗 AP 与材料，完成时写入路线旗标并触发原型事件。
+    projects: {
+      campAutomation: {
+        id: "campAutomation", name: "营地自动化", icon: "fire", line: "生存",
+        desc: "把水、火、渔获、菜圃和炊事接成一套真正省心的营地系统。",
+        stages: [
+          {
+            id: "camp1", name: "基础集水与火种", desc: "把集雨器和生火装置升到能自动工作的程度。",
+            ap: 1, cost: { wood: 4, stone: 3 },
+            requires: { requiresBuildings: { rainCollector: 2, fireStarter: 2 } },
+            effects: { flags: { campAutomation1: true } }
+          },
+          {
+            id: "camp2", name: "自动渔网", desc: "把渔网固定在水道里，让潮水替你守网。",
+            ap: 1, cost: { wood: 3, stone: 2, fiber: 2 },
+            requires: { requiresBuildings: { autoNet: 1 } },
+            effects: { flags: { campAutomation2: true } }
+          },
+          {
+            id: "camp3", name: "菜圃与自动炊事", desc: "让菜圃和炊事台接上营地日常。",
+            ap: 1, cost: { stone: 2, clay: 2 },
+            requires: { requiresBuildings: { garden: 1, autoCook: 1 } },
+            effects: { flags: { campAutomation3: true } }
+          },
+          {
+            id: "camp4", name: "接入自动结算", desc: "在自动化阶段把设备接入 10 天结算流程。",
+            ap: 1, cost: { scrap: 2, stone: 2 },
+            requires: { requiresPhase: "automation" },
+            effects: { flags: { projectCampAutomation: true } },
+            event: "p_campauto_final"
+          }
+        ]
+      },
+      tideBeacon: {
+        id: "tideBeacon", name: "听潮信标", icon: "map", line: "救援",
+        desc: "修复听潮顶的旧台与电台，把能离开的信号送出去。",
+        stages: [
+          {
+            id: "beacon1", name: "清理听潮台", desc: "清理台基上的碎石和藤蔓，为天线留出位置。",
+            ap: 1, cost: { wood: 3, scrap: 2 },
+            requires: { requiresTech: ["R1"], requiresLocations: ["peak"] },
+            effects: { flags: { beaconPlatform: true } }
+          },
+          {
+            id: "beacon2", name: "架设天线", desc: "用金属零件和线材把天线重新立起来。",
+            ap: 1, cost: { scrap: 4, fiber: 2 },
+            requires: { requiresTech: ["R2"] },
+            effects: { flags: { beaconAntenna: true } }
+          },
+          {
+            id: "beacon3", name: "接续电台", desc: "修复电台电路，让它能接上旧站的电池。",
+            ap: 2, cost: { scrap: 6, clay: 2 },
+            requires: { requiresTech: ["R2"] },
+            effects: { flags: { beaconRadio: true } }
+          },
+          {
+            id: "beacon4", name: "试发信号", desc: "按照潮汐历选一个信号窗口，向海上试发。",
+            ap: 1, cost: { scrap: 2 },
+            requires: { requiresTech: ["R3"] },
+            effects: { flags: { beaconTest: true } }
+          },
+          {
+            id: "beacon5", name: "等候回应", desc: "用信号镜调整方向，等海上传来回应。",
+            ap: 1, cost: { fiber: 2 },
+            requires: { requiresTech: ["E4"] },
+            effects: { flags: { projectTideBeacon: true, signalReady: true } },
+            event: "p_beacon_response"
+          }
+        ]
+      },
+      newBoat: {
+        id: "newBoat", name: "新舟", icon: "craft", line: "救援",
+        desc: "用旧船的龙骨、鲸骨、绳结和海图，造一艘能过潮门的舟。",
+        stages: [
+          {
+            id: "boat1", name: "打捞龙骨", desc: "把旧船里还能用的龙骨和木料拆出来。",
+            ap: 1, cost: { wood: 6, fiber: 4 },
+            requires: { requiresTech: ["R4"] },
+            effects: { flags: { boatKeel: true } }
+          },
+          {
+            id: "boat2", name: "修补船壳", desc: "用鲸骨和金属零件补上船壳的裂口。",
+            ap: 1, cost: { whaleBone: 2, scrap: 2, wood: 4 },
+            requires: { requiresTech: ["N3"] },
+            effects: { flags: { boatHull: true } }
+          },
+          {
+            id: "boat3", name: "帆桨与绳结", desc: "用纤维、兽皮与屿民的绳结做出能用的帆桨。",
+            ap: 1, cost: { fiber: 6, hide: 2 },
+            requires: { requiresTech: ["R5"] },
+            effects: { flags: { boatRig: true } }
+          },
+          {
+            id: "boat4", name: "潮门试航", desc: "按照海图选潮位，试一试新舟能否穿过潮门。",
+            ap: 2, cost: { whaleBone: 1, scrap: 2 },
+            requires: { requiresTech: ["N4"], requiresLocations: ["cave"] },
+            effects: { flags: { projectNewBoat: true, boatReady: true } },
+            event: "p_newboat_voyage"
+          }
+        ]
+      },
+      tidePact: {
+        id: "tidePact", name: "潮汐之约", icon: "paw", line: "屿民",
+        desc: "从初次接触到共祭听潮台，和屿民立下关于归潮的约定。",
+        stages: [
+          {
+            id: "pact1", name: "初次接触", desc: "先和潮谷的人建立可以继续谈下去的关系。",
+            ap: 1, cost: { fiber: 2 },
+            requires: { requiresNativeFlags: { contact: true } },
+            effects: { flags: { pactContact: true } }
+          },
+          {
+            id: "pact2", name: "试礼与互助", desc: "带上种子和陶土，按潮谷的方式交换一次善意。",
+            ap: 1, cost: { clay: 2, seed: 2 },
+            requires: { requiresTech: ["N1"], requiresNativeRelationMin: 20 },
+            effects: { flags: { pactGift: true } }
+          },
+          {
+            id: "pact3", name: "共祭听潮台", desc: "在听潮台与屿民一起完成一次共祭。",
+            ap: 2, cost: { herb: 2, whaleBone: 1, fiber: 2 },
+            requires: {
+              requiresTech: ["N3"], requiresLocations: ["peak"],
+              requiresNativeRelationMin: 40, requiresNativeFlags: { contact: true }
+            },
+            effects: { nativeFlags: { commune: true }, flags: { pactCommune: true } }
+          },
+          {
+            id: "pact4", name: "归潮之约", desc: "在归潮祭之后，和屿民定下共同面对归潮日的约定。",
+            ap: 1, cost: { whaleBone: 1, herb: 2 },
+            requires: { requiresTech: ["N5"], requiresNativeRelationMin: 50 },
+            effects: { nativeFlags: { alliance: true }, flags: { projectTidePact: true, pactAlliance: true } },
+            event: "p_tidepact_final"
+          }
+        ]
+      },
+      ironWhale: {
+        id: "ironWhale", name: "铁鲸", icon: "fish", line: "隐藏",
+        desc: "跟着鱼群、铜牌和海底钟声，找到并唤醒潮门下的铁鲸。",
+        stages: [
+          {
+            id: "whale1", name: "低鸣与鱼群异常", desc: "记录鱼群和海底低鸣，确认铁鲸确实存在。",
+            ap: 1, cost: { scrap: 2, fiber: 2 },
+            requires: { requiresTech: ["R6"], requiresLocations: ["cave"] },
+            effects: { flags: { whaleWhisper: true } }
+          },
+          {
+            id: "whale2", name: "找到潮下洞", desc: "沿着鱼群和潮声找到潮下洞的入口。",
+            ap: 1, cost: { fiber: 4, scrap: 2 },
+            requires: { requiresTech: ["N3"] },
+            effects: { flags: { whaleCaveFound: true } }
+          },
+          {
+            id: "whale3", name: "修复铁鲸", desc: "用金属零件、鲸骨和陶土修好铁鲸的外壳。",
+            ap: 2, cost: { scrap: 8, whaleBone: 2, clay: 4 },
+            requires: { requiresTech: ["N3"] },
+            effects: { flags: { whaleRepaired: true } }
+          },
+          {
+            id: "whale4", name: "唤醒与试潜", desc: "在潮位合适的时候唤醒铁鲸，做一次浅潜测试。",
+            ap: 2, cost: { whaleBone: 1, scrap: 4 },
+            requires: { requiresTech: ["N4"], requiresLocations: ["cave"] },
+            effects: { flags: { projectIronWhale: true, submarineReady: true } },
+            event: "p_ironwhale_awake"
+          }
+        ]
+      }
+    },
+
+    // 完整版公共科技树 24 节点 + 8 个出身专属节点。tech 是全局系统事实源；
+    // 具体的地点/项目/阶段效果由 rules.js 按 id 解释，数据这里给出研发前置与文案。
     tech: {
       S1: {
         id: "S1", branch: "生存", name: "定置渔网",
@@ -147,6 +348,187 @@
         desc: "用熏肉架和简单的灶台自动处理生食。",
         requiresBuildings: { smokeRack: 2 }, cost: { stone: 2 }, ap: 1,
         effect: "解锁配方：自动炊事台"
+      },
+      S4: {
+        id: "S4", branch: "生存", name: "引水渠",
+        desc: "顺着溪谷修一条引水渠，给营地留出更稳定的水。",
+        requiresTech: ["S2"], requiresClues: ["valleyClimb"], cost: { wood: 4, stone: 3, clay: 2 }, ap: 1,
+        effect: "自动阶段每日额外获得 1 份淡水"
+      },
+      S5: {
+        id: "S5", branch: "生存", name: "潮谷药圃",
+        desc: "把澜婆的草药经验与营地土壤结合起来。",
+        requiresTech: ["N2"], requiresClues: ["herbLore"], cost: { herb: 2, clay: 2 }, ap: 1,
+        effect: "自动阶段每 10 天额外获得 3 份草药"
+      },
+      S6: {
+        id: "S6", branch: "生存", name: "夜巡铃",
+        desc: "在营地周围挂上一圈铃铛，夜里有人靠近就能听见。",
+        requiresTech: ["S3"], requiresBuildings: { fireStarter: 2 }, requiresTraps: 1,
+        cost: { wood: 3, fiber: 2, scrap: 1 }, ap: 1,
+        effect: "夜袭风险减半"
+      },
+      S7: {
+        id: "S7", branch: "生存", name: "自动工坊",
+        desc: "让营地在无人时也能慢慢积累基础材料。",
+        requiresTech: ["S1", "S3"],
+        requiresBuildings: { rainCollector: 2, autoNet: 1, garden: 1, autoCook: 1, fireStarter: 2 },
+        cost: { stone: 4, scrap: 2, fiber: 3 }, ap: 2,
+        effect: "自动阶段每 10 天额外获得 2 木材、1 线材、1 陶土"
+      },
+      R1: {
+        id: "R1", branch: "救援", name: "听潮台修缮",
+        desc: "清理听潮顶的旧台基，把信号平台重新立起来。",
+        requiresTech: ["E3"], cost: { wood: 3, stone: 4, fiber: 2 }, ap: 1,
+        effect: "开启项目「听潮信标」"
+      },
+      R2: {
+        id: "R2", branch: "救援", name: "无线电修复",
+        desc: "修复旧观测站留下的电台，让呼叫有机会传出去。",
+        requiresTech: ["R1"], requiresClues: ["oldStation"], cost: { scrap: 3, fiber: 2 }, ap: 1,
+        effect: "听潮信标后续阶段可用；信号线推进"
+      },
+      R3: {
+        id: "R3", branch: "救援", name: "潮汐历",
+        desc: "把旧站记录和屿民的潮汐知识拼成一张潮历。",
+        requiresTech: ["R1"], requiresClues: ["oldStation"], cost: { scrap: 2, herb: 1 }, ap: 1,
+        effect: "解锁听潮信标试发；记录潮汐与救援窗口"
+      },
+      R4: {
+        id: "R4", branch: "救援", name: "修船术",
+        desc: "把旧船龙骨、船壳和绳结的经验整理成能用的修船方法。",
+        requiresFlags: { wreckDone: true }, cost: { wood: 4, fiber: 3, scrap: 2 }, ap: 1,
+        effect: "开启项目「新舟」"
+      },
+      R5: {
+        id: "R5", branch: "救援", name: "海图与洋流",
+        desc: "以阿汐的海图和旧船日志为底，标出近海的潮路。",
+        requiresTech: ["R4"], requiresClues: ["tideChart"], cost: { fiber: 3, clay: 2 }, ap: 1,
+        effect: "新舟后续阶段可用；标记隐藏水路"
+      },
+      R6: {
+        id: "R6", branch: "救援", name: "潜航",
+        desc: "关于潮门和铁鲸的线索，加上足够的钓鱼经验，才够资格下潜。",
+        requiresTech: ["E5", "N4"], requiresCounter: { manualFishing: 1000 },
+        cost: { scrap: 2, fiber: 2 }, ap: 1,
+        effect: "开启项目「铁鲸」"
+      },
+      N1: {
+        id: "N1", branch: "屿民", name: "潮汐手语",
+        desc: "学会潮谷的手势和称呼，才能和屿民公平交易与请教。",
+        requiresNativeFlags: { contact: true }, cost: { fiber: 2 }, ap: 1,
+        effect: "允许屿民交易和知识传授"
+      },
+      N2: {
+        id: "N2", branch: "屿民", name: "听潮草药",
+        desc: "澜婆教的草药知识，能在潮谷辨出几种常见的药材。",
+        requiresTech: ["N1"], requiresClues: ["herbLore"], cost: { herb: 2, clay: 1 }, ap: 1,
+        effect: "提高草药治疗；通往药圃与退热方"
+      },
+      N3: {
+        id: "N3", branch: "屿民", name: "鲸骨工艺",
+        desc: "岚教你的鲸骨加工方法，既不过分亵渎，也不浪费。",
+        requiresTech: ["N1"], requiresClues: ["whaleCraft"], requiresNativeRelationMin: 30,
+        cost: { whaleBone: 1, fiber: 2 }, ap: 1,
+        effect: "新舟、铁鲸与鲸落相关阶段可用"
+      },
+      N4: {
+        id: "N4", branch: "屿民", name: "潮门传说",
+        desc: "听潮台下的传说逐渐拼成轮廓：潮门、低鸣、铁鲸。",
+        requiresTech: ["N1"], requiresClues: ["tideGateLegend"], requiresNativeRelationMin: 40,
+        cost: { fiber: 2, scrap: 1 }, ap: 1,
+        effect: "潮下洞与铁鲸路线可用；开启潜航"
+      },
+      N5: {
+        id: "N5", branch: "屿民", name: "归潮祭",
+        desc: "在听潮台共祭之后，屿民终于愿意把归潮的承诺交给你。",
+        requiresTech: ["N4"], requiresNativeFlags: { commune: true }, requiresNativeRelationMin: 50,
+        cost: { whaleBone: 1, herb: 2 }, ap: 1,
+        effect: "屿民联盟与归潮之约项目可用"
+      },
+      E1: {
+        id: "E1", branch: "探索", name: "林间小径",
+        desc: "沿着丛林里被落叶盖住的小径，找到通往潮谷的路。",
+        requiresClues: ["jungleTrail"], cost: { fiber: 2, wood: 1 }, ap: 1,
+        effect: "发现鸣溪谷（潮谷）"
+      },
+      E2: {
+        id: "E2", branch: "探索", name: "登山绳",
+        desc: "用线材和木桩固定一条上山的路。",
+        requiresTech: ["E1"], requiresClues: ["valleyClimb"], cost: { fiber: 3, wood: 2 }, ap: 1,
+        effect: "发现听潮顶"
+      },
+      E3: {
+        id: "E3", branch: "探索", name: "遗迹测绘",
+        desc: "把听潮顶的旧站与石阵画成一张能用的图。",
+        requiresTech: ["E2"], requiresClues: ["oldStation"], cost: { stone: 2, scrap: 1 }, ap: 1,
+        effect: "听潮台修缮与遗迹探索可用"
+      },
+      E4: {
+        id: "E4", branch: "探索", name: "信号镜",
+        desc: "把金属片磨成能在白天反射信号的镜子。",
+        requiresTech: ["R2"], cost: { scrap: 2, stone: 1 }, ap: 1,
+        effect: "听潮信标后续阶段 AP −1（最低 1）"
+      },
+      E5: {
+        id: "E5", branch: "探索", name: "打捞钩",
+        desc: "照着旧船上的残件做一把能钩住海底东西的工具。",
+        requiresClues: ["dredgeHook"], cost: { scrap: 2, fiber: 2 }, ap: 1,
+        effect: "发现潮下洞"
+      },
+      E6: {
+        id: "E6", branch: "探索", name: "望远镜",
+        desc: "把金属零件和线材拼成一支能用来看海与看山林的远镜。",
+        requiresTech: ["E2"], cost: { scrap: 2, fiber: 1 }, ap: 1,
+        effect: "搜查/逛逛更容易发现线索"
+      },
+      "O-SOL": {
+        id: "O-SOL", branch: "出身", origin: "soldier", name: "军用电台",
+        desc: "把旧军用电台的频率与呼叫方式重新调到可用状态。",
+        requiresTech: ["R1"], cost: { scrap: 2, fiber: 2 }, ap: 1,
+        effect: "听潮信标项目每阶段 AP −1（最低 1）；军用电台故事可用"
+      },
+      "O-HUN": {
+        id: "O-HUN", branch: "出身", origin: "hunter", name: "兽王追踪",
+        desc: "从蹄印、折断的枝条和兽群的反应里读出白角的路线。",
+        requiresTech: ["E1"], cost: { fiber: 2, hide: 1 }, ap: 1,
+        effect: "狩猎胜率额外 +5%；标记兽王踪迹"
+      },
+      "O-DOC": {
+        id: "O-DOC", branch: "出身", origin: "doctor", name: "退热方",
+        desc: "把潮谷的草药与剂量整理成一张能救人的方子。",
+        requiresTech: ["N2"], cost: { herb: 2, clay: 1 }, ap: 1,
+        effect: "草药治疗疾病成功率 +15%"
+      },
+      "O-FISH": {
+        id: "O-FISH", branch: "出身", origin: "fisher", name: "潮下声呐",
+        desc: "学会从回声和鱼群里听出海底的深浅与金属回响。",
+        requiresTech: ["E5"], cost: { scrap: 2, fiber: 2 }, ap: 1,
+        effect: "获得潮门传说线索；钓鱼成功率 +5%"
+      },
+      "O-STONE": {
+        id: "O-STONE", branch: "出身", origin: "stonecutter", name: "石构",
+        desc: "把石阵、听潮台和舟船结构里的受力关系吃透。",
+        requiresTech: ["E3"], cost: { stone: 3, scrap: 1 }, ap: 1,
+        effect: "听潮信标/新舟石构阶段 AP −1（最低 1）"
+      },
+      "O-FARM": {
+        id: "O-FARM", branch: "出身", origin: "farmer", name: "耐寒种",
+        desc: "选育能熬过冷夜的种子，让菜圃不再只看天气。",
+        requiresTech: ["S2"], cost: { seed: 2, clay: 2 }, ap: 1,
+        effect: "菜圃和自动阶段植物产出 +25%"
+      },
+      "O-EXP": {
+        id: "O-EXP", branch: "出身", origin: "explorer", name: "古海图",
+        desc: "把旧船的残页与阿汐的海图拼成一条失落的航线。",
+        requiresTech: ["E2"], cost: { scrap: 2, fiber: 2 }, ap: 1,
+        effect: "获得海图与洋流线索；搜查更稳定"
+      },
+      "O-BUT": {
+        id: "O-BUT", branch: "出身", origin: "butcher", name: "鲸落保存",
+        desc: "把鲸落、肉食和潮谷的保存法结合起来。",
+        requiresTech: ["N3"], cost: { hide: 2, clay: 1 }, ap: 1,
+        effect: "熏制/腌制保鲜 +2 天；肉食交易可用"
       }
     },
 
@@ -154,7 +536,74 @@
     clues: {
       reefNet: { name: "破渔网", desc: "退潮后挂在礁石上的旧渔网，能看出定置捕捞的办法。" },
       wildSeed: { name: "海鸟衔来的种子", desc: "一种耐盐的野生种子，似乎是可栽培的植物。" },
-      clayVein: { name: "湿润的陶土脉", desc: "营地附近有适合烧制和垫底的湿泥。" }
+      clayVein: { name: "湿润的陶土脉", desc: "营地附近有适合烧制和垫底的湿泥。" },
+      jungleTrail: { name: "密林小径", desc: "丛林深处一条被落叶盖住的小路，尽头似乎有溪水声。" },
+      valleyClimb: { name: "溪谷山道", desc: "从潮谷通往听潮顶的攀爬路线。" },
+      oldStation: { name: "旧观测站记录", desc: "听潮顶遗迹里残留的电台和气象记录。" },
+      dredgeHook: { name: "打捞钩残件", desc: "旧船附近找到的深海打捞工具部件。" },
+      tideGateLegend: { name: "潮门传说", desc: "屿民关于海下潮门与铁鲸的传说。" },
+      herbLore: { name: "听潮草药", desc: "澜婆的草药知识，能分辨潮谷里的药材。" },
+      stoneCraft: { name: "石构技艺", desc: "石生关于石阵、听潮台与舟船结构的经验。" },
+      whaleCraft: { name: "鲸骨工艺", desc: "岚教你的鲸骨处理与保存方法。" },
+      tideChart: { name: "海图与洋流", desc: "阿汐收藏的潮汐海图与洋流规律。" }
+    },
+
+    // 屿民关系与角色。nativeRelation 是全局关系倾向，nativeFlags 记录关键事件；
+    // 交易与知识传授需要先学会 N1「潮汐手语」。
+    native: {
+      stages: [
+        { min: -100, name: "敌对" },
+        { min: -40, name: "警惕" },
+        { min: -10, name: "中立" },
+        { min: 20, name: "友善" },
+        { min: 50, name: "同盟" }
+      ],
+      reconcile: { ap: 1, cost: { fiber: 2 }, relation: 15 },
+      npcs: {
+        lanpo: {
+          id: "lanpo", name: "澜婆", role: "守潮人、药师、长老", icon: "herb",
+          desc: "谨慎而睿智，记得旧船与铁鲸的传说。她看人先看手，再看眼睛。",
+          teaches: {
+            id: "herbLore", name: "听潮草药", desc: "辨认潮谷里的药材与用法。", relationMin: 10
+          },
+          offers: [
+            { id: "lanpoSeeds", name: "换种子", desc: "用营地陶土换潮谷种子。", cost: { clay: 2 }, gain: { seed: 2 }, limit: 3, relation: 2 },
+            { id: "lanpoHerbs", name: "换草药", desc: "用金属零件换晒好的草药。", cost: { scrap: 2 }, gain: { herb: 2 }, limit: 2, relation: 2 }
+          ]
+        },
+        axi: {
+          id: "axi", name: "阿汐", role: "观潮者、贝壳收集者", icon: "shellfish",
+          desc: "好奇、话多，喜欢贝壳、外面的故事和能把海图讲清楚的客人。",
+          teaches: {
+            id: "tideChart", name: "海图与洋流", desc: "阿汐收藏的潮汐海图与洋流规律。", relationMin: 10
+          },
+          offers: [
+            { id: "axiParts", name: "换金属零件", desc: "用线材换她从海边捡来的旧零件。", cost: { fiber: 3 }, gain: { scrap: 2 }, limit: 3, relation: 2 },
+            { id: "axiClay", name: "换陶土", desc: "用木材换潮谷河岸的陶土。", cost: { wood: 2 }, gain: { clay: 2 }, limit: 2, relation: 2 }
+          ]
+        },
+        shisheng: {
+          id: "shisheng", name: "石生", role: "石匠、听潮台守卫", icon: "stone",
+          desc: "务实、固执、少言；他看行动，不看言语。",
+          teaches: {
+            id: "stoneCraft", name: "石构", desc: "石阵、听潮台与舟船结构的受力经验。", relationMin: 10
+          },
+          offers: [
+            { id: "shishengStone", name: "换石材", desc: "用木材换修好的石料。", cost: { wood: 4 }, gain: { stone: 3 }, limit: 3, relation: 2 },
+            { id: "shishengScrap", name: "换金属零件", desc: "用陶土换他从旧站捡来的金属。", cost: { clay: 3 }, gain: { scrap: 1 }, limit: 2, relation: 2 }
+          ]
+        },
+        lan: {
+          id: "lan", name: "岚", role: "猎手、守卫", icon: "paw",
+          desc: "警惕、好胜、重承诺；敌对与和解都走极端。",
+          teaches: {
+            id: "whaleCraft", name: "鲸骨工艺", desc: "鲸骨的处理、保存与使用。", relationMin: 10
+          },
+          offers: [
+            { id: "lanBone", name: "换鲸骨", desc: "用兽皮换一段处理好的鲸骨。", cost: { hide: 1 }, gain: { whaleBone: 1 }, limit: 2, relation: 2 }
+          ]
+        }
+      }
     },
 
     tiers: { S: 0.95, A: 0.85, B: 0.70, C: 0.50, D: 0.30 },
@@ -237,7 +686,16 @@
       rod: { id: "rod", name: "鱼竿", icon: "fish", desc: "解锁钓鱼" },
       knife: { id: "knife", name: "石刀", icon: "knife", weaponBonus: 0.05, skinGuaranteed: true, desc: "狩猎胜率 +5%；剥皮必定成功" },
       axe: { id: "axe", name: "石斧", icon: "axe", desc: "砍柴产出 +1" },
-      armor: { id: "armor", name: "兽皮护甲", icon: "hide", defenseBonus: 0.10, recoilMult: 0.8, desc: "夜袭胜率 +10%；狩猎反伤 ×0.8" }
+      armor: { id: "armor", name: "兽皮护甲", icon: "hide", defenseBonus: 0.10, recoilMult: 0.8, desc: "夜袭胜率 +10%；狩猎反伤 ×0.8" },
+      // P2 出身专属工具：每件工具只由对应出身制作，不占背包容量。
+      signalGun: { id: "signalGun", name: "军用信号枪", icon: "fire", origin: "soldier", desc: "消耗 1 发弹药，威慑夜袭、推进听潮信标或帮助搜查。" },
+      rifle: { id: "rifle", name: "猎枪", icon: "spear", origin: "hunter", huntingBonus: 0.25, ammoCost: 1, desc: "狩猎胜率 +25%，失败反伤减半；每次狩猎消耗 1 发弹药。" },
+      shears: { id: "shears", name: "采药剪", icon: "herb", origin: "doctor", desc: "采药多获得 1 份草药，并有机会留下种子。" },
+      fishBasket: { id: "fishBasket", name: "鱼篓", icon: "fish", origin: "fisher", desc: "鲜鱼保鲜 +2 天；钓鱼成功时有机会额外带回 1 条鱼。" },
+      chisel: { id: "chisel", name: "石匠凿", icon: "stone", origin: "stonecutter", desc: "采石 +1；石构类项目推进更省行动点。" },
+      hoe: { id: "hoe", name: "深耕锄", icon: "fruit", origin: "farmer", desc: "采摘额外获得 1 份植物性食物；潮谷种子收获更稳定。" },
+      telescope: { id: "telescope", name: "探险望远镜", icon: "map", origin: "explorer", desc: "搜查/逛逛更容易发现线索或隐藏地点。" },
+      boningKnife: { id: "boningKnife", name: "剔骨刀", icon: "knife", origin: "butcher", desc: "狩猎与处理大猎物时额外获得肉和兽皮。" }
     },
     foragePool: ["spear", "bow", "rod", "knife"],
     survivalPool: ["bandage", "antibiotics", "tent", "waterPack", "rope", "pelt"],
@@ -261,9 +719,11 @@
       antibiotic: { name: "抗生素", icon: "medicine" },
       scrap: { name: "金属零件", icon: "scrap" },
       seed: { name: "种子", icon: "seed" },
-      clay: { name: "陶土", icon: "clay" }
+      clay: { name: "陶土", icon: "clay" },
+      whaleBone: { name: "鲸骨", icon: "whalebone" },
+      ammo: { name: "弹药", icon: "ammo" }
     },
-    resourceOrder: ["wood", "stone", "fiber", "herb", "water", "hide", "bandage", "antibiotic", "scrap", "seed", "clay"],
+    resourceOrder: ["wood", "stone", "fiber", "herb", "water", "hide", "bandage", "antibiotic", "scrap", "seed", "clay", "whaleBone", "ammo"],
 
     materialSources: [
       { name: "木材", icon: "wood", sources: "营地「拾浮木」+1，或直接点击场景里的浮木堆；丛林「砍柴」+2（石斧 +3）；夜里的海漂物资" },
@@ -277,7 +737,10 @@
       { name: "绷带 / 抗生素", icon: "bandage", sources: "生存保障类工具开局携带；旧船事件" },
       { name: "金属零件", icon: "scrap", sources: "礁石滩「逛逛」的旧零件；自动炊事台等设施" },
       { name: "种子", icon: "seed", sources: "丛林「逛逛」的种子；菜圃和研究" },
-      { name: "陶土", icon: "clay", sources: "营地「搜查信息」的湿泥；菜圃和自动炊事台" }
+      { name: "陶土", icon: "clay", sources: "营地「搜查信息」的湿泥；菜圃和自动炊事台" },
+      { name: "鲸骨", icon: "whalebone", sources: "礁石滩「逛逛」的搁浅鲸骨；潮下洞、潮谷交易" },
+      { name: "弹药", icon: "ammo", sources: "退役军人的观察哨、猎人的猎具棚每 10 天制作（消耗金属零件）" },
+      { name: "块茎 / 海藻 / 贝类", icon: "tuber", sources: "鸣溪谷「溪谷采集」；礁石滩「赶海」；潮下洞「潮下潜捞」" }
     ],
 
     itemUses: [
@@ -291,11 +754,13 @@
       { name: "淡水", icon: "water", uses: "每晚必饮 1 份；生火后可煮水补充，也可用于部分草药事件" },
       { name: "金属零件", icon: "scrap", uses: "自动炊事台、科技与后续设施/装备的维修和制作" },
       { name: "种子", icon: "seed", uses: "菜圃、研究（潮谷农法）和后续耐寒种/药圃" },
-      { name: "陶土", icon: "clay", uses: "菜圃、自动炊事台和后续净水/药圃/容器" }
+      { name: "陶土", icon: "clay", uses: "菜圃、自动炊事台和后续净水/药圃/容器" },
+      { name: "鲸骨", icon: "whalebone", uses: "鲸骨工艺、新舟、听潮信标与屿民交易" },
+      { name: "弹药", icon: "ammo", uses: "猎枪每次狩猎消耗 1 发；军用信号枪每次发射消耗 1 发" }
     ],
 
     foods: {
-      shelfLife: { fruit: 4, rawMeat: 2, rawFish: 2, smoked: 6 },
+      shelfLife: { fruit: 4, rawMeat: 2, rawFish: 2, smoked: 6, tuber: 6, seaweed: 4, shellfish: 2 },
       meatGrades: {
         C: { heal: 2, protein: 25, fat: 12, stress: 0 },
         B: { heal: 3, protein: 25, fat: 12, stress: 0 },
@@ -304,6 +769,9 @@
       },
       fruit: { heal: 2, protein: 5, fat: 4, stress: 0 },
       fish: { heal: 3, protein: 25, fat: 12, stress: 0 },
+      tuber: { heal: 3, protein: 8, fat: 10, stress: 0 },
+      seaweed: { heal: 2, protein: 12, fat: 2, stress: 0 },
+      shellfish: { heal: 4, protein: 18, fat: 5, stress: 0 },
       // 鱼种决定基础营养与每尾鱼肉份数；品质再提供份数加成与属性倍率。
       fishSpecies: [
         { id: "whiteStrip", name: "白条", weight: 38, meatQty: 1, heal: 2, protein: 20, fat: 8 },
@@ -334,6 +802,8 @@
       equipSalvage: {
         "fire:flint": 1, "fire:lighter": 2, "fire:matches": 2,
         "tool:axe": 4, "tool:spear": 3, "tool:bow": 6, "tool:rod": 3, "tool:knife": 3, "tool:armor": 4,
+        "tool:signalGun": 5, "tool:rifle": 6, "tool:shears": 3, "tool:fishBasket": 3,
+        "tool:chisel": 4, "tool:hoe": 3, "tool:telescope": 3, "tool:boningKnife": 3,
         "perk:tent": 3, "perk:pelt": 5
       }
     },
@@ -468,6 +938,94 @@
         id: "pelt", name: "缝制皮毯", icon: "hide", group: "装备", target: "perk", perk: "pelt",
         cost: { hide: 3, fiber: 2 }, skill: "crafting",
         effect: "获得皮毯：每夜恢复 2 点体力（可与居所、小帐篷叠加）", once: true
+      },
+      {
+        id: "signalGun", name: "制作军用信号枪", icon: "fire", group: "出身", origin: "soldier",
+        target: "tool", toolId: "signalGun", cost: { wood: 2, scrap: 3, fiber: 2, hide: 1 }, skill: "crafting",
+        effect: "获得军用信号枪：1 AP + 1 弹药，威慑夜袭、推进听潮信标或帮助搜查", once: true
+      },
+      {
+        id: "rifle", name: "制作猎枪", icon: "spear", group: "出身", origin: "hunter",
+        target: "tool", toolId: "rifle", cost: { wood: 3, scrap: 4, fiber: 2, hide: 1 }, skill: "crafting",
+        effect: "获得猎枪：狩猎胜率 +25%，反伤减半；每次狩猎消耗 1 发弹药", once: true
+      },
+      {
+        id: "shears", name: "制作采药剪", icon: "herb", group: "出身", origin: "doctor",
+        target: "tool", toolId: "shears", cost: { wood: 2, stone: 2, fiber: 1, hide: 1 }, skill: "crafting",
+        effect: "获得采药剪：采药额外 +1 草药，并有机会留下种子", once: true
+      },
+      {
+        id: "fishBasket", name: "编织鱼篓", icon: "fish", group: "出身", origin: "fisher",
+        target: "tool", toolId: "fishBasket", cost: { fiber: 4, wood: 2, hide: 1 }, skill: "crafting",
+        effect: "获得鱼篓：鲜鱼保鲜 +2 天；钓鱼成功后有机会额外 +1 条鱼", once: true
+      },
+      {
+        id: "chisel", name: "制作石匠凿", icon: "stone", group: "出身", origin: "stonecutter",
+        target: "tool", toolId: "chisel", cost: { wood: 2, stone: 2, fiber: 1 }, skill: "crafting",
+        effect: "获得石匠凿：采石 +1；石构项目每阶段 AP −1（最低 1）", once: true
+      },
+      {
+        id: "hoe", name: "制作深耕锄", icon: "fruit", group: "出身", origin: "farmer",
+        target: "tool", toolId: "hoe", cost: { wood: 3, stone: 1, fiber: 2 }, skill: "crafting",
+        effect: "获得深耕锄：采摘额外 +1 份植物性食物；潮谷采集更稳定", once: true
+      },
+      {
+        id: "telescope", name: "制作探险望远镜", icon: "map", group: "出身", origin: "explorer",
+        target: "tool", toolId: "telescope", cost: { scrap: 2, fiber: 1, wood: 1 }, skill: "crafting",
+        effect: "获得探险望远镜：搜查/逛逛额外获得本地线索或资源", once: true
+      },
+      {
+        id: "boningKnife", name: "制作剔骨刀", icon: "knife", group: "出身", origin: "butcher",
+        target: "tool", toolId: "boningKnife", cost: { stone: 2, fiber: 2, hide: 2 }, skill: "crafting",
+        effect: "获得剔骨刀：狩猎/屠宰额外获得肉和兽皮", once: true
+      },
+      {
+        id: "observationPost", name: "搭建观察哨", icon: "map", group: "出身", origin: "soldier",
+        target: "building", building: "observationPost", level: 1,
+        cost: { wood: 8, stone: 5, fiber: 3, scrap: 2 }, skill: "building",
+        effect: "每 10 天自动制作 2 发弹药（耗 1 金属零件）；阶段预警与防守加成", once: true
+      },
+      {
+        id: "hunterShed", name: "搭建猎具棚", icon: "trap", group: "出身", origin: "hunter",
+        target: "building", building: "hunterShed", level: 1,
+        cost: { wood: 5, hide: 2, fiber: 3, scrap: 1 }, skill: "building",
+        effect: "每 10 天自动制作 4 发弹药（耗 2 金属零件）；兽皮处理 +1", once: true
+      },
+      {
+        id: "pharmacy", name: "搭建简易药房", icon: "medicine", group: "出身", origin: "doctor",
+        target: "building", building: "pharmacy", level: 1,
+        cost: { wood: 5, stone: 3, fiber: 2, herb: 2 }, skill: "building",
+        effect: "每 10 天自动治疗 1 次疾病/负伤；治疗判定 +1 档", once: true
+      },
+      {
+        id: "tideNet", name: "架设潮汐渔网", icon: "fish", group: "出身", origin: "fisher",
+        target: "building", building: "tideNet", level: 1,
+        cost: { wood: 4, fiber: 8, stone: 1 }, skill: "building",
+        effect: "每天自动捕获 0–3 条鱼，不耗 AP、不计手工钓鱼；可替代渔夫 T1 自动渔网", once: true
+      },
+      {
+        id: "stoneWorkshop", name: "搭建石工坊", icon: "stone", group: "出身", origin: "stonecutter",
+        target: "building", building: "stoneWorkshop", level: 1,
+        cost: { stone: 8, wood: 4, fiber: 2, scrap: 1 }, skill: "building",
+        effect: "每 10 天自动修复 1 处受损设施；设施损伤降低；石构项目 AP −1（最低 1）", once: true
+      },
+      {
+        id: "nursery", name: "搭建育苗棚", icon: "seed", group: "出身", origin: "farmer",
+        target: "building", building: "nursery", level: 1,
+        cost: { wood: 5, clay: 4, seed: 2, fiber: 2 }, skill: "building",
+        effect: "每 10 天额外产出 2 份种子；菜圃收获 +1 档；冬季菜圃保持一半产量", once: true
+      },
+      {
+        id: "surveyStation", name: "搭建测绘站", icon: "map", group: "出身", origin: "explorer",
+        target: "building", building: "surveyStation", level: 1,
+        cost: { wood: 5, stone: 3, scrap: 2, fiber: 2 }, skill: "building",
+        effect: "每 10 天自动标记 1 条未发现的探索线索；搜查/逛逛额外线索", once: true
+      },
+      {
+        id: "smokehouse", name: "搭建熏腌坊", icon: "smoke", group: "出身", origin: "butcher",
+        target: "building", building: "smokehouse", level: 1,
+        cost: { wood: 5, stone: 3, clay: 2, hide: 1 }, skill: "building",
+        effect: "熏/腌保鲜 +50%；每 10 天自动加工 2 份生食；解锁肉食交易", once: true
       }
     ],
 
@@ -476,7 +1034,7 @@
         id: "camp", name: "营地", subtitle: "背风的沙滩", tabHint: "生火 · 煮水 · 拾柴 · 建造 · 搜查",
         scene: "assets/art/scenes/camp.webp",
         desc: "火种与居所所在的地方。生火、煮水、建造与休整都在这里；浮木堆可以直接点击拾柴（+1 木材）。搜查信息能找到陶土与旧时代留下的线索。",
-        actions: ["lightFire", "boil", "pickWood", "craft", "smoke", "rest", "treat", "searchInfo"],
+        actions: ["lightFire", "boil", "pickWood", "craft", "smoke", "rest", "treat", "searchInfo", "signalGun"],
         search: {
           action: "searchInfo",
           fallback: { res: { clay: 1 }, text: "你在营地边的湿泥里挖到 1 份陶土。" }
@@ -507,7 +1065,7 @@
         id: "reef", name: "礁石滩", subtitle: "退潮后的岩岸", tabHint: "钓鱼 · 采石 · 逛逛",
         scene: "assets/art/scenes/reef.webp",
         desc: "海鱼在浅水里游动，石块散落在岸边。需要鱼竿才能钓鱼；采石可获得石材 +1；逛逛会捡到旧零件和海的痕迹。",
-        actions: ["fish", "mine", "wander"],
+        actions: ["fish", "mine", "shoreForage", "wander"],
         search: {
           action: "wander",
           fallback: { res: { scrap: 1 }, text: "你在礁石缝里找到 1 枚旧金属零件。" }
@@ -515,6 +1073,49 @@
         hotspots: [
           { id: "hotspot-fish", type: "action", action: "fish", label: "钓鱼", icon: "fish", x: 43, y: 52 },
           { id: "hotspot-mine", type: "action", action: "mine", label: "采石 +1", icon: "stone", x: 80, y: 65 }
+        ]
+      },
+      {
+        id: "valley", name: "鸣溪谷", subtitle: "潮谷梯田与屿民村落", tabHint: "溪谷采集 · 陶土 · 草药 · 逛逛",
+        scene: "assets/art/scenes/valley.webp", unlockTech: "E1",
+        desc: "丛林尽头的水声越来越近。梯田沿着溪水铺开，吊脚屋前晒着鱼干和药草；潮谷的屿民在这里生活。",
+        actions: ["valleyForage", "valleyClay", "gatherHerb", "wander"],
+        search: {
+          action: "wander",
+          fallback: { res: { seed: 1 }, text: "你在溪边的草丛里又找到 1 份种子。" }
+        },
+        hotspots: [
+          { id: "hotspot-valley-forage", type: "action", action: "valleyForage", label: "溪谷采集", icon: "tuber", x: 28, y: 68 },
+          { id: "hotspot-valley-clay", type: "action", action: "valleyClay", label: "取陶土 +2", icon: "clay", x: 72, y: 73 },
+          { id: "hotspot-valley-wander", type: "action", action: "wander", label: "沿着溪边走", icon: "map", x: 51, y: 43 }
+        ]
+      },
+      {
+        id: "peak", name: "听潮顶", subtitle: "风切的高地与旧观测站", tabHint: "采石 · 遗迹 · 逛逛",
+        scene: "assets/art/scenes/peak.webp", unlockTech: "E2",
+        desc: "风从海面直吹上来，石阵和旧观测站的残墙立在高处。这里能采石、搜查遗迹，也能听见很远的海潮。",
+        actions: ["mine", "wander"],
+        search: {
+          action: "wander",
+          fallback: { res: { scrap: 1 }, text: "你在遗迹的缝里找到 1 枚旧金属零件。" }
+        },
+        hotspots: [
+          { id: "hotspot-peak-mine", type: "action", action: "mine", label: "采石 +1", icon: "stone", x: 25, y: 66 },
+          { id: "hotspot-peak-wander", type: "action", action: "wander", label: "探查遗迹", icon: "map", x: 70, y: 48 }
+        ]
+      },
+      {
+        id: "cave", name: "潮下洞", subtitle: "沉船湾与铁鲸的低鸣", tabHint: "潮下潜捞 · 海藻 · 贝类 · 逛逛",
+        scene: "assets/art/scenes/underwater-cave.webp", unlockTech: "E5",
+        desc: "潮水退进岩洞，海水在洞顶投下摇晃的光。这里能潜捞海藻、贝类和旧金属，也藏着潮门与铁鲸的低鸣。",
+        actions: ["dive", "wander"],
+        search: {
+          action: "wander",
+          fallback: { res: { scrap: 1 }, text: "你在潮痕里找到 1 枚旧金属零件。" }
+        },
+        hotspots: [
+          { id: "hotspot-cave-dive", type: "action", action: "dive", label: "潮下潜捞", icon: "seaweed", x: 42, y: 63 },
+          { id: "hotspot-cave-wander", type: "action", action: "wander", label: "听潮下的声音", icon: "map", x: 72, y: 45 }
         ]
       }
     ],
@@ -535,7 +1136,12 @@
       fish: { id: "fish", name: "钓鱼", icon: "fish", desc: "需要鱼竿。成功获得一尾随机的鱼（白条/鲤鱼/草鱼/鲈鱼/石斑鱼）；鱼种与 C/B/A/S 品质会影响鱼肉份数和每份营养。" },
       mine: { id: "mine", name: "采石", icon: "stone", desc: "收集石材 +1。" },
       searchInfo: { id: "searchInfo", name: "搜查信息", icon: "map", desc: "在营地内外搜查线索：优先触发当地故事，否则找到少量陶土。" },
-      wander: { id: "wander", name: "逛逛", icon: "paw", desc: "在附近逛逛：优先触发当地故事，否则找到少量本地资源。" }
+      wander: { id: "wander", name: "逛逛", icon: "paw", desc: "在附近逛逛：优先触发当地故事，否则找到少量本地资源。" },
+      valleyForage: { id: "valleyForage", name: "溪谷采集", icon: "tuber", desc: "在潮谷的梯田和溪边采集块茎与种子；消耗 1 AP。" },
+      valleyClay: { id: "valleyClay", name: "取陶土", icon: "clay", desc: "沿着溪岸挖取 2 份陶土；消耗 1 AP。" },
+      shoreForage: { id: "shoreForage", name: "赶海", icon: "shellfish", desc: "在退潮的礁石间收集海藻和贝类；消耗 1 AP。" },
+      dive: { id: "dive", name: "潮下潜捞", icon: "seaweed", desc: "潜入潮下洞打捞海藻、贝类和旧金属；有受伤风险，消耗 1 AP。" },
+      signalGun: { id: "signalGun", name: "军用信号枪", icon: "fire", requiresTool: "signalGun", desc: "消耗 1 AP + 1 弹药：威慑下一次夜袭、推进听潮信标或让下一次搜查额外获得线索。" }
     },
 
     events: {
@@ -740,9 +1346,264 @@
             text: "你记下了网的角度、固定点和潮流方向。只要材料够，可以照着做一张新的。"
           }
         ]
+      },
+      s_jungle_trail: {
+        id: "s_jungle_trail", pool: "search", locations: ["jungle"], once: true,
+        kicker: "丛林 · 逛逛", title: "被落叶盖住的小径",
+        image: "assets/art/scenes/jungle.webp",
+        text: "一截倒木后面露出一条被人踩过、又被落叶重新盖住的小径。空气里有湿润的水汽，远处隐约传来水声。",
+        choices: [
+          {
+            id: "follow", title: "沿着小径走一段", tone: "safe",
+            desc: "把倒木旁边的藤蔓拨开，沿着小径走到能听见水声的地方。",
+            preview: "线索「密林小径」 · 线材 +1",
+            effects: { clues: ["jungleTrail"], res: { fiber: 1 } },
+            text: "你记下了这条小径的走向。溪水声就在树影之后，潮谷应该不远。"
+          },
+          {
+            id: "mark", title: "先记下入口", tone: "safe",
+            desc: "在倒木上做一个记号，等准备好再进去。",
+            preview: "线索「密林小径」",
+            effects: { clues: ["jungleTrail"] },
+            text: "你在倒木上刻下记号，记住了这条通往潮谷的小径。"
+          }
+        ]
+      },
+      s_reef_dredge: {
+        id: "s_reef_dredge", pool: "search", locations: ["reef"], once: true,
+        kicker: "礁石滩 · 逛逛", title: "旧船下的打捞钩",
+        image: "assets/art/scenes/reef.webp",
+        text: "旧船的阴影里卡着一件带倒钩的旧工具，柄已经被海水泡得像石头，钩尖却还完整。",
+        choices: [
+          {
+            id: "study", title: "带回研究它的结构", tone: "safe",
+            desc: "把打捞钩残件带回营地，看看能不能照着做一把。",
+            preview: "线索「打捞钩残件」 · 金属零件 +1",
+            effects: { clues: ["dredgeHook"], res: { scrap: 1 } },
+            text: "你摸清了倒钩和绳结的受力方式。只要找到足够的金属和线材，就能做一把新的。"
+          },
+          {
+            id: "leave", title: "先留在原处", tone: "safe",
+            desc: "记住旧船和打捞钩的位置，等需要时再回来。",
+            preview: "线索「打捞钩残件」",
+            effects: { clues: ["dredgeHook"] },
+            text: "你把旧船的位置和潮位记在心里。下次退潮时，可以带上工具来取。"
+          }
+        ]
+      },
+      s_reef_strand: {
+        id: "s_reef_strand", pool: "search", locations: ["reef"], once: true,
+        kicker: "礁石滩 · 逛逛", title: "潮水送来的鲸骨",
+        image: "assets/art/scenes/reef.webp",
+        text: "一大段鲸骨搁浅在礁石背风的一面，骨面被潮水磨得发白。海浪已经把它推得很远，显然不是今天才漂来的。",
+        choices: [
+          {
+            id: "take", title: "带回两大段鲸骨", tone: "safe",
+            desc: "把能搬动的鲸骨带回营地，也许能做成工具或船的材料。",
+            preview: "鲸骨 +2",
+            effects: { res: { whaleBone: 2 } },
+            text: "你分两次把鲸骨拖回营地。它们很重，但骨纹细密，应该能派上大用场。"
+          },
+          {
+            id: "small", title: "只取一小段", tone: "safe",
+            desc: "只带走一段鲸骨，剩下的留给潮水和岛上的生灵。",
+            preview: "鲸骨 +1",
+            effects: { res: { whaleBone: 1 } },
+            text: "你只取了一小段鲸骨。剩下的骨头在潮水里慢慢起伏，像还在呼吸。"
+          }
+        ]
+      },
+      s_valley_climb: {
+        id: "s_valley_climb", pool: "search", locations: ["valley"], once: true,
+        kicker: "鸣溪谷 · 逛逛", title: "通往听潮顶的山道",
+        image: "assets/art/scenes/valley.webp",
+        text: "梯田尽头有一条被藤蔓掩盖的石阶，沿着山壁往上，风里有明显的潮气。",
+        choices: [
+          {
+            id: "climb", title: "记下山道的起点", tone: "safe",
+            desc: "记下石阶的位置和固定点，回去准备登山绳。",
+            preview: "线索「溪谷山道」",
+            effects: { clues: ["valleyClimb"] },
+            text: "你在石阶口系了一段醒目的纤维。听潮顶应该就在这条山道上面。"
+          },
+          {
+            id: "herbs", title: "先看看山道旁的草药", tone: "safe",
+            desc: "山道边有几株能用的草药，顺手采下。",
+            preview: "线索「溪谷山道」 · 草药 +1",
+            effects: { clues: ["valleyClimb"], res: { herb: 1 } },
+            text: "你采下几株草药，也记住了石阶的起点。回去可以开始准备登山绳了。"
+          }
+        ]
+      },
+      s_native_first: {
+        id: "s_native_first", pool: "search", locations: ["valley"], once: true,
+        kicker: "鸣溪谷 · 潮谷", title: "梯田边的守潮人",
+        image: "assets/art/scenes/valley.webp",
+        text: "吊脚屋前，几个人停下了手里的活。一个背着药篓的年长女人抬眼看你，旁边的年轻观潮者放下了手里的贝壳。他们没拿武器，但也没有让路。",
+        choices: [
+          {
+            id: "wave", title: "放下工具，先挥手", tone: "safe",
+            desc: "你把手里的东西放在地上，空出手来向他们致意。",
+            preview: "与屿民初次接触 · 关系 +10",
+            effects: { nativeFlags: { contact: true }, nativeRelation: 10 },
+            text: "年长的女人点了点头。她没有笑，但往旁边让了半步——潮谷第一次没有把你当成一阵风。"
+          },
+          {
+            id: "wait", title: "停在原地，等对方先开口", tone: "safe",
+            desc: "不靠近，也不退走，等他们决定怎么对待你。",
+            preview: "与屿民初次接触 · 关系 +5",
+            effects: { nativeFlags: { contact: true }, nativeRelation: 5 },
+            text: "你们隔着几步远互相打量。年轻观潮者先开了口，说了几个你听不懂的音节。"
+          },
+          {
+            id: "takeBone", title: "趁他们不备，拿走一段鲸骨", tone: "risky",
+            desc: "你看见屋檐下晾着一段鲸骨，决定先拿走再说。",
+            preview: "鲸骨 +1 · 关系 −20 · 冲突",
+            effects: { nativeFlags: { contact: true, conflict: true }, nativeRelation: -20, res: { whaleBone: 1 } },
+            text: "你抓起飞快地退开。身后传来愤怒的喊声——他们记住了你的脸。"
+          }
+        ]
+      },
+      s_peak_ruins: {
+        id: "s_peak_ruins", pool: "search", locations: ["peak"], once: true,
+        kicker: "听潮顶 · 逛逛", title: "旧观测站",
+        image: "assets/art/scenes/peak.webp",
+        text: "风化的石墙后面露出一间半塌的观测站。墙上还挂着被雨泡过的纸，桌面只剩下一只空了的电池盒。",
+        choices: [
+          {
+            id: "read", title: "翻看残存的记录", tone: "safe",
+            desc: "把还能辨认的纸页和刻痕读一遍，记下电台的频率与潮汐记录。",
+            preview: "线索「旧观测站记录」",
+            effects: { clues: ["oldStation"] },
+            text: "你记下了电台的频率和一段潮汐记录。这些纸虽然烂了大半，却还留着旧时代的声音。"
+          },
+          {
+            id: "salvage", title: "带走还能用的金属", tone: "safe",
+            desc: "桌脚和仪器外壳上还有几块没锈透的金属。",
+            preview: "线索「旧观测站记录」 · 金属零件 +1",
+            effects: { clues: ["oldStation"], res: { scrap: 1 } },
+            text: "你拆下几块金属，也把能看清的记录记在了心里。"
+          }
+        ]
+      },
+      s_cave_tide: {
+        id: "s_cave_tide", pool: "search", locations: ["cave"], once: true,
+        kicker: "潮下洞 · 逛逛", title: "潮门下的钟声",
+        image: "assets/art/scenes/underwater-cave.webp",
+        text: "你在洞顶的水声里听见一个不属于潮汐的低频回响，像一口沉在水底的钟。石壁上有一道被磨得很圆的凹槽，潮水正从那里进出。",
+        choices: [
+          {
+            id: "listen", title: "把耳朵贴近石壁", tone: "safe",
+            desc: "记住潮水的节奏和石壁后的回声，回去对照屿民的传说。",
+            preview: "线索「潮门传说」",
+            effects: { clues: ["tideGateLegend"] },
+            text: "那不是普通的潮声。你记住了那段节奏，也记住了石壁后那种像心跳一样的回响。"
+          },
+          {
+            id: "bone", title: "从潮沟里带回一块鲸骨", tone: "safe",
+            desc: "潮沟里卡着一小块鲸骨，已经磨得没有棱角。",
+            preview: "线索「潮门传说」 · 鲸骨 +1",
+            effects: { clues: ["tideGateLegend"], res: { whaleBone: 1 } },
+            text: "你把鲸骨收好。它也许是从潮门另一侧被冲进来的。"
+          }
+        ]
+      },
+      p_campauto_final: {
+        id: "p_campauto_final", pool: "project", once: true,
+        kicker: "项目 · 营地自动化", title: "营地自己运转起来了",
+        image: "assets/art/scenes/camp.webp",
+        text: "水从集雨器滴进容器，渔网在潮水里轻轻起伏，菜圃和炊事台把日常的琐事接了过去。你终于可以腾出手来做别的事。",
+        choices: [
+          {
+            id: "check", title: "检查每一个角落", tone: "safe",
+            desc: "确认每处接头都牢靠，再在日志上写下这一笔。",
+            preview: "营地自动化项目完成",
+            effects: { flags: { campAutomationVerified: true } },
+            text: "每一条管线、每一处绳结都经得起一夜的风。你在日志上写下：营地自动化完成。"
+          }
+        ]
+      },
+      p_beacon_response: {
+        id: "p_beacon_response", pool: "project", once: true,
+        kicker: "项目 · 听潮信标", title: "海上的回声",
+        image: "assets/art/scenes/peak.webp",
+        text: "电台里传来一段很轻的杂音，随后是断续的人声。他们听见了，正在确认你的方位。",
+        choices: [
+          {
+            id: "reply", title: "回应呼号", tone: "safe",
+            desc: "按照旧军用手册里的格式回应，告诉他们岛上还有幸存者。",
+            preview: "信号回应已记录",
+            effects: { flags: { beaconAnswered: true } },
+            text: "你重复了一遍呼号。杂音里传来一个短促的确认，然后对方开始询问潮位。"
+          },
+          {
+            id: "listen", title: "先记下频率", tone: "safe",
+            desc: "不急着暴露位置，先把对方使用的频率和潮位记下来。",
+            preview: "信号回应已记录",
+            effects: { flags: { beaconAnswered: true } },
+            text: "你在日志里记下频率、潮位与响应的间隔。下一次联络，你会准备得更充分。"
+          }
+        ]
+      },
+      p_newboat_voyage: {
+        id: "p_newboat_voyage", pool: "project", once: true,
+        kicker: "项目 · 新舟", title: "潮门试航",
+        image: "assets/art/scenes/reef.webp",
+        text: "新舟离开礁石滩，船底擦过潮门的水线。它没有散架，也没有被潮水推回去，只是静静地浮在水面上，像在等你决定。",
+        choices: [
+          {
+            id: "back", title: "先把它拖回岸边", tone: "safe",
+            desc: "记下这次试航的潮位，再回来准备下一次。",
+            preview: "新舟试航完成",
+            effects: { flags: { newboatTrialDone: true } },
+            text: "你把船拖回礁石滩，把潮位和风向写进海图。它已经能浮起来，接下来只是时间和准备。"
+          },
+          {
+            id: "sail", title: "沿着潮线再走一段", tone: "risky",
+            desc: "你握紧桨，让新舟顺着潮水多走了一小段。",
+            preview: "新舟试航完成 · 风险",
+            effects: { flags: { newboatTrialDone: true } },
+            text: "艇首稳稳切开水面。远处传来大陆方向的浪声，但你没有再往前。"
+          }
+        ]
+      },
+      p_tidepact_final: {
+        id: "p_tidepact_final", pool: "project", once: true,
+        kicker: "项目 · 潮汐之约", title: "归潮之约",
+        image: "assets/art/scenes/peak.webp",
+        text: "听潮台上，屿民把贝壳和鲸骨摆成一圈。年长的守潮人把一块刻着潮纹的木牌放在你手里。",
+        choices: [
+          {
+            id: "seal", title: "把名字刻在听潮台", tone: "safe",
+            desc: "在石阵的一角刻下你的名字，也接受归潮之约。",
+            preview: "屿民联盟成立",
+            effects: { flags: { pactSealed: true } },
+            text: "石屑落在脚边。名字刻进石阵的那一刻，你听见潮谷的方向传来一阵很远的号角声。"
+          }
+        ]
+      },
+      p_ironwhale_awake: {
+        id: "p_ironwhale_awake", pool: "project", once: true,
+        kicker: "项目 · 铁鲸", title: "铁鲸醒来",
+        image: "assets/art/scenes/underwater-cave.webp",
+        text: "低鸣从洞底升起，金属外壳上浮起一层细密的气泡。那只沉在水下的铁鲸，第一次随着你的操作转动了它的鳍。",
+        choices: [
+          {
+            id: "dive", title: "握紧操纵杆", tone: "risky",
+            desc: "再下潜一寸，确认它真的能带你穿过潮门。",
+            preview: "铁鲸试潜完成",
+            effects: { flags: { ironWhaleAwake: true } },
+            text: "水流从舱壁两侧滑过。你看见潮门的轮廓在灯光里展开，又慢慢退远。"
+          }
+        ]
       }
     }
   };
+
+  // P2：出身专属配方在第 2 天起开放（设计稿 6.9）。
+  for (const recipe of Object.values(DATA.recipes)) {
+    if (recipe.origin && recipe.minDay === undefined) recipe.minDay = 2;
+  }
 
   if (typeof module === "object" && module.exports) module.exports = DATA;
   root.GAME_DATA = DATA;

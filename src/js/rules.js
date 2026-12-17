@@ -73,7 +73,19 @@
     }
     return best;
   }
-  function hasAnyWeapon(state) { return getWeaponBonus(state) > 0; }
+  function getHuntWeaponInfo(state) {
+    let best = { id: null, bonus: 0, ammoCost: 0, def: null };
+    for (const [id, def] of Object.entries(D.tools)) {
+      if (!hasTool(state, id)) continue;
+      const bonus = def.huntingBonus !== undefined ? def.huntingBonus : (def.weaponBonus || 0);
+      if (bonus <= 0) continue;
+      if (def.ammoCost && (state.res.ammo || 0) < def.ammoCost) continue;
+      if (bonus > best.bonus + EPS) best = { id, bonus, ammoCost: def.ammoCost || 0, def };
+    }
+    if (best.id && state.tech && state.tech["O-HUN"]) best.bonus += 0.05;
+    return best;
+  }
+  function hasAnyWeapon(state) { return !!getHuntWeaponInfo(state).id; }
   function getCombatTierValue(state) { return D.tiers[getOrigin(state).combat] || D.tiers.C; }
 
   function shiftTier(tier, n) {
@@ -138,6 +150,8 @@
         level: req.level,
         current: getBuildingLevel(state, req.building)
       }))
+      .filter(req => !(req.building === "autoNet" && state.originId === "fisher"
+        && getBuildingLevel(state, "tideNet") >= req.level))
       .filter(req => req.current < req.level);
   }
   function isT1Complete(state) {
@@ -169,6 +183,84 @@
         goalReached: !!stage.goalReached
       } : null
     };
+  }
+  function isLocationUnlocked(state, locationId) {
+    const loc = D.locations.find(l => l.id === locationId);
+    if (!loc) return false;
+    if (!loc.unlockTech) return true;
+    return !!(state.tech && state.tech[loc.unlockTech]);
+  }
+  function getAvailableLocations(state) {
+    return D.locations.filter(loc => isLocationUnlocked(state, loc.id));
+  }
+  function getRequirementReason(state, req) {
+    if (!req) return "";
+    if (req.origin && state.originId !== req.origin) {
+      const def = D.origins.find(o => o.id === req.origin);
+      return `需要出身：${def ? def.name : req.origin}`;
+    }
+    const requiredTech = req.requiresTech !== undefined ? req.requiresTech : req.tech;
+    if (requiredTech) {
+      const missing = [].concat(requiredTech).filter(id => !(state.tech && state.tech[id]));
+      if (missing.length) return `需要先研究：${missing.map(id => (D.tech[id] && D.tech[id].name) || id).join("、")}`;
+    }
+    const requiredClues = req.requiresClues !== undefined ? req.requiresClues : req.clues;
+    if (requiredClues) {
+      const missing = [].concat(requiredClues).filter(id => !(state.clues && state.clues[id]));
+      if (missing.length) return `缺少线索：${missing.map(id => (D.clues[id] && D.clues[id].name) || id).join("、")}`;
+    }
+    const requiredBuildings = req.requiresBuildings !== undefined ? req.requiresBuildings : req.buildings;
+    if (requiredBuildings) {
+      for (const [id, level] of Object.entries(requiredBuildings)) {
+        if (getBuildingLevel(state, id) < level) {
+          return `需要 ${(D.buildings[id] && D.buildings[id].name) || id} Lv${level}`;
+        }
+      }
+    }
+    const requiredFlags = req.requiresFlags !== undefined ? req.requiresFlags : req.flags;
+    if (requiredFlags) {
+      for (const [key, value] of Object.entries(requiredFlags)) {
+        if ((state.flags && state.flags[key]) !== value) return `需要事件条件：${key}`;
+      }
+    }
+    if (req.requiresNativeFlags) {
+      for (const [key, value] of Object.entries(req.requiresNativeFlags)) {
+        if ((state.nativeFlags && state.nativeFlags[key]) !== value) return `需要屿民关系条件：${key}`;
+      }
+    }
+    if (req.requiresNativeRelationMin !== undefined && (state.nativeRelation || 0) < req.requiresNativeRelationMin) {
+      return `屿民关系不足（需要 ${req.requiresNativeRelationMin}）`;
+    }
+    if (req.requiresLocations) {
+      for (const id of [].concat(req.requiresLocations)) {
+        if (!isLocationUnlocked(state, id)) {
+          const loc = D.locations.find(l => l.id === id);
+          return `需要先发现：${loc ? loc.name : id}`;
+        }
+      }
+    }
+    if (req.requiresCounter) {
+      for (const [key, value] of Object.entries(req.requiresCounter)) {
+        if ((state.counters && state.counters[key] || 0) < value) {
+          const label = key === "manualFishing" ? "手工钓鱼" : key;
+          return `${label}需要达到 ${value}`;
+        }
+      }
+    }
+    if (req.requiresTraps !== undefined && (state.traps || 0) < req.requiresTraps) {
+      return `需要至少 ${req.requiresTraps} 个陷阱`;
+    }
+    const phase = req.requiresPhase !== undefined ? req.requiresPhase : req.phase;
+    if (phase && (state.phase || "startup") !== phase) {
+      return phase === "automation" ? "需要进入自动化阶段" : "当前阶段不符";
+    }
+    if (req.season) {
+      const seasons = [].concat(req.season);
+      if (!seasons.includes(state.season)) return "当前季节不符";
+    }
+    if (req.dayMin !== undefined && state.day < req.dayMin) return `需要第 ${req.dayMin} 天以后`;
+    if (req.dayMax !== undefined && state.day > req.dayMax) return `已经超过第 ${req.dayMax} 天`;
+    return "";
   }
   function advanceStageClock(state) {
     if (state.phase !== "automation" || !state.stage) return;
@@ -220,9 +312,10 @@
     const fishBase = getBuildingLevelData(state, "autoNet").autoFish || 0;
     const plantBase = getBuildingLevelData(state, "garden").autoPlant || 0;
     const autoCooking = !!getBuildingLevelData(state, "autoCook").autoCooking;
-    const waterWanted = waterPerNight * days;
+    const waterWanted = waterPerNight * days + (state.tech && state.tech.S4 ? days : 0);
     const fishWanted = Math.round(fishBase * days / stageDays);
-    const plantWanted = Math.round(plantBase * days / stageDays);
+    let plantWanted = Math.round(plantBase * days / stageDays * (state.tech && state.tech["O-FARM"] ? 1.25 : 1));
+    if (getBuildingLevel(state, "nursery") >= 1) plantWanted = Math.round(plantWanted * 1.25);
 
     const waterAdded = addRes(state, "water", waterWanted);
     if (waterWanted > 0) {
@@ -253,8 +346,111 @@
       if (plantAdded < plantWanted) lines.push("背包已满，多出的收成没能带回");
       push("fruit", "自动菜圃", `菜圃在 ${days} 天里收成了 ${plantWanted} 份植物性食物。`, lines, "good");
     }
+    if (state.tech && state.tech.S5) {
+      const herbWanted = Math.max(0, Math.round(3 * days / stageDays));
+      if (herbWanted > 0) {
+        const herbAdded = addRes(state, "herb", herbWanted);
+        push("herb", "潮谷药圃", `药圃在 ${days} 天里长出了 ${herbWanted} 份草药。`, [
+          `草药 +${herbAdded}`, herbAdded < herbWanted ? "背包已满，多出的草药没能带回" : null
+        ], "good");
+      }
+    }
+    if (state.tech && state.tech.S7) {
+      const cycles = Math.max(0, Math.round(days / stageDays));
+      if (cycles > 0) {
+        const wanted = { wood: 2 * cycles, fiber: 1 * cycles, clay: 1 * cycles };
+        const lines = [];
+        for (const [key, n] of Object.entries(wanted)) {
+          const added = addRes(state, key, n);
+          lines.push(`${D.resources[key].name} +${added}`);
+        }
+        push("craft", "自动工坊", "自动工坊在阶段里整理出了一些基础材料。", lines, "good");
+      }
+    }
+    const tide = addTideNetCatches(state, days, autoCooking);
+    if (tide.wanted > 0 || getBuildingLevel(state, "tideNet") >= 1) {
+      if (tide.wanted > 0) {
+        push("fish", "潮汐渔网", `潮汐渔网在 ${days} 天里捕到了 ${tide.wanted} 份渔获。`, [
+          `${tide.species.name} ×${tide.added}（B 级）`,
+          tide.added < tide.wanted ? "背包已满，多出的渔获没能带回" : null
+        ], "good");
+      }
+    }
+    for (const id of ["observationPost", "hunterShed"]) {
+      const data = getBuildingLevelData(state, id);
+      if (!data || !data.ammoPerStage) continue;
+      const wanted = Math.round(data.ammoPerStage * days / stageDays);
+      if (wanted <= 0) continue;
+      const scrapCost = Math.max(0, Math.round((data.ammoScrapCost || 0) * days / stageDays));
+      const name = D.buildings[id].name;
+      if ((state.res.scrap || 0) >= scrapCost) {
+        state.res.scrap -= scrapCost;
+        const added = addRes(state, "ammo", wanted);
+        push("supply", name, `${name}制作了 ${wanted} 发弹药。`, [
+          `弹药 +${added}`, scrapCost > 0 ? `金属零件 −${scrapCost}` : null
+        ], "good");
+      } else {
+        push("warning", name, `${name}缺少金属零件，这个阶段没有制作弹药。`, [], "bad");
+      }
+    }
+    if (getBuildingLevel(state, "observationPost") >= 1) {
+      push("map", "观察哨", "观察哨在阶段开始前记录了潮位和风向，下一阶段的威胁预警已经准备好。", [], "neutral");
+    }
+    const nurseryData = getBuildingLevelData(state, "nursery");
+    if (nurseryData && nurseryData.seedPerStage) {
+      const wanted = Math.max(0, Math.round(nurseryData.seedPerStage * days / stageDays));
+      if (wanted > 0) {
+        const added = addRes(state, "seed", wanted);
+        push("seed", "育苗棚", `育苗棚在 ${days} 天里留下了 ${wanted} 份种子。`, [
+          `种子 +${added}`, added < wanted ? "背包已满，部分种子没能带回" : null
+        ], "good");
+      }
+    }
+    if (getBuildingLevel(state, "surveyStation") >= 1) {
+      const clueId = grantSearchBonusClue(state);
+      if (clueId) {
+        push("map", "测绘站", "测绘站把旧图和现场地形对了一遍，标出了一条新线索。", [
+          `线索：${D.clues[clueId] ? D.clues[clueId].name : clueId}`
+        ], "good");
+      } else {
+        push("map", "测绘站", "测绘站更新了海图，但附近暂时没有新的线索。", [], "neutral");
+      }
+    }
+    if (getBuildingLevel(state, "stoneWorkshop") >= 1 && state.damagedBuildings) {
+      const damaged = Object.keys(state.damagedBuildings).find(id => state.damagedBuildings[id]);
+      if (damaged) {
+        delete state.damagedBuildings[damaged];
+        push("stone", "石工坊", `石工坊修复了受损的${D.buildings[damaged] ? D.buildings[damaged].name : damaged}。`, [
+          "自动修复 1 处设施"
+        ], "good");
+      }
+    }
+    if (getBuildingLevel(state, "pharmacy") >= 1) {
+      let cured = false;
+      if (state.status.sickness && (state.res.herb || 0) >= 1) {
+        state.res.herb -= 1;
+        state.status.sickness = null;
+        cured = true;
+        push("medicine", "简易药房", "简易药房按方煎了药，替你治好了这一阶段的病。", ["草药 −1", "疾病痊愈"], "good");
+      } else if (state.status.injury && ((state.res.bandage || 0) >= 1 || (state.res.herb || 0) >= 1)) {
+        const useBandage = (state.res.bandage || 0) >= 1;
+        if (useBandage) state.res.bandage -= 1; else state.res.herb -= 1;
+        state.status.injury = null;
+        cured = true;
+        push("medicine", "简易药房", "简易药房替你处理了伤口。", [useBandage ? "绷带 −1" : "草药 −1", "负伤痊愈"], "good");
+      }
+    }
+    if (getBuildingLevel(state, "smokehouse") >= 1) {
+      const wanted = Math.max(0, Math.round(2 * days / stageDays));
+      const converted = convertRawToSmoked(state, wanted);
+      if (converted > 0) {
+        push("smoke", "熏腌坊", `熏腌坊自动处理了 ${converted} 份生食。`, [
+          `生食 → 熏食 ${converted} 份`, `保鲜 ${getSmokedShelfLife(state)} 天`
+        ], "good");
+      }
+    }
     if (autoCooking) {
-      const raw = state.foods.filter(f => f.count > 0 && f.preserve === "raw" && (f.kind === "meat" || f.kind === "fish"));
+      const raw = state.foods.filter(f => f.count > 0 && f.preserve === "raw" && isFleshKind(f.kind));
       let converted = 0;
       for (const f of raw) {
         converted += f.count;
@@ -345,7 +541,63 @@
     return { ok: true, phase: "stage", stage: completed, nextStage: state.stage, steps, over: state.over || null };
   }
   function getSmokedShelfLife(state) {
-    return getBuildingLevelData(state, "smokeRack").smokeDays || D.foods.shelfLife.smoked;
+    let days = getBuildingLevelData(state, "smokeRack").smokeDays || D.foods.shelfLife.smoked;
+    if (state.tech && state.tech["O-BUT"]) days += 2;
+    if (getBuildingLevel(state, "smokehouse") >= 1) days = Math.ceil(days * 1.5);
+    return days;
+  }
+  function damageBuilding(state, buildingId) {
+    if (!D.buildings[buildingId] || getBuildingLevel(state, buildingId) <= 0) return false;
+    if (!state.damagedBuildings) state.damagedBuildings = {};
+    if (state.damagedBuildings[buildingId]) return false;
+    state.damagedBuildings[buildingId] = true;
+    return true;
+  }
+  function rollTideNetCatches(state, days) {
+    const data = getBuildingLevelData(state, "tideNet");
+    if (!data || !(data.dailyFishMax > 0)) return 0;
+    let total = 0;
+    for (let d = 0; d < days; d++) {
+      const weights = [15, 35, 30, 20];
+      total += weightedSample(state, [0, 1, 2, 3], 1, n => weights[n] || 0)[0] || 0;
+    }
+    return total;
+  }
+  function addTideNetCatches(state, days, autoCooking) {
+    const wanted = rollTideNetCatches(state, days);
+    if (wanted <= 0) return { wanted: 0, added: 0, species: D.foods.fishSpecies[0] };
+    const species = D.foods.fishSpecies[0];
+    const added = addFoodStack(state, {
+      kind: "fish", species: species.id, label: species.name, grade: "B",
+      preserve: autoCooking ? "smoked" : "raw", count: wanted,
+      acquiredDay: state.day,
+      shelfLife: autoCooking ? getSmokedShelfLife(state) : D.foods.shelfLife.rawFish
+    });
+    return { wanted, added, species };
+  }
+  function convertRawToSmoked(state, limit) {
+    let remaining = limit;
+    let converted = 0;
+    for (const f of (state.foods || []).slice()) {
+      if (remaining <= 0) break;
+      if (f.count <= 0 || f.preserve !== "raw" || !isFleshKind(f.kind)) continue;
+      const take = Math.min(f.count, remaining);
+      if (take === f.count) {
+        f.preserve = "smoked";
+        f.shelfLife = getSmokedShelfLife(state);
+        f.acquiredDay = state.day;
+      } else {
+        f.count -= take;
+        addFoodStack(state, {
+          kind: f.kind, species: f.species, label: f.label, grade: f.grade,
+          preserve: "smoked", count: take, acquiredDay: state.day,
+          shelfLife: getSmokedShelfLife(state)
+        });
+      }
+      converted += take;
+      remaining -= take;
+    }
+    return converted;
   }
   function getInventoryCap(state) {
     return M.inventoryBase + (getBuildingLevelData(state, "warehouse").capacityBonus || 0);
@@ -381,7 +633,7 @@
     stack.count -= n;
     if (stack.count <= 0) state.foods = state.foods.filter(f => f.id !== foodId);
     log(state, `丢弃了 ${n} 份${name}。`, "neutral");
-    return { ok: true, kind: "food", key: `food:${foodId}`, count: n, name, icon: stack.kind === "fruit" ? "fruit" : stack.kind === "fish" ? "fish" : "meat", lines: [`${name} −${n}`, `腾出 ${n} 格`] };
+    return { ok: true, kind: "food", key: `food:${foodId}`, count: n, name, icon: foodIconForKind(stack.kind), lines: [`${name} −${n}`, `腾出 ${n} 格`] };
   }
   function getRouletteEquipDef(equipType, id) {
     const base = equipType === "fire" ? D.fireTools[id]
@@ -462,7 +714,7 @@
         const remaining = have - (claims[claimKey] || 0);
         if (!stack || count > remaining) return { ok: false, text: "投入的食物数量不足。" };
         claims[claimKey] = (claims[claimKey] || 0) + count;
-        snapshots.push({ kind: "food", id, count, name: foodName(stack), icon: stack.kind === "fruit" ? "fruit" : stack.kind === "fish" ? "fish" : "meat", stack: { ...stack } });
+        snapshots.push({ kind: "food", id, count, name: foodName(stack), icon: foodIconForKind(stack.kind), stack: { ...stack } });
         totalCount += count;
       } else if (raw.kind === "equip") {
         const equipType = raw.equipType;
@@ -622,7 +874,15 @@
   function shelfLifeFor(kind, preserve) {
     if (kind === "fruit") return D.foods.shelfLife.fruit;
     if (preserve === "smoked") return D.foods.shelfLife.smoked;
+    if (kind === "tuber") return D.foods.shelfLife.tuber;
+    if (kind === "seaweed") return D.foods.shelfLife.seaweed;
+    if (kind === "shellfish") return D.foods.shelfLife.shellfish;
     return kind === "fish" ? D.foods.shelfLife.rawFish : D.foods.shelfLife.rawMeat;
+  }
+  function isFleshKind(kind) { return kind === "meat" || kind === "fish" || kind === "shellfish"; }
+  function foodIconForKind(kind) {
+    if (["fruit", "tuber", "seaweed", "shellfish", "fish"].includes(kind)) return kind;
+    return "meat";
   }
   function addFoodStack(state, opts) {
     let count = Math.max(0, Math.floor(Number(opts.count) || 0));
@@ -664,8 +924,8 @@
     };
   }
   function getFoodValues(stack) {
-    if (stack.kind === "fruit") return Object.assign({}, D.foods.fruit);
     if (stack.kind === "fish") return stack.species ? getFishValues(stack.species, stack.grade) : Object.assign({}, D.foods.fish);
+    if (D.foods[stack.kind]) return Object.assign({}, D.foods[stack.kind]);
     return Object.assign({ protein: 25 }, D.foods.meatGrades[stack.grade] || D.foods.meatGrades.C);
   }
   function rollFishCatch(state) {
@@ -676,7 +936,7 @@
   }
   function getMealPreview(state, stack) {
     const vals = getFoodValues(stack);
-    const isFlesh = stack.kind === "meat" || stack.kind === "fish";
+    const isFlesh = isFleshKind(stack.kind);
     const willCook = isFlesh && stack.preserve === "raw" && !!state.fire;
     const rawRisk = isFlesh && stack.preserve === "raw" && !state.fire && !state.status.sickness ? M.rawFoodSickness : 0;
     const mal = isMalnourished(state);
@@ -690,7 +950,7 @@
     return {
       id: stack.id, name: foodName(stack), kind: stack.kind, grade: stack.grade,
       preserve: stack.preserve, count: stack.count,
-      icon: stack.kind === "fruit" ? "fruit" : stack.kind === "fish" ? "fish" : "meat",
+      icon: foodIconForKind(stack.kind),
       daysLeft: foodDaysLeft(state, stack), healBase: vals.heal, heal, healHalved: mal,
       protein: vals.protein, fat: vals.fat, stress: vals.stress || 0,
       rawRisk, methodLabel, cooked: !isFlesh || willCook || stack.preserve === "smoked"
@@ -703,7 +963,7 @@
       .sort((a, b) => a.daysLeft - b.daysLeft || a.id - b.id);
   }
   function getRawFoodCount(state) {
-    return state.foods.filter(f => f.preserve === "raw" && (f.kind === "meat" || f.kind === "fish"))
+    return state.foods.filter(f => f.preserve === "raw" && isFleshKind(f.kind))
       .reduce((sum, f) => sum + f.count, 0);
   }
 
@@ -749,6 +1009,12 @@
       tools: {},
       tech: {},
       clues: {},
+      projects: Object.fromEntries(Object.keys(D.projects || {}).map(id => [id, 0])),
+      nativeRelation: 0,
+      nativeFlags: { contact: false, trade: false, taught: false, commune: false, conflict: false, reconciled: false, alliance: false },
+      nativeNpc: Object.fromEntries(Object.keys((D.native && D.native.npcs) || {}).map(id => [id, { trades: {}, taught: false }])),
+      counters: { manualFishing: 0 },
+      damagedBuildings: {},
       fire: false,
       tent: false,
       pelt: false,
@@ -761,7 +1027,7 @@
       buildingLevels: Object.fromEntries(Object.keys(D.buildings).filter(id => id !== "shelter").map(id => [id, 0])),
       res: {
         wood: M.startingWood, stone: 0, fiber: 0, herb: 0, water: 0,
-        hide: 0, bandage: 0, antibiotic: 0, scrap: 0, seed: 0, clay: 0
+        hide: 0, bandage: 0, antibiotic: 0, scrap: 0, seed: 0, clay: 0, whaleBone: 0, ammo: 0
       },
       foods: [],
       nextFoodId: 1,
@@ -865,6 +1131,24 @@
     for (const id of Object.keys(D.resources)) {
       if (st.res[id] === undefined) st.res[id] = 0;
     }
+    if (!st.projects || typeof st.projects !== "object") st.projects = {};
+    for (const id of Object.keys(D.projects || {})) {
+      if (!Number.isFinite(Number(st.projects[id])) || Number(st.projects[id]) < 0) st.projects[id] = 0;
+    }
+    if (!Number.isFinite(Number(st.nativeRelation))) st.nativeRelation = 0;
+    if (!st.nativeFlags || typeof st.nativeFlags !== "object") st.nativeFlags = {};
+    for (const key of ["contact", "trade", "taught", "commune", "conflict", "reconciled", "alliance"]) {
+      if (st.nativeFlags[key] === undefined) st.nativeFlags[key] = false;
+    }
+    if (!st.nativeNpc || typeof st.nativeNpc !== "object") st.nativeNpc = {};
+    for (const id of Object.keys((D.native && D.native.npcs) || {})) {
+      if (!st.nativeNpc[id] || typeof st.nativeNpc[id] !== "object") st.nativeNpc[id] = { trades: {}, taught: false };
+      if (!st.nativeNpc[id].trades || typeof st.nativeNpc[id].trades !== "object") st.nativeNpc[id].trades = {};
+      if (st.nativeNpc[id].taught === undefined) st.nativeNpc[id].taught = false;
+    }
+    if (!st.counters || typeof st.counters !== "object") st.counters = {};
+    if (st.counters.manualFishing === undefined) st.counters.manualFishing = 0;
+    if (!st.damagedBuildings || typeof st.damagedBuildings !== "object") st.damagedBuildings = {};
 
     st.version = M.saveVersion;
     return st;
@@ -879,6 +1163,7 @@
   function getHerbChance(state) { return getGatherChance(state); }
   function getFishChance(state) {
     let p = 0.50 + (getOrigin(state).fishingBonus || 0);
+    if (state.tech && state.tech["O-FISH"]) p += 0.05;
     if (isAnxious(state)) p *= 0.9;
     return clamp(p, 0, 0.95);
   }
@@ -923,10 +1208,22 @@
   function getHuntChance(state, beastOrId) {
     const b = typeof beastOrId === "string" ? getBeast(beastOrId) : beastOrId;
     if (!b) return 0;
-    return clamp(0.5 + getCombatTierValue(state) - D.tiers[b.threat] + getWeaponBonus(state), 0, 0.95);
+    return clamp(0.5 + getCombatTierValue(state) - D.tiers[b.threat] + getHuntWeaponInfo(state).bonus, 0, 0.95);
   }
   function getHuntOffers(state) {
     return state.huntOffers.map(id => getBeast(id)).filter(Boolean);
+  }
+
+  function grantSearchBonusClue(state) {
+    const keys = ["jungleTrail", "valleyClimb", "oldStation", "dredgeHook", "tideGateLegend"];
+    for (const key of keys) {
+      if (!(state.clues && state.clues[key])) {
+        if (!state.clues) state.clues = {};
+        state.clues[key] = true;
+        return key;
+      }
+    }
+    return null;
   }
 
   function doSearchAction(state, actionId) {
@@ -934,22 +1231,84 @@
     if (!loc || !loc.search || loc.search.action !== actionId) {
       return failure("这里不能进行这项搜查。", "无法搜查");
     }
+    const bonusLines = [];
+    if (state.flags && state.flags.signalClue) {
+      const clueId = grantSearchBonusClue(state);
+      if (clueId) {
+        const clue = D.clues[clueId];
+        bonusLines.push(`线索：${clue ? clue.name : clueId}`);
+      }
+      state.flags.signalClue = false;
+    }
     beginAP(state);
     const ev = getSearchEventForLocation(state, loc.id);
     if (ev) {
       state.pendingEvent = ev.id;
       log(state, `搜查时发现了一条线索：${ev.title}。`, "info");
-      return makeOutcome("发现了线索", "你放慢脚步，注意到了一些值得追查的东西。", [], "neutral", "map");
+      return makeOutcome("发现了线索", "你放慢脚步，注意到了一些值得追查的东西。", bonusLines, "neutral", "map");
+    }
+    const hasSearchSense = hasTool(state, "telescope") || !!(state.tech && state.tech.E6)
+      || getBuildingLevel(state, "surveyStation") >= 1;
+    if (hasSearchSense) {
+      const clueId = grantSearchBonusClue(state);
+      if (clueId) {
+        const clue = D.clues[clueId];
+        bonusLines.push(`线索：${clue ? clue.name : clueId}`);
+      }
     }
     const fallback = loc.search.fallback || {};
-    const lines = [];
+    const lines = bonusLines.slice();
+    let extraApplied = false;
     for (const [key, count] of Object.entries(fallback.res || {})) {
-      const added = addRes(state, key, count);
+      const extra = hasSearchSense && !lines.some(l => l.startsWith("线索：")) && !extraApplied ? 1 : 0;
+      extraApplied = extraApplied || extra > 0;
+      const added = addRes(state, key, count + extra);
       const name = (D.resources[key] && D.resources[key].name) || key;
-      lines.push(`${name} +${added}`);
-      if (added < count) lines.push(`背包已满，${name}没能带回`);
+      lines.push(`${name} +${added}${extra ? "（搜查加成额外发现）" : ""}`);
+      if (added < count + extra) lines.push(`背包已满，${name}没能带回`);
     }
     return makeOutcome("四处看了看", fallback.text || "你仔细搜查了附近。", lines, "neutral", "map");
+  }
+
+  function doSignalGunAction(state, mode) {
+    if (!hasTool(state, "signalGun")) return failure("需要军用信号枪。", "无法使用");
+    if ((state.res.ammo || 0) <= 0) return failure("没有弹药。", "无法使用");
+    if (!["deter", "beacon", "clue"].includes(mode)) return failure("未知的信号枪用法。", "无法使用");
+    if (mode === "deter" && state.flags && state.flags.signalDeter) return failure("已有待生效的威慑。", "无法使用");
+    if (mode === "clue" && state.flags && state.flags.signalClue) return failure("下一次搜查已经带有额外线索。", "无法使用");
+    const beaconDone = !D.projects || !D.projects.tideBeacon
+      || (state.projects && state.projects.tideBeacon >= D.projects.tideBeacon.stages.length);
+    if (mode === "beacon") {
+      if (!(state.tech && state.tech.R1)) return failure("尚未开启听潮信标项目。", "无法使用");
+      if (beaconDone) return failure("听潮信标已经完成。", "无法使用");
+      const stageIndex = (state.projects && state.projects.tideBeacon) || 0;
+      if (state.flags.signalBeaconBonus && state.flags.signalBeaconBonusStage === stageIndex) {
+        return failure("本阶段已经使用过信标助推。", "无法使用");
+      }
+    }
+    beginAP(state);
+    state.res.ammo = Math.max(0, (state.res.ammo || 0) - 1);
+    if (!state.flags) state.flags = {};
+    let title = "", text = "", lines = [];
+    if (mode === "deter") {
+      state.flags.signalDeter = true;
+      title = "信号枪 · 威慑";
+      text = "一枚信号弹升上天空，刺眼的红光在树梢上停了一会儿。林间和营地外的动静都安静下来。";
+      lines = ["弹药 −1", "下一次夜袭/野兽袭击将被威慑"];
+    } else if (mode === "beacon") {
+      state.flags.signalBeaconBonus = true;
+      state.flags.signalBeaconBonusStage = (state.projects && state.projects.tideBeacon) || 0;
+      title = "信号枪 · 听潮信标";
+      text = "按照听潮台的频率打出信号，让信标项目下一次推进少花一点力气。";
+      lines = ["弹药 −1", "听潮信标下一次推进 AP −1（每阶段限 1）"];
+    } else {
+      state.flags.signalClue = true;
+      title = "信号枪 · 照明";
+      text = "照明弹把附近照得如同白昼，你注意到一些平时会错过的痕迹。";
+      lines = ["弹药 −1", "下一次搜查/逛逛额外发现 1 条线索"];
+    }
+    log(state, `军用信号枪：${title}。`, "good");
+    return makeOutcome(title, text, lines, "good", "fire");
   }
 
   function getActionInfo(state, actionId) {
@@ -1005,7 +1364,7 @@
         return ok("+1 线材");
       case "mine":
         if (free <= 0) return spaceNo();
-        return ok("+1 石材");
+        return ok(`+${1 + (hasTool(state, "chisel") ? 1 : 0)} 石材`);
       case "hunt":
         if (state.status.injury) return no("负伤中，无法狩猎");
         if (!hasAnyWeapon(state)) return no("需要武器");
@@ -1015,6 +1374,22 @@
         if (!hasTool(state, "rod")) return no("需要鱼竿");
         if (free <= 0) return spaceNo();
         return ok(`成功率 ${pct(getFishChance(state))}`);
+      case "valleyForage":
+        if (free <= 0) return spaceNo();
+        return ok("块茎 +1 · 种子 +1");
+      case "valleyClay":
+        if (free <= 0) return spaceNo();
+        return ok("陶土 +2");
+      case "shoreForage":
+        if (free <= 0) return spaceNo();
+        return ok("海藻 +1 · 贝类 +1");
+      case "dive":
+        if (free <= 0) return spaceNo();
+        return ok("海藻 / 贝类 / 金属零件 · 有受伤风险");
+      case "signalGun":
+        if (!hasTool(state, "signalGun")) return no("需要军用信号枪");
+        if ((state.res.ammo || 0) <= 0) return no("没有弹药");
+        return ok("选择：威慑 / 信标 / 线索");
       case "searchInfo":
       case "wander": {
         const loc = D.locations.find(l => l.id === state.location);
@@ -1067,6 +1442,9 @@
           }
         }
       }
+      if (!requirementReason && r.minDay && state.day < r.minDay) {
+        requirementReason = `第 ${r.minDay} 天起可制作`;
+      }
       const costOk = costItems.every(c => c.ok);
       const available = !ownedReason && !requirementReason && costOk;
       return {
@@ -1081,7 +1459,7 @@
   function getTechRows(state) {
     const techs = D.tech || {};
     const hasBench = getBuildingLevel(state, "researchBench") >= 1;
-    return Object.values(techs).map(t => {
+    return Object.values(techs).filter(t => !t.origin || t.origin === state.originId).map(t => {
       const costItems = Object.entries(t.cost || {}).map(([key, need]) => ({
         key, name: D.resources[key].name, icon: D.resources[key].icon,
         have: state.res[key] || 0, need, ok: (state.res[key] || 0) >= need
@@ -1091,19 +1469,9 @@
       let reason = "";
       if (state.tech && state.tech[t.id]) reason = "已研究";
       else if (!hasBench) reason = "需要研究台";
-      else if (t.requiresTech && [].concat(t.requiresTech).some(id => !(state.tech && state.tech[id]))) {
-        const missing = [].concat(t.requiresTech).filter(id => !(state.tech && state.tech[id]))
-          .map(id => (D.tech[id] && D.tech[id].name) || id);
-        reason = `需要先研究：${missing.join("、")}`;
-      } else if (t.requiresClues && t.requiresClues.some(id => !(state.clues && state.clues[id]))) {
-        const missing = t.requiresClues.filter(id => !(state.clues && state.clues[id]))
-          .map(id => (D.clues && D.clues[id] && D.clues[id].name) || id);
-        reason = `缺少线索：${missing.join("、")}`;
-      } else if (t.requiresBuildings && Object.entries(t.requiresBuildings).some(([id, level]) => getBuildingLevel(state, id) < level)) {
-        const [id, level] = Object.entries(t.requiresBuildings).find(([id, level]) => getBuildingLevel(state, id) < level);
-        reason = `需要 ${(D.buildings[id] && D.buildings[id].name) || id} Lv${level}`;
-      } else if (!costOk) reason = "材料不足";
-      else if (state.ap < apCost) reason = "行动点不足";
+      else reason = getRequirementReason(state, t);
+      if (!reason && !costOk) reason = "材料不足";
+      if (!reason && state.ap < apCost) reason = "行动点不足";
       return {
         ...t, costItems, apCost, researched: !!(state.tech && state.tech[t.id]),
         available: !reason, reason
@@ -1120,8 +1488,211 @@
     for (const c of row.costItems) state.res[c.key] = (state.res[c.key] || 0) - c.need;
     if (!state.tech) state.tech = {};
     state.tech[techId] = true;
+    // 少数出身科技和探索科技会直接揭示线索。
+    if (techId === "O-FISH" || techId === "O-EXP") {
+      if (!state.clues) state.clues = {};
+      state.clues[techId === "O-FISH" ? "tideGateLegend" : "tideChart"] = true;
+    }
+    if (techId === "O-HUN") {
+      if (!state.flags) state.flags = {};
+      state.flags.beastKingTracked = true;
+    }
     log(state, `研究完成：${row.name}。`, "good");
     return makeOutcome(`研究完成：${row.name}`, row.desc, [row.effect], "good", "craft");
+  }
+
+  function getNativeStage(state) {
+    if (!state.nativeFlags || !state.nativeFlags.contact) return "未接触";
+    const stages = (D.native && D.native.stages) || [];
+    let name = stages.length ? stages[0].name : "中立";
+    for (const stage of stages) {
+      if ((state.nativeRelation || 0) >= stage.min) name = stage.name;
+    }
+    return name;
+  }
+  function nativeItemRows(state, map) {
+    return Object.entries(map || {}).map(([key, need]) => ({
+      key, name: (D.resources[key] && D.resources[key].name) || key,
+      icon: (D.resources[key] && D.resources[key].icon) || "supply",
+      have: state.res[key] || 0, need, ok: (state.res[key] || 0) >= need
+    }));
+  }
+  function getNativeInfo(state) {
+    const flags = state.nativeFlags || {};
+    const contact = !!flags.contact;
+    const conflict = !!flags.conflict;
+    const hasN1 = !!(state.tech && state.tech.N1);
+    const blocked = !contact ? "尚未与屿民接触" : (conflict ? "先修复与屿民的关系" : "");
+    const npcs = Object.values((D.native && D.native.npcs) || {}).map(def => {
+      const ns = (state.nativeNpc && state.nativeNpc[def.id]) || { trades: {}, taught: false };
+      const offers = (def.offers || []).map(offer => {
+        const count = ns.trades[offer.id] || 0;
+        const costItems = nativeItemRows(state, offer.cost);
+        const gainItems = Object.entries(offer.gain || {}).map(([key, n]) => ({
+          key, count: n, name: (D.resources[key] && D.resources[key].name) || key,
+          icon: (D.resources[key] && D.resources[key].icon) || "supply"
+        }));
+        let reason = blocked;
+        if (!reason && !hasN1) reason = "需要先研究潮汐手语";
+        if (!reason && count >= (offer.limit || 1)) reason = "已经换完";
+        if (!reason && costItems.some(c => !c.ok)) reason = "材料不足";
+        return { ...offer, count, limitCount: offer.limit || 1, costItems, gainItems, available: !reason, reason };
+      });
+      const t = def.teaches || {};
+      const learned = !!(state.clues && state.clues[t.id]);
+      let teachReason = blocked;
+      if (!teachReason && !hasN1) teachReason = "需要先研究潮汐手语";
+      if (!teachReason && learned) teachReason = "已经学会";
+      if (!teachReason && (state.nativeRelation || 0) < (t.relationMin || 0)) teachReason = `关系需要达到 ${t.relationMin}`;
+      return {
+        ...def, offers, taught: !!ns.taught,
+        teaches: { ...t, learned, available: !teachReason, reason: teachReason }
+      };
+    });
+    const recCost = nativeItemRows(state, (D.native && D.native.reconcile && D.native.reconcile.cost) || {});
+    let recReason = conflict ? "" : "当前没有冲突";
+    if (!recReason && recCost.some(c => !c.ok)) recReason = "需要馈赠：线材不足";
+    return {
+      contact, conflict, reconciled: !!flags.reconciled, relation: state.nativeRelation || 0,
+      stage: getNativeStage(state), npcs,
+      reconcile: {
+        available: !recReason, reason: recReason, ap: (D.native && D.native.reconcile && D.native.reconcile.ap) || 1,
+        costItems: recCost
+      }
+    };
+  }
+  function tradeNative(state, npcId, offerId) {
+    if (!state || state.over) return failure("这局求生已经结束。", "无法交易");
+    if (state.pendingEvent) return failure("先处理当前事件，再继续交易。", "有事件待处理");
+    const npc = getNativeInfo(state).npcs.find(n => n.id === npcId);
+    const offer = npc && npc.offers.find(o => o.id === offerId);
+    if (!offer) return failure("没有这项交易。", "无法交易");
+    if (!offer.available) return failure(offer.reason || "现在不能交易。", "无法交易");
+    if (state.ap <= 0) return failure("行动点不足。", "无法交易");
+    beginAP(state);
+    for (const c of offer.costItems) state.res[c.key] = (state.res[c.key] || 0) - c.need;
+    for (const g of offer.gainItems) addRes(state, g.key, g.count);
+    const ns = state.nativeNpc[npcId] || (state.nativeNpc[npcId] = { trades: {}, taught: false });
+    const previousTrades = Object.values(ns.trades).reduce((a, b) => a + (Number(b) || 0), 0);
+    ns.trades[offer.id] = (ns.trades[offer.id] || 0) + 1;
+    const gainRelation = previousTrades < 3 ? (offer.relation || 2) : 0;
+    state.nativeRelation = clamp((state.nativeRelation || 0) + gainRelation, -100, 100);
+    state.nativeFlags.trade = true;
+    log(state, `与${npc.name}交易：${offer.name}。`, "good");
+    return makeOutcome(`与${npc.name}交易`, "双方把东西放在中间，按潮谷的规矩交换。", [
+      ...offer.costItems.map(c => `${c.name} −${c.need}`),
+      ...offer.gainItems.map(g => `${g.name} +${g.count}`),
+      gainRelation ? `屿民关系 +${gainRelation}` : null
+    ], "good", "paw");
+  }
+  function learnNative(state, npcId, knowledgeId) {
+    if (!state || state.over) return failure("这局求生已经结束。", "无法请教");
+    if (state.pendingEvent) return failure("先处理当前事件，再继续请教。", "有事件待处理");
+    const npc = getNativeInfo(state).npcs.find(n => n.id === npcId);
+    if (!npc || npc.teaches.id !== knowledgeId) return failure("没有这项知识。", "无法请教");
+    if (!npc.teaches.available) return failure(npc.teaches.reason || "现在不能请教。", "无法请教");
+    if (state.ap <= 0) return failure("行动点不足。", "无法请教");
+    beginAP(state);
+    if (!state.clues) state.clues = {};
+    state.clues[knowledgeId] = true;
+    const ns = state.nativeNpc[npcId] || (state.nativeNpc[npcId] = { trades: {}, taught: false });
+    ns.taught = true;
+    state.nativeFlags.taught = true;
+    state.nativeRelation = clamp((state.nativeRelation || 0) + 10, -100, 100);
+    log(state, `向${npc.name}请教：${npc.teaches.name}。`, "good");
+    return makeOutcome(`学会：${npc.teaches.name}`, `${npc.name}一边示范一边解释，你把要领记了下来。`, [
+      `线索：${npc.teaches.name}`, "屿民关系 +10"
+    ], "good", "paw");
+  }
+  function reconcileNative(state) {
+    if (!state || state.over) return failure("这局求生已经结束。", "无法和解");
+    if (state.pendingEvent) return failure("先处理当前事件，再尝试和解。", "有事件待处理");
+    const info = getNativeInfo(state);
+    if (!info.contact) return failure("尚未与屿民接触。", "无法和解");
+    if (!info.conflict) return failure("当前没有需要修复的冲突。", "无法和解");
+    if (!info.reconcile.available) return failure(info.reconcile.reason, "无法和解");
+    if (state.ap <= 0) return failure("行动点不足。", "无法和解");
+    beginAP(state);
+    for (const c of info.reconcile.costItems) state.res[c.key] = (state.res[c.key] || 0) - c.need;
+    const gain = (D.native && D.native.reconcile && D.native.reconcile.relation) || 15;
+    state.nativeRelation = clamp((state.nativeRelation || 0) + gain, -100, 100);
+    state.nativeFlags.conflict = false;
+    state.nativeFlags.reconciled = true;
+    log(state, "带着线材和诚意去潮谷，尝试修复关系。", "good");
+    return makeOutcome("尝试和解", "你把线材放在梯田边，没有多说什么。潮谷的人看了很久，终于有人把东西收下。", [
+      "线材 −2", `屿民关系 +${gain}`, "冲突标记解除"
+    ], "good", "paw");
+  }
+  function getProjectApCost(state, projectId, stage, currentIndex) {
+    let cost = stage.ap || 1;
+    const tech = state.tech || {};
+    if (projectId === "tideBeacon") {
+      if (tech.E4) cost -= 1;
+      if (tech["O-SOL"]) cost -= 1;
+      if (state.flags && state.flags.signalBeaconBonus
+        && state.flags.signalBeaconBonusStage === currentIndex) cost -= 1;
+    }
+    if (projectId === "tideBeacon" || projectId === "newBoat") {
+      if (tech["O-STONE"] || hasTool(state, "chisel") || getBuildingLevel(state, "stoneWorkshop") >= 1) cost -= 1;
+    }
+    return Math.max(1, cost);
+  }
+  function getProjectRows(state) {
+    const out = [];
+    for (const def of Object.values(D.projects || {})) {
+      const stages = def.stages || [];
+      const current = Math.max(0, Math.min(stages.length, Number(state.projects && state.projects[def.id]) || 0));
+      const complete = current >= stages.length;
+      let nextStage = null;
+      if (!complete) {
+        const stage = stages[current];
+        const costItems = nativeItemRows(state, stage.cost);
+        const apCost = getProjectApCost(state, def.id, stage, current);
+        let reason = getRequirementReason(state, stage.requires);
+        if (!reason && costItems.some(c => !c.ok)) reason = "材料不足";
+        if (!reason && state.ap < apCost) reason = "行动点不足";
+        nextStage = {
+          ...stage, index: current, costItems, apCost,
+          available: !reason, reason
+        };
+      }
+      out.push({
+        ...def, current, total: stages.length, complete,
+        progressLabel: complete ? "已完成" : `第 ${current + 1} / ${stages.length} 阶段`,
+        nextStage
+      });
+    }
+    return out;
+  }
+  function advanceProject(state, projectId) {
+    if (!state || state.over) return failure("这局求生已经结束。", "无法推进项目");
+    if (state.pendingEvent) return failure("先处理当前事件，再继续项目。", "有事件待处理");
+    const row = getProjectRows(state).find(p => p.id === projectId);
+    if (!row) return failure("未知项目。", "无法推进项目");
+    if (row.complete) return failure("这个项目已经完成。", "无法推进项目");
+    const next = row.nextStage;
+    if (!next || !next.available) return failure((next && next.reason) || "条件不足。", "无法推进项目");
+    if (state.ap < next.apCost) return failure("行动点不足。", "无法推进项目");
+    const projectDef = D.projects[projectId];
+    const stage = projectDef.stages[row.current];
+    for (let i = 0; i < next.apCost; i++) beginAP(state);
+    for (const c of next.costItems) state.res[c.key] = (state.res[c.key] || 0) - c.need;
+    if (!state.projects) state.projects = {};
+    state.projects[projectId] = row.current + 1;
+    const lines = [];
+    applyStoryEffects(state, stage.effects || {}, lines);
+    if (projectId === "tideBeacon" && state.flags.signalBeaconBonus
+      && state.flags.signalBeaconBonusStage === row.current) {
+      state.flags.signalBeaconBonus = false;
+    }
+    if (!state.flags) state.flags = {};
+    state.flags["projectStage_" + projectId + "_" + row.current] = true;
+    if (stage.event) {
+      const history = Array.isArray(state.flags.eventHistory) ? state.flags.eventHistory : [];
+      if (!history.includes(stage.event)) state.pendingEvent = stage.event;
+    }
+    log(state, `项目「${projectDef.name}」：${stage.name} 完成。`, "good");
+    return makeOutcome(`项目推进：${stage.name}`, stage.desc, lines, "good", projectDef.icon);
   }
 
   function getTreatOptions(state) {
@@ -1150,7 +1721,9 @@
       const hasAntibiotic = (state.res.antibiotic || 0) > 0;
       const hasTwoHerbs = (state.res.herb || 0) >= 2;
       const doc = !!getOrigin(state).doctorCure;
-      const herbChance = doc ? 1 : state.abilities.plant;
+      const herbChance = clamp((doc ? 1 : state.abilities.plant)
+        + (state.tech && state.tech["O-DOC"] ? 0.15 : 0)
+        + (getBuildingLevel(state, "pharmacy") >= 1 ? 0.15 : 0), 0, 1);
       opts.push({
         method: "antibiotic", target: "sickness", name: "服用抗生素", icon: "medicine",
         available: hasAntibiotic, chance: 1, desc: "立即治愈疾病，消耗 1 粒抗生素", reason: hasAntibiotic ? "" : "没有抗生素"
@@ -1190,6 +1763,8 @@
       case "searchInfo":
       case "wander":
         return doSearchAction(state, actionId);
+      case "signalGun":
+        return doSignalGunAction(state, params.mode);
       case "lightFire": {
         if (state.fire) return failure("火种正在燃烧。", "无法生火");
         const opt = getFireOptions(state).find(o => o.id === params.method);
@@ -1237,7 +1812,7 @@
           log(state, "在丛林里转了一圈，什么也没采到。", "bad");
           return makeOutcome("两手空空", "枝叶间没有找到能吃的果实。", [], "bad", "fruit");
         }
-        const n = 1 + (getOrigin(state).fruitBonus || 0);
+        const n = 1 + (getOrigin(state).fruitBonus || 0) + (hasTool(state, "hoe") ? 1 : 0);
         const fruitAdded = addFoodStack(state, {
           kind: "fruit", label: "野果", grade: "-", preserve: "fresh",
           count: n, acquiredDay: state.day, shelfLife: D.foods.shelfLife.fruit
@@ -1259,11 +1834,17 @@
           log(state, "在草丛和树根旁找了半天，没有找到能用的草药。", "bad");
           return makeOutcome("没找到草药", "你拨开灌木找了很久，只看到几片普通的叶子。", [], "bad", "herb");
         }
-        const added = addRes(state, "herb", 1);
+        const herbWanted = 1 + (hasTool(state, "shears") ? 1 : 0);
+        const added = addRes(state, "herb", herbWanted);
+        let seedAdded = 0;
+        if (hasTool(state, "shears") && roll(state, 0.35)) seedAdded = addRes(state, "seed", 1);
         state.stats.herbs += added;
         growAbility(state, "plant");
-        log(state, `采到草药：草药 +${added}。`, "good");
-        return makeOutcome("采到草药", "你在背阴的树根旁认出了一株药草，小心地连根采下。", [`草药 +${added}`], "good", "herb");
+        log(state, `采到草药：草药 +${added}${seedAdded ? "，种子 +1" : ""}。`, "good");
+        return makeOutcome("采到草药", "你在背阴的树根旁认出了一株药草，小心地连根采下。", [
+          `草药 +${added}${hasTool(state, "shears") ? "（采药剪 +1）" : ""}`,
+          seedAdded ? "采药剪：留下种子 +1" : null
+        ], "good", "herb");
       }
       case "chop": {
         beginAP(state);
@@ -1290,9 +1871,12 @@
       }
       case "mine": {
         beginAP(state);
-        const added = addRes(state, "stone", 1);
+        const wanted = 1 + (hasTool(state, "chisel") ? 1 : 0);
+        const added = addRes(state, "stone", wanted);
         log(state, `在礁石滩敲下一块可用的石头：石材 +${added}。`, "good");
-        return makeOutcome("采石完成", "石头沉甸甸的，正好用来做工具。", [`石材 +${added}`], "good", "stone");
+        return makeOutcome("采石完成", "石头沉甸甸的，正好用来做工具。", [
+          `石材 +${added}${hasTool(state, "chisel") ? "（石匠凿 +1）" : ""}`
+        ], "good", "stone");
       }
       case "fish": {
         if (!hasTool(state, "rod")) return failure("需要鱼竿。", "无法钓鱼");
@@ -1300,20 +1884,91 @@
         if (roll(state, getFishChance(state))) {
           const caught = rollFishCatch(state);
           const vals = getFishValues(caught.species.id, caught.grade);
+          const basket = hasTool(state, "fishBasket");
+          const shelfLife = D.foods.shelfLife.rawFish + (basket ? 2 : 0);
+          let fishQty = caught.meatQty;
+          let extraFish = false;
+          if (basket && roll(state, 0.2)) { fishQty += 1; extraFish = true; }
           const added = addFoodStack(state, {
             kind: "fish", species: caught.species.id, label: caught.species.name, grade: caught.grade, preserve: "raw",
-            count: caught.meatQty, acquiredDay: state.day, shelfLife: D.foods.shelfLife.rawFish
+            count: fishQty, acquiredDay: state.day, shelfLife
           });
           state.stats.fish += added;
+          if (!state.counters) state.counters = {};
+          state.counters.manualFishing = (state.counters.manualFishing || 0) + 1;
           const fishName = `${caught.species.name}（${caught.grade} 级）`;
           log(state, `钓到一条${fishName}${added ? "" : "，但背包已经装不下了"}。`, "good");
-          const lines = [`${caught.species.name} ×${added} 份（${caught.grade} 级，生鲜 ${D.foods.shelfLife.rawFish} 天）`];
+          const lines = [`${caught.species.name} ×${added} 份（${caught.grade} 级，生鲜 ${shelfLife} 天）`];
           if (added > 0) lines.push(`每份：蛋白质 +${vals.protein} · 脂肪 +${vals.fat} · 体力 +${vals.heal}${vals.stress ? ` · 压力 ${vals.stress}` : ""}`);
-          if (added < caught.meatQty) lines.push(`背包空间不足，只带回了 ${added} 份鱼肉`);
+          if (extraFish) lines.push("鱼篓：额外带回 1 份鱼");
+          if (added < fishQty) lines.push(`背包空间不足，只带回了 ${added} 份鱼肉`);
           return makeOutcome(`钓到${caught.species.name}`, added ? `鱼线猛地一沉，你提起一尾${caught.species.name}。` : "鱼线猛地一沉，但背包已经装不下。", lines, "good", "fish");
         }
         log(state, "在水边等了很久，鱼没有上钩。", "bad");
         return makeOutcome("鱼儿跑了", "浮漂动了一下，又安静下来。", [], "bad", "fish");
+      }
+      case "valleyForage": {
+        beginAP(state);
+        const tuberAdded = addFoodStack(state, {
+          kind: "tuber", label: "块茎", grade: "-", preserve: "fresh",
+          count: 1, acquiredDay: state.day, shelfLife: D.foods.shelfLife.tuber
+        });
+        const seedWanted = 1 + (hasTool(state, "hoe") ? 1 : 0);
+        const seedAdded = addRes(state, "seed", seedWanted);
+        const lines = [`块茎 +${tuberAdded}`, `种子 +${seedAdded}${hasTool(state, "hoe") ? "（深耕锄 +1）" : ""}`];
+        if (tuberAdded < 1) lines.push("背包已满，块茎没能带回");
+        if (seedAdded < seedWanted) lines.push("背包已满，部分种子没能带回");
+        log(state, `在潮谷采集：块茎 +${tuberAdded}，种子 +${seedAdded}。`, "good");
+        return makeOutcome("溪谷采集", "溪水边的梯田和草丛里，能找到块茎和能种的种子。", lines, "good", "tuber");
+      }
+      case "valleyClay": {
+        beginAP(state);
+        const added = addRes(state, "clay", 2);
+        const lines = [`陶土 +${added}`];
+        if (added < 2) lines.push("背包已满，部分陶土没能带回");
+        return makeOutcome("取陶土", "溪岸的湿泥细腻而有黏性，正好用来做菜圃和炊事台。", lines, "good", "clay");
+      }
+      case "shoreForage": {
+        beginAP(state);
+        const seaweedAdded = addFoodStack(state, {
+          kind: "seaweed", label: "海藻", grade: "-", preserve: "fresh",
+          count: 1, acquiredDay: state.day, shelfLife: D.foods.shelfLife.seaweed
+        });
+        const shellfishAdded = addFoodStack(state, {
+          kind: "shellfish", label: "贝类", grade: "-", preserve: "raw",
+          count: 1, acquiredDay: state.day, shelfLife: D.foods.shelfLife.shellfish
+        });
+        const lines = [`海藻 +${seaweedAdded}`, `贝类 +${shellfishAdded}`];
+        if (seaweedAdded + shellfishAdded < 2) lines.push("背包已满，部分收获没能带回");
+        return makeOutcome("赶海", "退潮后的礁石缝里露出海藻和贝类，海水的咸味很重。", lines, "good", "shellfish");
+      }
+      case "dive": {
+        beginAP(state);
+        const lines = [];
+        const seaweedAdded = addFoodStack(state, {
+          kind: "seaweed", label: "海藻", grade: "-", preserve: "fresh",
+          count: 1, acquiredDay: state.day, shelfLife: D.foods.shelfLife.seaweed
+        });
+        const shellfishAdded = addFoodStack(state, {
+          kind: "shellfish", label: "贝类", grade: "-", preserve: "raw",
+          count: 1, acquiredDay: state.day, shelfLife: D.foods.shelfLife.shellfish
+        });
+        const scrapAdded = addRes(state, "scrap", 1);
+        lines.push(`海藻 +${seaweedAdded}`, `贝类 +${shellfishAdded}`, `金属零件 +${scrapAdded}`);
+        let harmed = false;
+        if (roll(state, 0.15)) {
+          harmed = true;
+          const oldHp = state.hp;
+          applyDamage(state, 6, "潮下暗流");
+          lines.push(`潮下暗流：体力 −${oldHp - state.hp}`);
+          if (!state.over) {
+            state.status.injury = { daysLeft: 3 };
+            lines.push("负伤 3 天");
+          } else {
+            lines.push(`死因：${state.over.cause}`);
+          }
+        }
+        return makeOutcome(harmed ? "潮下暗流" : "潮下潜捞", harmed ? "你带回了一些海货，但暗流把你撞在洞壁上。" : "你在潮下洞的浅水里摸到了海藻、贝类和旧金属。", lines, harmed ? "bad" : "good", "seaweed");
       }
       case "rest": {
         const heal = state.status.injury ? 10 : 8;
@@ -1336,12 +1991,12 @@
       case "smoke": {
         if (!state.smokeRack) return failure("需要熏肉架。", "无法熏制");
         if (!state.fire) return failure("需要火种。", "无法熏制");
-        const raws = state.foods.filter(f => f.preserve === "raw" && (f.kind === "meat" || f.kind === "fish"));
+        const raws = state.foods.filter(f => f.preserve === "raw" && isFleshKind(f.kind));
         if (!raws.length) return failure("没有可以熏制的生食。", "无法熏制");
         beginAP(state);
         let total = 0;
         const converted = raws.map(f => ({ ...f }));
-        state.foods = state.foods.filter(f => !(f.preserve === "raw" && (f.kind === "meat" || f.kind === "fish")));
+        state.foods = state.foods.filter(f => !(f.preserve === "raw" && isFleshKind(f.kind)));
         for (const old of converted) {
           addFoodStack(state, {
             kind: old.kind, label: old.label, grade: old.grade, preserve: "smoked",
@@ -1436,10 +2091,13 @@
         if (!beast || !state.huntOffers.includes(beast.id)) return failure("今天没有遇到这只猎物。", "无法狩猎");
         const chance = getHuntChance(state, beast);
         if (chance < M.huntGate - EPS) return failure("胜率不足 55%，出手太冒险了。", "无法狩猎");
+        const huntWeapon = getHuntWeaponInfo(state);
         beginAP(state);
+        const ammoUsed = huntWeapon.ammoCost || 0;
+        if (ammoUsed > 0) state.res.ammo = Math.max(0, (state.res.ammo || 0) - ammoUsed);
         const origin = getOrigin(state);
         if (roll(state, chance)) {
-          let meatWanted = beast.meatQty + (origin.meatBonus || 0);
+          let meatWanted = beast.meatQty + (origin.meatBonus || 0) + (hasTool(state, "boningKnife") ? 1 : 0);
           let extra = 0;
           if (roll(state, state.abilities.meat * 0.5)) { extra = 1; meatWanted += 1; }
           const meatAdded = addFoodStack(state, {
@@ -1449,7 +2107,8 @@
           let hideWanted = 0, hideAdded = 0, skinOk = false;
           if (hasTool(state, "knife") || roll(state, M.skinChance)) {
             skinOk = true;
-            hideWanted = beast.hideQty;
+            hideWanted = beast.hideQty + (hasTool(state, "boningKnife") ? 1 : 0)
+              + (getBuildingLevel(state, "hunterShed") >= 1 ? 1 : 0);
             hideAdded = addRes(state, "hide", hideWanted);
           }
           growAbility(state, "meat");
@@ -1462,17 +2121,21 @@
           else if (skinOk) lines.push("背包已满，兽皮没能带走");
           else lines.push("剥皮失败，没有拿到兽皮");
           if (extra) lines.push("肉类识别：额外分出了 1 份肉");
+          if (ammoUsed > 0) lines.push(`弹药 −${ammoUsed}`);
+          if (huntWeapon.id === "rifle") lines.push("猎枪：狩猎反伤减半");
           log(state, `猎到${beast.name}：肉 ×${meatAdded}${hideAdded ? `，兽皮 ×${hideAdded}` : ""}。`, "good");
           return makeOutcome("狩猎成功", `你击败了${beast.name}，带着收获回到营地。`, lines, "good", beast.icon);
         }
         let dmg = D.threatDamage[beast.threat];
         if (hasTool(state, "bow")) dmg *= D.tools.bow.recoilMult;
         if (hasTool(state, "armor")) dmg *= D.tools.armor.recoilMult;
+        if (huntWeapon.id === "rifle") dmg *= 0.5;
         if (origin.recoilMult) dmg *= origin.recoilMult;
         dmg = Math.max(1, Math.round(dmg));
         state.stats.huntsFailed += 1;
         applyDamage(state, dmg, "狩猎受伤");
         const lines = [`体力 −${dmg}`];
+        if (ammoUsed > 0) lines.push(`弹药 −${ammoUsed}`);
         if (!state.over) {
           state.status.injury = { daysLeft: 3 };
           const oldStress = state.stress;
@@ -1537,7 +2200,9 @@
     const fireOn = fireForNight === undefined
       ? (!!state.fire && (getBuildingLevelData(state, "fireStarter").freeFirewood || (state.res.wood || 0) > 0))
       : !!fireForNight;
-    return M.nightRaidChance * (fireOn ? (M.raidFireChanceMult || 0.5) : 1);
+    let p = M.nightRaidChance * (fireOn ? (M.raidFireChanceMult || 0.5) : 1);
+    if (state.tech && state.tech.S6) p *= 0.5;
+    return p;
   }
   function getRaidBaseChance(state) {
     return clamp(
@@ -1572,7 +2237,12 @@
         desc: "拿起武器守住营地。胜率取决于武力、武器、护甲与防野兽能力；居所可减轻失败伤害。",
         reason: ""
       }
-    ];
+    ].concat(getBuildingLevel(state, "observationPost") >= 1 ? [{
+      id: "post", name: "观察哨预警", icon: "map", available: true,
+      chance: clamp(base + 0.10, 0.05, 0.95),
+      desc: "观察哨提前发现了野兽的路线。按预警调整守备，防守成功率更高。",
+      reason: ""
+    }] : []);
   }
 
   // ------------------------------ 结束今日 ------------------------------
@@ -1677,10 +2347,20 @@
 
     // 5. 夜袭：火种燃烧时风险减半；真正发生时暂停，交给玩家选择应对方式
     if (roll(state, getNightRaidChance(state, fireForNight))) {
+      if (state.flags && state.flags.signalDeter) {
+        state.flags.signalDeter = false;
+        steps.push({
+          icon: "fire", title: "信号枪威慑",
+          text: "信号弹的红光在林梢停了一阵，夜里的动静退回了黑暗。",
+          lines: ["本次夜袭已被威慑"], tone: "good", random: true, handled: true
+        });
+        log(state, "信号枪威慑了夜里的野兽，这次袭击没有发生。", "good");
+      } else {
       return {
         ok: true, phase: "raid", endedDay, steps, fireForNight,
         raid: { options: getRaidOptions(state) }
       };
+      }
     }
 
     return finishNightRest(state, endedDay, steps, fireForNight);
@@ -1738,6 +2418,17 @@
         if (meatAdded < prey.meatQty || hideAdded < prey.hideQty) trapLines.push("背包已满，多出的部分没能带回");
         push("trap", "陷阱有收获", `陷阱里传来了动静：一只${prey.name}落网了。`, trapLines, "good");
         log(state, `陷阱捕获${prey.name}：${prey.label} ×${meatAdded}，兽皮 ×${hideAdded}。`, "good");
+      }
+    }
+
+    // 8.5 潮汐渔网（每天自动 0–3 份渔获，不计入手工钓鱼）
+    if (getBuildingLevel(state, "tideNet") >= 1) {
+      const tide = addTideNetCatches(state, 1, false);
+      if (tide.wanted > 0) {
+        push("fish", "潮汐渔网", `潮汐渔网在夜里留下了 ${tide.wanted} 份渔获。`, [
+          `${tide.species.name} ×${tide.added}（B 级）`,
+          tide.added < tide.wanted ? "背包已满，多出的渔获没能带回" : null
+        ], "good");
       }
     }
 
@@ -1845,9 +2536,16 @@
         addStep("paw", "野兽夜袭", text, [stressLine, `防守成功率 ${pct(chance)}`], "good");
         log(state, "夜里击退了一只来袭的野兽。", "good");
       } else {
-        const dmg = getShelterRaidDamage(state);
+        let dmg = getShelterRaidDamage(state);
+        let postProtected = false;
+        const stageKey = state.stage ? state.stage.index : "startup";
+        if (getBuildingLevel(state, "observationPost") >= 1 && state.flags.observationPostStage !== stageKey) {
+          dmg = Math.ceil(dmg * 0.5);
+          state.flags.observationPostStage = stageKey;
+          postProtected = true;
+        }
         applyDamage(state, dmg, "野兽袭击");
-        addStep("paw", "野兽夜袭", opt.id === "fire" ? "火把没能挡住野兽，它闯进了营地。" : "野兽闯进营地，你没能挡住它。", [`体力 −${dmg}`, stressLine, state.over ? "死因：野兽袭击" : null], "bad");
+        addStep("paw", "野兽夜袭", opt.id === "fire" ? "火把没能挡住野兽，它闯进了营地。" : "野兽闯进营地，你没能挡住它。", [`体力 −${dmg}`, postProtected ? "观察哨预警：本次伤害减半" : null, stressLine, state.over ? "死因：野兽袭击" : null], "bad");
         log(state, `夜里遭到野兽袭击，体力 −${dmg}。`, "bad");
         if (state.over) return finishNightResult(state, endedDay, steps);
       }
@@ -1927,28 +2625,7 @@
     return choice.chance || 0;
   }
   function checkStoryRequirements(state, requires) {
-    if (!requires) return true;
-    if (requires.phase && requires.phase !== (state.phase || "startup")) return false;
-    if (requires.season && ![].concat(requires.season).includes(state.season)) return false;
-    if (requires.dayMin !== undefined && state.day < requires.dayMin) return false;
-    if (requires.dayMax !== undefined && state.day > requires.dayMax) return false;
-    if (requires.tech) {
-      for (const id of [].concat(requires.tech)) if (!(state.tech && state.tech[id])) return false;
-    }
-    if (requires.clues) {
-      for (const id of [].concat(requires.clues)) if (!(state.clues && state.clues[id])) return false;
-    }
-    if (requires.buildings) {
-      for (const [id, level] of Object.entries(requires.buildings)) {
-        if (getBuildingLevel(state, id) < level) return false;
-      }
-    }
-    if (requires.flags) {
-      for (const [key, value] of Object.entries(requires.flags)) {
-        if ((state.flags && state.flags[key]) !== value) return false;
-      }
-    }
-    return true;
+    return getRequirementReason(state, requires) === "";
   }
   function getSearchEventForLocation(state, locationId) {
     const history = state.flags && Array.isArray(state.flags.eventHistory) ? state.flags.eventHistory : [];
@@ -1976,6 +2653,26 @@
       lines.push(`线索：${clue ? clue.name : key}`);
     }
     if (effects.flags) Object.assign(state.flags || (state.flags = {}), effects.flags);
+    if (effects.nativeFlags) {
+      if (!state.nativeFlags) state.nativeFlags = {};
+      Object.assign(state.nativeFlags, effects.nativeFlags);
+    }
+    if (effects.nativeRelation) {
+      const before = state.nativeRelation || 0;
+      state.nativeRelation = clamp(before + effects.nativeRelation, -100, 100);
+      if (state.nativeRelation !== before) lines.push(`屿民关系 ${effects.nativeRelation > 0 ? "+" : "−"}${Math.abs(state.nativeRelation - before)}`);
+    }
+    if (effects.tech) {
+      if (!state.tech) state.tech = {};
+      for (const id of [].concat(effects.tech)) {
+        state.tech[id] = true;
+        lines.push(`解锁科技：${(D.tech[id] && D.tech[id].name) || id}`);
+      }
+    }
+    if (effects.counters) {
+      if (!state.counters) state.counters = {};
+      for (const [key, n] of Object.entries(effects.counters)) state.counters[key] = (state.counters[key] || 0) + n;
+    }
     if (effects.stress) {
       const before = state.stress;
       state.stress = clamp(state.stress + effects.stress, 0, 100);
@@ -2320,6 +3017,7 @@
     getChopYield,
     getHuntChance,
     getHuntOffers,
+    getHuntWeaponInfo,
     getRecipes: getRecipeRows,
     getTreatOptions,
     getMealOptions,
@@ -2339,16 +3037,26 @@
     getBuildingLevelData,
     getShelterRaidDamage,
     getSmokedShelfLife,
+    damageBuilding,
     getApBonus,
     getDailyAp,
     getGoalDay,
     getT1Missing,
     isT1Complete,
     getPhaseInfo,
+    isLocationUnlocked,
+    getAvailableLocations,
     startAutomationPhase,
     finishAutomationStage,
     getTechRows,
     researchTech,
+    getNativeStage,
+    getNativeInfo,
+    tradeNative,
+    learnNative,
+    reconcileNative,
+    getProjectRows,
+    advanceProject,
     getPendingEventView,
     doAction,
     beginNight,

@@ -62,9 +62,15 @@ function cleanState(originId = "soldier") {
   s.warehouse = false;
   s.fireStarter = false;
   s.rainCollector = false;
-  s.buildingLevels = { warehouse: 0, smokeRack: 0, rainCollector: 0, fireStarter: 0, autoNet: 0, garden: 0, autoCook: 0, researchBench: 0 };
-  s.res = { wood: 999, stone: 999, fiber: 999, herb: 999, water: 999, hide: 999, bandage: 999, antibiotic: 999, scrap: 999, seed: 999, clay: 999 };
+  s.buildingLevels = Object.fromEntries(Object.keys(D.buildings).filter(id => id !== "shelter").map(id => [id, 0]));
+  s.res = Object.fromEntries(Object.keys(D.resources).map(id => [id, 999]));
   s.tech = {}; s.clues = {};
+  s.projects = Object.fromEntries(Object.keys(D.projects).map(id => [id, 0]));
+  s.nativeRelation = 0;
+  s.nativeFlags = { contact: false, trade: false, taught: false, commune: false, conflict: false, reconciled: false, alliance: false };
+  s.nativeNpc = Object.fromEntries(Object.keys(D.native.npcs).map(id => [id, { trades: {}, taught: false }]));
+  s.counters = { manualFishing: 0 };
+  s.damagedBuildings = {};
   s.foods = [];
   s.nextFoodId = 1;
   s.hp = 100;
@@ -186,7 +192,8 @@ for (const r of D.recipes.filter(r => r.target === "upgrade")) {
 
 // 所有配方在满足前置条件的情况下是否能真正制作成功
 for (const r of D.recipes) {
-  const s = cleanState("soldier");
+  const s = cleanState(r.origin || "soldier");
+  s.day = Math.max(s.day, r.minDay || 1);
   if (r.requiresTech) {
     if (!s.tech) s.tech = {};
     s.tech[r.requiresTech] = true;
@@ -258,6 +265,7 @@ const locationActionIds = new Set(D.locations.flatMap(l => l.actions));
 const actionIds = new Set(Object.keys(D.actions));
 for (const loc of D.locations) {
   check(`地点 ${loc.id} 场景资源存在`, assetExists(loc.scene), loc.scene);
+  if (loc.unlockTech) check(`地点 ${loc.id} 解锁科技存在：${loc.unlockTech}`, !!D.tech[loc.unlockTech], loc.unlockTech);
   for (const actionId of loc.actions) check(`地点 ${loc.id} 行动存在：${actionId}`, actionIds.has(actionId), actionId);
   for (const h of loc.hotspots || []) {
     if (h.type === "action") check(`热点 ${h.id} 行动存在`, actionIds.has(h.action), h.action);
@@ -268,10 +276,107 @@ for (const loc of D.locations) {
 for (const id of actionIds) {
   check(`行动 ${id} 被地点使用`, locationActionIds.has(id), id);
   check(`行动 ${id} 有图标`, iconExists(D.actions[id].icon), D.actions[id].icon);
+  if (D.actions[id].requiresTool) check(`行动 ${id} 所需工具存在`, !!D.tools[D.actions[id].requiresTool], D.actions[id].requiresTool);
   check(`行动 ${id} 有规则处理器`, RULES_SOURCE.includes(`case "${id}":`) || RULES_SOURCE.includes(`case '${id}':`), id);
 }
 for (const id of locationActionIds) check(`地点行动引用现有行动：${id}`, actionIds.has(id), id);
 checkGroup("地点、行动、热点与规则处理器", () => {});
+
+// ------------------------------------------------------------------
+// 3b. 科技树、项目、屿民与新食物闭环（P2）
+// ------------------------------------------------------------------
+const techIds = new Set(Object.keys(D.tech));
+const techPublic = Object.values(D.tech).filter(t => !t.origin);
+const techOrigin = Object.values(D.tech).filter(t => t.origin);
+check("科技总数 32 = 24 公共 + 8 出身", techIds.size === 32 && techPublic.length === 24 && techOrigin.length === 8,
+  `${techIds.size}/${techPublic.length}/${techOrigin.length}`);
+const originIds = new Set(D.origins.map(o => o.id));
+const nativeFlagKeys = new Set(["contact", "trade", "taught", "commune", "conflict", "reconciled", "alliance"]);
+for (const [id, t] of Object.entries(D.tech)) {
+  check(`科技 ${id} ID 一致`, t.id === id, t.id);
+  check(`科技 ${id} 有名称/分支/效果`, !!t.name && !!t.branch && !!t.effect, t.name);
+  check(`科技 ${id} AP 与成本有效`, Number.isFinite(t.ap) && t.ap > 0
+    && Object.entries(t.cost || {}).every(([k, n]) => resourceKeys.has(k) && Number.isFinite(n) && n > 0),
+    Object.keys(t.cost || {}).join(","));
+  if (t.origin) check(`科技 ${id} 出身有效`, originIds.has(t.origin), t.origin);
+  for (const req of [].concat(t.requiresTech || [])) check(`科技 ${id} 前置科技存在：${req}`, techIds.has(req), req);
+  for (const c of [].concat(t.requiresClues || [])) check(`科技 ${id} 前置线索存在：${c}`, !!D.clues[c], c);
+  for (const b of Object.keys(t.requiresBuildings || {})) check(`科技 ${id} 前置建筑存在：${b}`, !!D.buildings[b], b);
+  for (const l of [].concat(t.requiresLocations || [])) check(`科技 ${id} 前置地点存在：${l}`, locationIds.has(l), l);
+  for (const f of Object.keys(t.requiresNativeFlags || {})) check(`科技 ${id} 屿民旗标有效：${f}`, nativeFlagKeys.has(f), f);
+  for (const f of Object.keys(t.requiresFlags || {})) check(`科技 ${id} 旗标有效：${f}`, typeof f === "string", f);
+  for (const k of Object.keys(t.requiresCounter || {})) check(`科技 ${id} 计数器有效：${k}`, ["manualFishing"].includes(k), k);
+}
+const originTechCounts = {};
+for (const t of techOrigin) originTechCounts[t.origin] = (originTechCounts[t.origin] || 0) + 1;
+for (const origin of D.origins) check(`出身 ${origin.id} 有且仅有 1 个专属科技`, originTechCounts[origin.id] === 1, originTechCounts[origin.id] || 0);
+const techCycle = (() => {
+  const visiting = new Set(), done = new Set();
+  const visit = (id) => {
+    if (done.has(id)) return false;
+    if (visiting.has(id)) return true;
+    visiting.add(id);
+    for (const req of [].concat(D.tech[id].requiresTech || [])) if (D.tech[req] && visit(req)) return true;
+    visiting.delete(id); done.add(id); return false;
+  };
+  return Object.keys(D.tech).some(id => visit(id));
+})();
+check("科技前置依赖无环", !techCycle);
+for (const origin of D.origins) {
+  const s = cleanState(origin.id);
+  s.tech = {};
+  const rows = R.getTechRows(s);
+  check(`出身 ${origin.id} 的科技面板显示 24 公共 + 1 专属`, rows.length === 25 && rows.filter(t => t.origin).length === 1,
+    `${rows.length}/${rows.filter(t => t.origin).length}`);
+}
+const projectDefs = Object.values(D.projects);
+check("项目数量为 5", projectDefs.length === 5, projectDefs.length);
+const projectStageIds = new Set();
+for (const [id, p] of Object.entries(D.projects)) {
+  check(`项目 ${id} ID 一致`, p.id === id, p.id);
+  check(`项目 ${id} 有名称/线路/阶段`, !!p.name && !!p.line && Array.isArray(p.stages) && p.stages.length >= 4, p.name);
+  for (const stage of p.stages) {
+    check(`项目 ${id} 阶段 ID 唯一：${stage.id}`, !projectStageIds.has(stage.id), stage.id);
+    projectStageIds.add(stage.id);
+    check(`项目 ${id}/${stage.id} 名称与 AP 有效`, !!stage.name && Number.isFinite(stage.ap) && stage.ap > 0, stage.name);
+    check(`项目 ${id}/${stage.id} 成本有效`,
+      Object.entries(stage.cost || {}).every(([k, n]) => resourceKeys.has(k) && Number.isFinite(n) && n > 0),
+      Object.keys(stage.cost || {}).join(","));
+    const req = stage.requires || {};
+    for (const t of [].concat(req.requiresTech || [])) check(`项目 ${id}/${stage.id} 前置科技存在：${t}`, techIds.has(t), t);
+    for (const l of [].concat(req.requiresLocations || [])) check(`项目 ${id}/${stage.id} 前置地点存在：${l}`, locationIds.has(l), l);
+    for (const b of Object.keys(req.requiresBuildings || {})) check(`项目 ${id}/${stage.id} 前置建筑存在：${b}`, !!D.buildings[b], b);
+    for (const f of Object.keys(req.requiresNativeFlags || {})) check(`项目 ${id}/${stage.id} 屿民旗标有效：${f}`, nativeFlagKeys.has(f), f);
+    for (const k of Object.keys(req.requiresCounter || {})) check(`项目 ${id}/${stage.id} 计数器有效：${k}`, ["manualFishing"].includes(k), k);
+    if (stage.event) check(`项目 ${id}/${stage.id} 事件存在：${stage.event}`, !!D.storyEvents[stage.event], stage.event);
+  }
+  const last = p.stages[p.stages.length - 1];
+  check(`项目 ${id} 最终阶段有事件钩子`, !!last.event, last.event || "");
+}
+const nativeNpcs = Object.values((D.native && D.native.npcs) || {});
+check("屿民 NPC 数量为 4", nativeNpcs.length === 4, nativeNpcs.length);
+for (const npc of nativeNpcs) {
+  check(`屿民 ${npc.id} 有名称/职责/描述`, !!npc.name && !!npc.role && !!npc.desc, npc.name);
+  check(`屿民 ${npc.id} 图标存在`, iconExists(npc.icon), npc.icon);
+  check(`屿民 ${npc.id} 可传授知识`, !!npc.teaches && !!npc.teaches.id && !!D.clues[npc.teaches.id], npc.teaches && npc.teaches.id);
+  for (const offer of npc.offers || []) {
+    check(`屿民 ${npc.id} 交易 ${offer.id} 成本/收益有效`,
+      Object.entries(offer.cost || {}).every(([k, n]) => resourceKeys.has(k) && n > 0)
+      && Object.entries(offer.gain || {}).every(([k, n]) => resourceKeys.has(k) && n > 0),
+      Object.keys(offer.cost || {}).join(","));
+    check(`屿民 ${npc.id} 交易 ${offer.id} 次数有效`, Number.isFinite(offer.limit) && offer.limit > 0, offer.limit);
+  }
+}
+check("屿民和解成本有效", Object.entries((D.native && D.native.reconcile && D.native.reconcile.cost) || {})
+  .every(([k, n]) => resourceKeys.has(k) && n > 0));
+for (const kind of ["tuber", "seaweed", "shellfish"]) {
+  const def = D.foods[kind];
+  check(`新食物 ${kind} 有营养与图标`, !!def && [def.heal, def.protein, def.fat].every(Number.isFinite) && iconExists(kind), kind);
+  check(`新食物 ${kind} 有保质期`, D.foods.shelfLife[kind] !== undefined, kind);
+  const preview = R.getMealPreview(cleanState("soldier"), { kind, label: kind, grade: "-", preserve: kind === "shellfish" ? "raw" : "fresh", count: 1, shelfLife: D.foods.shelfLife[kind] });
+  check(`新食物 ${kind} 可被餐食系统读取`, !!preview && [preview.heal, preview.protein, preview.fat].every(Number.isFinite), kind);
+}
+checkGroup("科技、项目、屿民与新食物闭环", () => {});
 
 // ------------------------------------------------------------------
 // 4. 事件、鱼、兽与食物数据闭环
@@ -305,6 +410,13 @@ for (const [key, ev] of Object.entries(D.storyEvents || {})) {
     }
     for (const clueKey of effects.clues || []) {
       check(`故事事件 ${key} 效果线索有效：${clueKey}`, !!(D.clues && D.clues[clueKey]), clueKey);
+    }
+    for (const flagKey of Object.keys(effects.nativeFlags || {})) {
+      check(`故事事件 ${key} 屿民旗标有效：${flagKey}`, nativeFlagKeys.has(flagKey), flagKey);
+    }
+    if (effects.nativeRelation !== undefined) check(`故事事件 ${key} 屿民关系效果有效`, Number.isFinite(effects.nativeRelation));
+    for (const techKey of [].concat(effects.tech || [])) {
+      check(`故事事件 ${key} 效果科技有效：${techKey}`, !!D.tech[techKey], techKey);
     }
     const s = cleanState("soldier");
     s.pendingEvent = key;

@@ -24,9 +24,18 @@ function cleanState(originId = "soldier") {
   s.season = "spring";
   s.fire = false; s.shelter = 0; s.smokeRack = false; s.traps = 0; s.tent = false; s.pelt = false;
   s.warehouse = false; s.fireStarter = false; s.rainCollector = false;
-  s.buildingLevels = { warehouse: 0, smokeRack: 0, rainCollector: 0, fireStarter: 0, autoNet: 0, garden: 0, autoCook: 0, researchBench: 0 };
-  s.res = { wood: 0, stone: 0, fiber: 0, herb: 0, water: 0, hide: 0, bandage: 0, antibiotic: 0, scrap: 0, seed: 0, clay: 0 };
+  s.buildingLevels = {
+    warehouse: 0, smokeRack: 0, rainCollector: 0, fireStarter: 0, autoNet: 0, garden: 0, autoCook: 0, researchBench: 0,
+    observationPost: 0, hunterShed: 0, pharmacy: 0, tideNet: 0, stoneWorkshop: 0, nursery: 0, surveyStation: 0, smokehouse: 0
+  };
+  s.res = { wood: 0, stone: 0, fiber: 0, herb: 0, water: 0, hide: 0, bandage: 0, antibiotic: 0, scrap: 0, seed: 0, clay: 0, whaleBone: 0, ammo: 0 };
   s.tech = {}; s.clues = {};
+  s.projects = Object.fromEntries(Object.keys(D.projects).map(id => [id, 0]));
+  s.nativeRelation = 0;
+  s.nativeFlags = { contact: false, trade: false, taught: false, commune: false, conflict: false, reconciled: false, alliance: false };
+  s.nativeNpc = Object.fromEntries(Object.keys(D.native.npcs).map(id => [id, { trades: {}, taught: false }]));
+  s.counters = { manualFishing: 0 };
+  s.damagedBuildings = {};
   s.foods = []; s.nextFoodId = 1;
   s.hp = 100; s.maxHp = 100; s.stress = 0; s.protein = 50; s.fat = 50;
   s.status = { sickness: null, injury: null };
@@ -60,6 +69,15 @@ function findQuiet(st, fn, forbiddenTitles = ["海浪送来的物资", "春寒�
   }
   throw new Error("no quiet RNG state found");
 }
+function findRngState(st, fn, predicate) {
+  for (let rng = 1; rng < 3000; rng++) {
+    const s = clone(st);
+    s.rngState = rng;
+    const res = fn(s);
+    if (res && res.ok && predicate(s, res)) return { s, res };
+  }
+  throw new Error("no matching RNG state found");
+}
 function makeT1State(originId = "soldier") {
   const s = cleanState(originId);
   s.buildingLevels.rainCollector = 2; s.rainCollector = true;
@@ -70,6 +88,38 @@ function makeT1State(originId = "soldier") {
   s.buildingLevels.fireStarter = 2; s.fireStarter = true;
   s.buildingLevels.warehouse = 2; s.warehouse = true;
   s.fire = true;
+  return s;
+}
+function richState(originId = "soldier") {
+  const s = cleanState(originId);
+  s.day = 2; s.ap = 80; s.hp = s.maxHp; s.stress = 0;
+  for (const key of Object.keys(D.resources)) s.res[key] = 200;
+  for (const key of Object.keys(D.abilities)) { s.abilities[key] = 1; s.abilityCaps[key] = 1; }
+  s.tech = {};
+  for (const [id, t] of Object.entries(D.tech)) {
+    if (t.origin && t.origin !== originId) continue;
+    s.tech[id] = true;
+  }
+  for (const key of Object.keys(D.clues)) s.clues[key] = true;
+  for (const [id, b] of Object.entries(D.buildings)) {
+    if (id === "shelter") continue;
+    s.buildingLevels[id] = b.maxLevel;
+  }
+  s.shelter = 3; s.fire = true; s.fireStarter = true; s.rainCollector = true; s.smokeRack = true; s.warehouse = true;
+  s.nativeRelation = 60;
+  s.nativeFlags = { contact: true, trade: true, taught: true, commune: true, conflict: false, reconciled: true, alliance: true };
+  s.counters = { manualFishing: 1000 };
+  s.status = { sickness: null, injury: null };
+  s.flags = { wreckDone: true, guideSeen: true, eventHistory: [] };
+  return s;
+}
+function stageState(originId = "soldier", setup) {
+  const s = cleanState(originId);
+  s.day = 25; s.goalDay = 60; s.phase = "automation";
+  s.stage = { index: 1, startDay: 25, days: 10, dailyAp: 3, totalAp: 30, spentAp: 30, goalReached: false };
+  s.ap = 0; s.fire = true; s.hp = s.maxHp; s.stress = 0;
+  s.buildingLevels.warehouse = 2; s.warehouse = true;
+  if (setup) setup(s);
   return s;
 }
 
@@ -115,6 +165,29 @@ test("v1 存档迁移：补齐新字段并锁定旧 14 天目标", () => {
   assert.equal(migrated.buildingLevels.researchBench, 0);
   assert.equal(R.migrateSave({ ...old, version: 999 }), null);
   assert.equal(R.migrateSave(null), null);
+});
+test("v2 存档迁移到 v3：补齐项目、屿民、计数、受损设施与扩展资源", () => {
+  const base = R.createNewGame(12345);
+  const old = clone(base);
+  old.version = 2; old.goalDay = 30; old.day = 17;
+  delete old.projects; delete old.nativeRelation; delete old.nativeFlags; delete old.nativeNpc;
+  delete old.counters; delete old.damagedBuildings;
+  delete old.res.whaleBone; delete old.res.ammo;
+  delete old.buildingLevels.observationPost; delete old.buildingLevels.surveyStation;
+  const migrated = R.migrateSave(old);
+  assert.equal(migrated.version, D.meta.saveVersion);
+  assert.equal(migrated.goalDay, 30);
+  assert.equal(migrated.day, 17);
+  assert.equal(migrated.projects.tideBeacon, 0);
+  assert.equal(migrated.nativeRelation, 0);
+  assert.equal(migrated.nativeFlags.contact, false);
+  assert.equal(migrated.nativeNpc.lanpo.trades && Object.keys(migrated.nativeNpc.lanpo.trades).length, 0);
+  assert.equal(migrated.counters.manualFishing, 0);
+  assert.deepEqual(migrated.damagedBuildings, {});
+  assert.equal(migrated.res.whaleBone, 0);
+  assert.equal(migrated.res.ammo, 0);
+  assert.equal(migrated.buildingLevels.observationPost, 0);
+  assert.equal(migrated.buildingLevels.surveyStation, 0);
 });
 test("三池工具各抽 1 件且属于对应池", () => {
   for (let seed = 1; seed <= 200; seed++) {
@@ -724,6 +797,326 @@ test("研究台与 T1 科技解锁自动设施配方", () => {
   const built = R.doAction(s, "craft", { recipeId: "autoNet" });
   assert.equal(built.ok, true);
   assert.equal(R.getBuildingLevel(s, "autoNet"), 1);
+});
+test("P2 出身专属配方：每个出身 2 个，其他出身不可见且都能制作", () => {
+  const originRecipes = D.recipes.filter(r => r.origin);
+  assert.equal(originRecipes.length, 16);
+  for (const origin of D.origins) {
+    const own = originRecipes.filter(r => r.origin === origin.id);
+    assert.equal(own.length, 2, origin.id);
+    const s = cleanState(origin.id);
+    s.day = 2; s.ap = 5;
+    for (const k of Object.keys(s.abilities)) { s.abilities[k] = 1; s.abilityCaps[k] = 1; }
+    s.res = Object.fromEntries(Object.keys(D.resources).map(k => [k, 100]));
+    s.tools = {};
+    const rows = R.getRecipes(s);
+    for (const r of own) assert.ok(rows.some(x => x.id === r.id), `${origin.id}:${r.id}`);
+    const foreign = originRecipes.find(r => r.origin !== origin.id);
+    assert.equal(rows.some(x => x.id === foreign.id), false, `${origin.id} might see ${foreign.id}`);
+    for (const r of own) {
+      const res = R.doAction(s, "craft", { recipeId: r.id });
+      assert.equal(res.ok, true, `${origin.id}:${r.id}:${res.text || res.title}`);
+      if (r.target === "tool") assert.ok(R.hasTool(s, r.toolId), r.toolId);
+      else assert.ok(R.getBuildingLevel(s, r.building) >= 1, r.building);
+    }
+  }
+});
+test("P2 新食物进入餐食系统：块茎/海藻/贝类的营养与生食规则", () => {
+  const s = cleanState();
+  s.fire = false;
+  const tuber = { kind: "tuber", label: "块茎", grade: "-", preserve: "fresh", count: 1, shelfLife: 6 };
+  const seaweed = { kind: "seaweed", label: "海藻", grade: "-", preserve: "fresh", count: 1, shelfLife: 4 };
+  const shellfish = { kind: "shellfish", label: "贝类", grade: "-", preserve: "raw", count: 1, shelfLife: 2 };
+  assert.deepEqual(R.getFoodValues(tuber), D.foods.tuber);
+  assert.deepEqual(R.getFoodValues(seaweed), D.foods.seaweed);
+  assert.deepEqual(R.getFoodValues(shellfish), D.foods.shellfish);
+  assert.equal(R.getMealPreview(s, tuber).icon, "tuber");
+  assert.equal(R.getMealPreview(s, seaweed).icon, "seaweed");
+  const raw = R.getMealPreview(s, shellfish);
+  assert.ok(raw.rawRisk > 0);
+  s.fire = true;
+  const cooked = R.getMealPreview(s, shellfish);
+  assert.equal(cooked.rawRisk, 0);
+  assert.equal(cooked.methodLabel, "篝火烤熟");
+});
+test("P2 新地点：科技解锁、搜查事件、初见屿民与新资源获取", () => {
+  const s = cleanState();
+  s.ap = 40;
+  assert.deepEqual(R.getAvailableLocations(s).map(l => l.id), ["camp", "jungle", "reef"]);
+  s.tech.E1 = true; s.tech.E2 = true; s.tech.E5 = true;
+  assert.deepEqual(R.getAvailableLocations(s).map(l => l.id), ["camp", "jungle", "reef", "valley", "peak", "cave"]);
+  s.location = "valley"; s.flags.eventHistory = [];
+  assert.equal(R.doAction(s, "wander").ok, true);
+  assert.equal(s.pendingEvent, "s_valley_climb");
+  assert.equal(R.resolveEvent(s, "climb").ok, true);
+  assert.equal(s.clues.valleyClimb, true);
+  assert.equal(R.doAction(s, "wander").ok, true);
+  assert.equal(s.pendingEvent, "s_native_first");
+  assert.equal(R.resolveEvent(s, "wave").ok, true);
+  assert.equal(s.nativeFlags.contact, true);
+  assert.equal(s.nativeRelation, 10);
+  s.location = "valley";
+  assert.equal(R.doAction(s, "valleyForage").ok, true);
+  assert.ok(s.foods.some(f => f.kind === "tuber"));
+  assert.ok((s.res.seed || 0) > 0);
+  assert.equal(R.doAction(s, "valleyClay").ok, true);
+  assert.equal(s.res.clay, 2);
+  s.location = "reef";
+  assert.equal(R.doAction(s, "shoreForage").ok, true);
+  assert.ok(s.foods.some(f => f.kind === "seaweed"));
+  assert.ok(s.foods.some(f => f.kind === "shellfish"));
+  s.location = "cave";
+  assert.equal(R.doAction(s, "dive").ok, true);
+  assert.ok((s.res.scrap || 0) >= 1);
+  s.location = "peak"; s.flags.eventHistory = [];
+  assert.equal(R.doAction(s, "wander").ok, true);
+  assert.equal(s.pendingEvent, "s_peak_ruins");
+  assert.equal(R.resolveEvent(s, "read").ok, true);
+  assert.equal(s.clues.oldStation, true);
+  s.location = "cave"; s.flags.eventHistory = [];
+  assert.equal(R.doAction(s, "wander").ok, true);
+  assert.equal(s.pendingEvent, "s_cave_tide");
+  assert.equal(R.resolveEvent(s, "listen").ok, true);
+  assert.equal(s.clues.tideGateLegend, true);
+});
+test("P2 出身工具效果：信号枪、猎枪、采药剪、石匠凿、深耕锄、鱼篓、望远镜、剔骨刀", () => {
+  // 信号枪：三种模式都消耗弹药并写入正确标记。
+  let s = cleanState("soldier");
+  s.ap = 6; s.tools = { signalGun: true }; s.res.ammo = 3;
+  s.tech.R1 = true; s.projects.tideBeacon = 0;
+  assert.equal(R.doAction(s, "signalGun", { mode: "deter" }).ok, true);
+  assert.equal(s.flags.signalDeter, true);
+  assert.equal(R.doAction(s, "signalGun", { mode: "clue" }).ok, true);
+  assert.equal(s.flags.signalClue, true);
+  assert.equal(R.doAction(s, "signalGun", { mode: "beacon" }).ok, true);
+  assert.equal(s.flags.signalBeaconBonus, true);
+  assert.equal(s.res.ammo, 0);
+  // 猎枪：狩猎消耗 1 发弹药；无弹药时不能作为可用武器。
+  s = cleanState("hunter");
+  s.ap = 4; s.tools = { rifle: true }; s.res.ammo = 1; s.huntOffers = ["deer"];
+  assert.equal(R.getHuntWeaponInfo(s).id, "rifle");
+  assert.equal(R.doAction(s, "hunt", { beastId: "deer" }).ok, true);
+  assert.equal(s.res.ammo, 0);
+  s.tools = { rifle: true };
+  assert.equal(R.hasAnyWeapon(s), false);
+  // 采药剪：成功采药 +1 草药（是否附赠种子随 RNG）。
+  s = cleanState("doctor");
+  s.ap = 4; s.tools = { shears: true }; s.abilities.plant = 1; s.abilityCaps.plant = 1;
+  const herbResult = findRngState(s, x => R.doAction(x, "gatherHerb"), x => (x.res.herb || 0) >= 2);
+  assert.ok(herbResult.s.res.herb >= 2);
+  // 石匠凿：采石 +1。
+  s = cleanState("stonecutter");
+  s.ap = 3; s.tools = { chisel: true };
+  assert.equal(R.doAction(s, "mine").ok, true);
+  assert.equal(s.res.stone, 2);
+  // 深耕锄：采摘成功时多一份植物性食物（农夫自身 +1，合计 3 份）。
+  s = cleanState("farmer");
+  s.ap = 4; s.tools = { hoe: true }; s.abilities.plant = 1; s.abilityCaps.plant = 1;
+  findRngState(s, x => R.doAction(x, "gather"), x => x.foods.filter(f => f.kind === "fruit").reduce((a, b) => a + b.count, 0) >= 3);
+  // 鱼篓：鲜鱼保质期 +2 天，手工钓鱼计数 +1。
+  s = cleanState("fisher");
+  s.ap = 4; s.tools = { rod: true, fishBasket: true };
+  const fishResult = findRngState(s, x => R.doAction(x, "fish"), x => x.counters.manualFishing === 1);
+  assert.ok(fishResult.s.foods.some(f => f.kind === "fish" && f.shelfLife === 4));
+  // 望远镜：没有当地故事时，搜查也会多发现一条探索线索。
+  s = cleanState("explorer");
+  s.ap = 4; s.tools = { telescope: true }; s.flags.eventHistory = ["s_camp_clay"];
+  assert.equal(R.doAction(s, "searchInfo").ok, true);
+  assert.equal(s.clues.jungleTrail, true);
+  // 剔骨刀：狩猎成功额外获得 1 份肉和 1 份兽皮。
+  s = cleanState("butcher");
+  s.ap = 4; s.tools = { knife: true, boningKnife: true };
+  s.huntOffers = ["deer"]; s.abilities.meat = 0;
+  const knifeHunt = findRngState(s, x => R.doAction(x, "hunt", { beastId: "deer" }), x => x.stats.huntsWon === 1);
+  assert.equal(knifeHunt.s.foods.filter(f => f.kind === "meat").reduce((a, b) => a + b.count, 0), 8);
+  assert.equal(knifeHunt.s.res.hide, 3);
+});
+test("P2 科技树：24 公共 + 8 出身节点；探索科技解锁地点，潜航要求手工钓鱼 1000", () => {
+  assert.equal(Object.keys(D.tech).length, 32);
+  assert.equal(Object.keys(D.tech).filter(k => !D.tech[k].origin).length, 24);
+  assert.equal(Object.keys(D.tech).filter(k => D.tech[k].origin).length, 8);
+  let s = cleanState("soldier");
+  s.buildingLevels.researchBench = 1; s.ap = 20;
+  for (const k of Object.keys(D.resources)) s.res[k] = 100;
+  s.clues.jungleTrail = true; s.clues.valleyClimb = true; s.clues.oldStation = true; s.clues.dredgeHook = true;
+  assert.equal(R.getTechRows(s).length, 25);
+  assert.equal(R.getTechRows(s).some(t => t.id === "O-HUN"), false);
+  assert.equal(R.getTechRows(cleanState("hunter")).some(t => t.id === "O-HUN"), true);
+  assert.equal(R.researchTech(s, "E1").ok, true);
+  assert.equal(R.isLocationUnlocked(s, "valley"), true);
+  assert.equal(R.researchTech(s, "E2").ok, true);
+  assert.equal(R.isLocationUnlocked(s, "peak"), true);
+  assert.equal(R.researchTech(s, "E5").ok, true);
+  assert.equal(R.isLocationUnlocked(s, "cave"), true);
+  assert.equal(R.researchTech(s, "E3").ok, true);
+  assert.equal(R.researchTech(s, "R1").ok, true);
+  assert.equal(R.researchTech(s, "R4").ok, true);
+  const r6 = cleanState("soldier");
+  r6.buildingLevels.researchBench = 1; r6.ap = 10;
+  for (const k of Object.keys(D.resources)) r6.res[k] = 100;
+  r6.tech.E5 = true; r6.tech.N4 = true;
+  let row = R.getTechRows(r6).find(t => t.id === "R6");
+  assert.ok(row.reason.includes("手工钓鱼需要达到 1000"));
+  r6.counters.manualFishing = 1000;
+  row = R.getTechRows(r6).find(t => t.id === "R6");
+  assert.equal(row.available, true);
+});
+test("P2 屿民关系：初次接触、手语门槛、交易、请教、冲突与和解", () => {
+  const s = cleanState();
+  s.ap = 20; s.buildingLevels.researchBench = 1;
+  s.tech.E1 = true; s.location = "valley"; s.flags.eventHistory = ["s_valley_climb"];
+  s.res.fiber = 10; s.res.clay = 4; s.res.wood = 5;
+  assert.equal(R.doAction(s, "wander").ok, true);
+  assert.equal(s.pendingEvent, "s_native_first");
+  assert.equal(R.resolveEvent(s, "wave").ok, true);
+  assert.equal(s.nativeFlags.contact, true);
+  assert.equal(s.nativeRelation, 10);
+  assert.equal(R.getNativeInfo(s).npcs[0].offers.every(o => !o.available), true);
+  assert.equal(R.researchTech(s, "N1").ok, true);
+  const before = { clay: s.res.clay, seed: s.res.seed, relation: s.nativeRelation };
+  assert.equal(R.getNativeInfo(s).npcs[0].offers[0].available, true);
+  assert.equal(R.tradeNative(s, "lanpo", "lanpoSeeds").ok, true);
+  assert.equal(s.res.clay, before.clay - 2);
+  assert.equal(s.res.seed, before.seed + 2);
+  assert.equal(s.nativeRelation, before.relation + 2);
+  assert.equal(s.nativeFlags.trade, true);
+  assert.equal(R.learnNative(s, "lanpo", "herbLore").ok, true);
+  assert.equal(s.clues.herbLore, true);
+  assert.equal(s.nativeFlags.taught, true);
+  assert.equal(s.nativeRelation, before.relation + 12);
+  // 冲突路径：不先修复关系就不能交易；和解后可继续交往。
+  const c = cleanState();
+  c.ap = 20; c.tech.E1 = true; c.res.fiber = 3;
+  c.location = "valley"; c.flags.eventHistory = ["s_valley_climb"];
+  assert.equal(R.doAction(c, "wander").ok, true);
+  assert.equal(R.resolveEvent(c, "takeBone").ok, true);
+  assert.equal(c.nativeFlags.conflict, true);
+  assert.equal(c.nativeRelation, -20);
+  assert.equal(c.res.whaleBone, 1);
+  c.tech.N1 = true; c.res.fiber = 2;
+  assert.equal(R.tradeNative(c, "lanpo", "lanpoSeeds").ok, false);
+  assert.equal(R.getNativeInfo(c).reconcile.available, true);
+  assert.equal(R.reconcileNative(c).ok, true);
+  assert.equal(c.nativeFlags.conflict, false);
+  assert.equal(c.nativeFlags.reconciled, true);
+  assert.equal(c.nativeRelation, -5);
+});
+test("P2 项目板：5 条项目最终阶段可推进、消耗 AP 并触发阶段事件", () => {
+  const expectedFlags = {
+    campAutomation: "projectCampAutomation",
+    tideBeacon: "projectTideBeacon",
+    newBoat: "projectNewBoat",
+    tidePact: "projectTidePact",
+    ironWhale: "projectIronWhale"
+  };
+  for (const def of Object.values(D.projects)) {
+    const s = richState("soldier");
+    s.phase = "automation"; s.ap = 80;
+    s.projects[def.id] = def.stages.length - 1;
+    const stage = def.stages[def.stages.length - 1];
+    const row = R.getProjectRows(s).find(p => p.id === def.id);
+    assert.ok(row.nextStage, def.id);
+    assert.equal(row.nextStage.available, true, `${def.id}: ${row.nextStage.reason}`);
+    const apBefore = s.ap;
+    const res = R.advanceProject(s, def.id);
+    assert.equal(res.ok, true, `${def.id}: ${res.text || res.title}`);
+    assert.equal(s.ap, apBefore - row.nextStage.apCost, def.id);
+    assert.equal(s.projects[def.id], def.stages.length, def.id);
+    assert.equal(s.flags[expectedFlags[def.id]], true, def.id);
+    assert.equal(s.pendingEvent, stage.event, def.id);
+    if (def.id === "tidePact") assert.equal(s.nativeFlags.alliance, true);
+    const ev = R.getPendingEvent(s);
+    assert.ok(ev, def.id);
+    assert.equal(R.resolveEvent(s, ev.choices[0].id).ok, true, def.id);
+    assert.equal(s.pendingEvent, null, def.id);
+  }
+  const weak = cleanState();
+  weak.ap = 5; weak.projects.campAutomation = 0;
+  const row = R.getProjectRows(weak).find(p => p.id === "campAutomation");
+  assert.equal(row.nextStage.available, false);
+  assert.ok(row.nextStage.reason.includes("集雨器"));
+});
+test("P2 出身建筑阶段效果：弹药、药房、修复、育苗、测绘、熏制与潮汐渔网", () => {
+  let s = stageState("soldier", x => { x.buildingLevels.observationPost = 1; x.res.scrap = 5; });
+  assert.equal(R.finishAutomationStage(s).ok, true);
+  assert.equal(s.res.ammo, 2);
+  assert.equal(s.res.scrap, 4);
+  assert.ok(R.getRaidOptions(s).some(o => o.id === "post"));
+
+  s = stageState("hunter", x => { x.buildingLevels.hunterShed = 1; x.res.scrap = 5; });
+  assert.equal(R.finishAutomationStage(s).ok, true);
+  assert.equal(s.res.ammo, 4);
+  assert.equal(s.res.scrap, 3);
+
+  s = stageState("doctor", x => {
+    x.buildingLevels.pharmacy = 1; x.status.sickness = { daysLeft: 4 }; x.res.herb = 2;
+  });
+  assert.equal(R.finishAutomationStage(s).ok, true);
+  assert.equal(s.status.sickness, null);
+  assert.equal(s.res.herb, 1);
+
+  s = stageState("stonecutter", x => {
+    x.buildingLevels.stoneWorkshop = 1; x.damagedBuildings = { autoNet: true };
+  });
+  assert.equal(R.finishAutomationStage(s).ok, true);
+  assert.equal(s.damagedBuildings.autoNet, undefined);
+
+  s = stageState("farmer", x => { x.buildingLevels.nursery = 1; });
+  assert.equal(R.finishAutomationStage(s).ok, true);
+  assert.equal(s.res.seed, 2);
+
+  s = stageState("explorer", x => { x.buildingLevels.surveyStation = 1; });
+  assert.equal(R.finishAutomationStage(s).ok, true);
+  assert.ok(Object.keys(s.clues).some(k => s.clues[k]));
+
+  s = stageState("butcher", x => {
+    x.buildingLevels.smokehouse = 1;
+    x.foods = [{ id: 1, kind: "meat", label: "鹿肉", grade: "A", preserve: "raw", count: 3, acquiredDay: x.day, shelfLife: 2 }];
+    x.nextFoodId = 2;
+  });
+  assert.equal(R.finishAutomationStage(s).ok, true);
+  assert.equal(s.foods.filter(f => f.kind === "meat" && f.preserve === "raw").reduce((a, b) => a + b.count, 0), 1);
+  assert.equal(s.foods.filter(f => f.kind === "meat" && f.preserve === "smoked").reduce((a, b) => a + b.count, 0), 2);
+
+  const baseTide = stageState("fisher", x => { x.buildingLevels.tideNet = 1; });
+  const tide = findRngState(baseTide, x => R.finishAutomationStage(x), x => x.foods.some(f => f.kind === "fish"));
+  assert.equal(tide.s.counters.manualFishing, 0);
+});
+test("P2 渔夫潮汐渔网可作为 T1 自动渔网替代；科技被动与阶段产出", () => {
+  const fisher = cleanState("fisher");
+  fisher.day = 15; fisher.goalDay = 40;
+  fisher.buildingLevels.rainCollector = 2; fisher.buildingLevels.fireStarter = 2;
+  fisher.buildingLevels.garden = 1; fisher.buildingLevels.autoCook = 1;
+  fisher.buildingLevels.tideNet = 1;
+  assert.equal(R.getT1Missing(fisher).some(x => x.building === "autoNet"), false);
+  assert.equal(R.isT1Complete(fisher), true);
+  assert.equal(R.startAutomationPhase(fisher).ok, true);
+  const soldier = cleanState("soldier");
+  soldier.day = 15; soldier.goalDay = 40;
+  soldier.buildingLevels.rainCollector = 2; soldier.buildingLevels.fireStarter = 2;
+  soldier.buildingLevels.garden = 1; soldier.buildingLevels.autoCook = 1;
+  soldier.buildingLevels.tideNet = 1;
+  assert.equal(R.isT1Complete(soldier), false);
+
+  let s = stageState("soldier", x => { x.tech.S4 = true; });
+  assert.equal(R.finishAutomationStage(s).ok, true);
+  assert.equal(s.res.water, 10);
+  s = stageState("soldier", x => { x.tech.S5 = true; });
+  assert.equal(R.finishAutomationStage(s).ok, true);
+  assert.equal(s.res.herb, 3);
+  s = stageState("soldier", x => { x.tech.S7 = true; });
+  assert.equal(R.finishAutomationStage(s).ok, true);
+  assert.equal(s.res.wood, 2);
+  assert.equal(s.res.fiber, 1);
+  assert.equal(s.res.clay, 1);
+  s = stageState("farmer", x => { x.buildingLevels.garden = 1; x.tech["O-FARM"] = true; });
+  assert.equal(R.finishAutomationStage(s).ok, true);
+  assert.equal(s.foods.filter(f => f.kind === "fruit").reduce((a, b) => a + b.count, 0), 15);
+  s = stageState("butcher");
+  s.tech["O-BUT"] = true;
+  assert.equal(R.getSmokedShelfLife(s), 8);
+  s.buildingLevels.smokehouse = 1;
+  assert.equal(R.getSmokedShelfLife(s), 12);
 });
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
