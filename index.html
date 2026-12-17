@@ -63,6 +63,10 @@
         <div class="day-progress-labels"><span>上岸</span><span id="day-goal-label">第 365 天</span></div>
             </div>
           </div>
+          <div class="ap-hud" id="ap-hud" title="当前可用行动点" aria-label="当前可用行动点">
+            <span class="ap-hud-label" id="ap-hud-label">行动点</span>
+            <span class="ap-hud-value"><b id="ap-current">3</b><small>/<span id="ap-max">3</span></small></span>
+          </div>
         </div>
 
         <div class="top-actions">
@@ -138,12 +142,18 @@
           <section class="panel camp-panel">
             <div class="panel-head">
               <span class="panel-kicker">营地</span>
-              <span class="panel-head-tools">
-                <span class="panel-note" id="camp-fire-state">火种未点燃</span>
-                <button class="panel-mini" type="button" data-cmd="clues" title="查看线索来源、用途与研究前置">线索</button>
-                <button class="panel-mini" type="button" data-cmd="engineering" title="打开科技与项目面板">工程</button>
-                <button class="panel-mini" type="button" data-cmd="native" title="查看屿民关系、交易与请教">屿民</button>
-              </span>
+              <span class="panel-note" id="camp-fire-state">火种未点燃</span>
+            </div>
+            <div class="camp-nav" aria-label="营地功能入口">
+              <button class="camp-nav-btn" type="button" data-cmd="clues" title="查看线索簿：来源、用途与研究前置">
+                <img src="assets/art/icons/map.svg" alt=""><span>线索</span><b class="camp-nav-badge" id="clue-nav-badge">0/12</b>
+              </button>
+              <button class="camp-nav-btn" type="button" data-cmd="engineering" title="打开科技与项目面板">
+                <img src="assets/art/icons/craft.svg" alt=""><span>工程</span>
+              </button>
+              <button class="camp-nav-btn" type="button" data-cmd="native" title="查看屿民关系、交易与请教">
+                <img src="assets/art/icons/paw.svg" alt=""><span>屿民</span>
+              </button>
             </div>
             <div class="camp-facts">
               <div class="fact" id="fact-fire">

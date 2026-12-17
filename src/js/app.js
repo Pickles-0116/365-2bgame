@@ -539,12 +539,28 @@
     }
     if (info.phase === "automation" && info.stage) {
       const stageDay = clampNum(S.day - info.stage.startDay + 1, 1, info.stage.days);
-      $("#day-sub").textContent = `第 ${info.stage.index + 1} 阶段 · 第 ${stageDay}/${info.stage.days} 天 · AP ${S.ap}/${info.stage.totalAp}`;
+      $("#day-sub").textContent = `第 ${info.stage.index + 1} 阶段 · 第 ${stageDay}/${info.stage.days} 天`;
     } else {
       const base = S.day >= goalDay
         ? (isSliceGoal ? `第 ${goalDay} 天 · 撑过去就能等到船` : (goalDay === 365 ? `第 ${goalDay} 天 · 归潮日` : `第 ${goalDay} 天 · 当前目标日`))
         : (isSliceGoal ? `距切片结束还有 ${goalDay - S.day} 天` : (goalDay === 365 ? `距归潮日还有 ${goalDay - S.day} 天` : `距目标结束还有 ${goalDay - S.day} 天`));
-      $("#day-sub").textContent = `${base} · AP ${S.ap}/${R.getDailyAp(S)}`;
+      $("#day-sub").textContent = base;
+    }
+    const apMax = info.phase === "automation" && info.stage ? info.stage.totalAp : R.getDailyAp(S);
+    const apHud = $("#ap-hud");
+    if (apHud) {
+      $("#ap-current").textContent = S.ap;
+      $("#ap-max").textContent = apMax;
+      $("#ap-hud-label").textContent = info.phase === "automation" ? "阶段AP" : "行动点";
+      apHud.classList.toggle("is-empty", S.ap <= 0);
+      apHud.title = info.phase === "automation"
+        ? `阶段行动点 ${S.ap}/${apMax}；用完自动结算`
+        : `今日行动点 ${S.ap}/${apMax}`;
+    }
+    const clueBadge = $("#clue-nav-badge");
+    if (clueBadge) {
+      const known = Object.keys(S.clues || {}).filter(k => S.clues[k]).length;
+      clueBadge.textContent = `${known}/${Object.keys(D.clues).length}`;
     }
     const goalLabel = $("#day-goal-label");
     if (goalLabel) goalLabel.textContent = `第 ${goalDay} 天`;
@@ -680,12 +696,20 @@
   function woodForFireCheck() { return (S.res.wood || 0) > 0; }
 
   function renderLocationTabs() {
-    $("#location-tabs").innerHTML = R.getAvailableLocations(S).map(loc => `
-      <button class="loc-tab ${loc.id === S.location ? "is-active" : ""}" data-cmd="switch-location" data-arg="${loc.id}"
-        role="tab" aria-selected="${loc.id === S.location}" title="${esc(loc.desc)}">
+    $("#location-tabs").innerHTML = D.locations.map(loc => {
+      const locked = !R.isLocationUnlocked(S, loc.id);
+      const unlock = locked ? R.getLocationUnlockInfo(S, loc.id) : null;
+      const hint = locked ? `未解锁 · 研究 ${unlock.techId}` : (loc.tabHint || loc.subtitle);
+      const title = locked
+        ? `尚未解锁。点击查看如何前往${loc.name}（需要研究 ${unlock.techId} ${unlock.techName}）`
+        : loc.desc;
+      return `
+      <button class="loc-tab ${loc.id === S.location ? "is-active" : ""} ${locked ? "is-locked" : ""}" data-cmd="switch-location" data-arg="${loc.id}"
+        role="tab" aria-selected="${loc.id === S.location}" aria-disabled="${locked}" title="${esc(title)}">
         <span class="loc-thumb"><img src="${loc.scene}" alt=""></span>
-        <span class="loc-name"><b>${esc(loc.name)}</b><small>${esc(loc.tabHint || loc.subtitle)}</small></span>
-      </button>`).join("");
+        <span class="loc-name"><b>${esc(loc.name)}</b><small>${esc(hint)}</small></span>
+      </button>`;
+    }).join("");
   }
 
   function toggleObj(id, visible) {
@@ -1036,7 +1060,7 @@
 
   function switchLocation(id) {
     if (!S || S.over || S.location === id) return;
-    if (!R.isLocationUnlocked(S, id)) return;
+    if (!R.isLocationUnlocked(S, id)) { showLocationLockModal(id); return; }
     S.location = id;
     writeSave(S);
     hideOutcome();
@@ -1044,6 +1068,40 @@
     const bg = $("#scene-bg");
     bg.classList.add("is-swapping");
     requestAnimationFrame(() => requestAnimationFrame(() => bg.classList.remove("is-swapping")));
+  }
+
+  function showLocationLockModal(id) {
+    const info = R.getLocationUnlockInfo(S, id);
+    if (!info || info.unlocked) return;
+    const loc = D.locations.find(l => l.id === id);
+    const clueLine = info.clueAreas.length
+      ? `先去${info.clueAreas.join("、")}搜查/逛逛，找到尚未发现的前置线索（线索簿不会提前剧透名称）。`
+      : "前置线索已经取得，接下来只需要研究和准备。";
+    openModal(`
+      <section class="modal location-lock-modal" role="dialog" aria-modal="true" aria-label="如何前往${esc(info.name)}">
+        ${modalX()}
+        <header class="modal-head">
+          <p class="eyebrow">尚未解锁 · 探索路线</p>
+          <h2>如何前往${esc(info.name)}</h2>
+          <p class="modal-lead">${esc(loc ? loc.desc : "")}</p>
+        </header>
+        <div class="modal-body">
+          <div class="gather-box">
+            <div class="gather-title">${icon("map")}解锁条件</div>
+            <p class="gather-note">需要研究 <b>${esc(info.techId)} ${esc(info.techName)}</b>。研究完成后，${esc(info.name)}会自动开放，点击地点标签就能进入。</p>
+            <p class="gather-note">当前状态：${esc(info.techReason || "尚未研究")}</p>
+          </div>
+          <div class="location-lock-steps">
+            <p><b>1. 找线索</b>：${esc(clueLine)}</p>
+            <p><b>2. 做研究</b>：在营地搭建研究台，打开「工程」面板研究 ${esc(info.techId)} ${esc(info.techName)}。</p>
+            <p><b>3. 出发</b>：研究完成后点上方地点标签；未解锁的地点会显示“未解锁 · 研究 ${esc(info.techId)}”。</p>
+          </div>
+        </div>
+        <footer class="modal-foot">
+          <button class="btn btn-ghost btn-small" data-cmd="close-modal">先看看</button>
+          <button class="btn btn-primary btn-small" data-cmd="engineering">打开工程面板</button>
+        </footer>
+      </section>`, { type: "location-lock", dismissible: true });
   }
 
   function onFireMethod(method) {
@@ -1233,6 +1291,17 @@
       || groupOrder.indexOf(a.group) - groupOrder.indexOf(b.group)
       || a.name.localeCompare(b.name, "zh-Hans-CN"));
     const cards = filtered.map(row => {
+      if (!row.known) {
+        return `
+        <article class="clue-card is-missing is-locked">
+          <div class="clue-head">
+            <span class="clue-icon">${icon("warning")}</span>
+            <h4>未发现的线索</h4>
+            <span class="tag tag-raw">未发现</span>
+          </div>
+          <p class="clue-desc">继续探索、搜查或与屿民交流后，才会在这里记录。名称、来源与用途不会提前显示。</p>
+        </article>`;
+      }
       const uses = [];
       if (row.passive) uses.push(`<span class="clue-use is-passive">${row.known ? "被动" : "可能被动"}：${esc(row.passive)}</span>`);
       for (const t of row.techs) {
@@ -1240,12 +1309,12 @@
       }
       if (!uses.length) uses.push(`<span class="clue-use">记录类线索</span>`);
       return `
-        <article class="clue-card ${row.known ? "is-known" : "is-missing"}">
+        <article class="clue-card is-known">
           <div class="clue-head">
-            <span class="clue-icon">${icon(row.known ? "map" : "warning")}</span>
+            <span class="clue-icon">${icon("map")}</span>
             <h4>${esc(row.name)}</h4>
             <span class="tag">${esc(row.group)}</span>
-            <span class="tag ${row.known ? "tag-cooked" : "tag-raw"}">${row.known ? "已发现" : "未发现"}</span>
+            <span class="tag tag-cooked">已发现</span>
           </div>
           <p class="clue-desc">${esc(row.desc)}</p>
           <p class="clue-source"><b>来源：</b>${esc(row.source)}</p>
@@ -1257,7 +1326,7 @@
       <div class="clue-book">
         <div class="clue-summary">
           <div class="gather-title">${icon("map")}线索簿 · 已发现 ${knownCount}/${rows.length}</div>
-          <p class="gather-note">线索会解锁科技研究的前置条件，或提供永久被动。这里同时列出每条线索的来源、用途和是否已用于研究；未发现的线索也会给出寻找方向。</p>
+          <p class="gather-note">线索会解锁科技研究的前置条件，或提供永久被动。这里只展示已发现线索的名称、来源和用途；未发现线索仅保留占位，不会提前剧透。</p>
           <div class="clue-filters">
             ${filterButton("all", `全部 ${rows.length}`)}
             ${filterButton("known", `已发现 ${knownCount}`)}
@@ -2094,7 +2163,7 @@
             </div>
             <div class="help-card">
               <h4>${icon("map")}线索簿与线索用途</h4>
-              <p>营地顶栏的「线索」按钮（或工程面板的「线索」页签）会列出全部 ${Object.keys(D.clues).length} 条线索：来源、已发现/未发现状态，以及它解锁的科技研究或永久被动。未发现的线索也会给出寻找方向；「陶土脉」让营地搜查/溪谷采陶土额外 +1，「石构技艺」让采石额外 +1，其余线索主要是 S1/S2/E1–E5/R2/R3/R5/N2–N4 等科技的前置条件。没有线索时，对应科技会显示缺少哪一条线索。</p>
+              <p>营地顶栏的「线索」按钮（或工程面板的「线索」页签）会列出已发现线索的来源、用途和对应的科技研究；未发现的线索只显示占位，不会提前显示名称、来源或可能解锁的内容。部分线索会提供永久被动（例如让陶土采集或采石额外 +1）。科技缺少线索时，会提示去哪个区域搜查/逛逛，但不会提前透露线索名称。</p>
             </div>
             <div class="help-card">
               <h4>${icon("star")}出身专属工具与据点</h4>
@@ -2106,7 +2175,7 @@
             </div>
             <div class="help-card">
               <h4>${icon("map")}${D.locations.length} 个地点</h4>
-              <p>${D.locations.map(l => `<b>${esc(l.name)}</b>：${esc(l.desc)}`).join("<br>")}</p>
+<p>地点栏会一直显示全部 ${D.locations.length} 个地点；未解锁的地点带虚线边框并标注所需研究，点击会打开“如何前往”的解锁路线说明。${D.locations.map(l => `<b>${esc(l.name)}</b>：${esc(l.desc)}`).join("<br>")}</p>
             </div>
             <div class="help-card">
               <h4>${icon("fire")}火与熟食</h4>

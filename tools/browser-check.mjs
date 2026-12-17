@@ -766,7 +766,10 @@ try {
   await shot("21-stage-report", 650);
   if (!(await clickSel('.stage-report-modal [data-cmd="confirm-stage"]'))) throw new Error("confirm-stage click failed");
   await waitNoModal();
-  check("阶段推进后 HUD 显示自动化阶段与 AP 池", (await text("#day-sub")).includes("第 2 阶段") && (await text("#day-sub")).includes("AP 18/18") && (await text("#end-day-label")) === "阶段剩余 18 AP", await text("#day-sub"));
+const apHudText = (await text("#ap-hud")).replace(/\s+/g, "");
+check("阶段推进后 HUD 显示自动化阶段与 AP 池", (await text("#day-sub")).includes("第 2 阶段")
+  && apHudText.includes("阶段AP") && apHudText.includes("18/18")
+  && (await text("#end-day-label")) === "阶段剩余 18 AP", await text("#ap-hud"));
 
   /* =====================================================
      7c. P2：新地点/屿民/科技项目与出身制造
@@ -948,6 +951,34 @@ try {
   check("默认新局加载完整版 172 事件库与四季", Object.keys(D.fullEvents).length === 172
     && Object.keys(D.seasons).length === 4 && Object.keys(D.weather).length >= 8);
   await shot("26-full-year-hud", 600);
+  const hudMetrics = await js(`(() => {
+    const ap = document.querySelector("#ap-current");
+    const nav = document.querySelectorAll(".camp-nav-btn");
+    return {
+      apFont: ap ? parseFloat(getComputedStyle(ap).fontSize) : 0,
+      apText: document.querySelector("#ap-hud")?.textContent || "",
+      navCount: nav.length,
+      navMinHeight: Math.min(...Array.from(nav).map(b => b.getBoundingClientRect().height))
+    };
+  })()`);
+  check("AP 独立大号显示，营地入口按钮足够大", hudMetrics.apFont >= 20 && hudMetrics.apText.includes("行动点")
+    && hudMetrics.apText.includes("3") && hudMetrics.navCount === 3 && hudMetrics.navMinHeight >= 34, JSON.stringify(hudMetrics));
+  const lockedTabs = await js(`Array.from(document.querySelectorAll("#location-tabs .loc-tab")).map(b => ({
+    id: b.dataset.arg, locked: b.classList.contains("is-locked"), text: b.innerText
+  }))`);
+  check("地点栏显示全部 6 个地点并标出 3 个未解锁", lockedTabs.length === 6
+    && lockedTabs.filter(t => t.locked).length === 3
+    && lockedTabs.find(t => t.id === "valley")?.text.includes("未解锁")
+    && lockedTabs.find(t => t.id === "peak")?.text.includes("E2")
+    && lockedTabs.find(t => t.id === "cave")?.text.includes("E5"), JSON.stringify(lockedTabs));
+  if (!(await clickSel('#location-tabs .loc-tab[data-arg="valley"]'))) throw new Error("locked valley click failed");
+  await sleep(260);
+  const lockText = await text("#modal-root .location-lock-modal");
+  check("锁定地点点击显示解锁路线与线索区域", lockText.includes("如何前往鸣溪谷")
+    && lockText.includes("E1 林间小径") && lockText.includes("丛林") && lockText.includes("研究台"));
+  await shot("28-location-lock", 600);
+  if (!(await clickSel('#modal-root .location-lock-modal [data-cmd="close-modal"]'))) throw new Error("close lock modal failed");
+  await sleep(150);
   await js(`(() => {
     const s = window.__islandSlice.getState();
     s.clues.reefNet = true; s.clues.clayVein = true; s.tech.S1 = true;
@@ -960,6 +991,8 @@ try {
   check("线索簿列出 12 条线索并显示已发现/来源/用途", clueCards === 12
     && clueText.includes("已发现 2/12") && clueText.includes("定置渔网")
     && clueText.includes("来源：") && clueText.includes("作用："));
+  check("线索簿不展示未发现线索的名称与来源", !clueText.includes("密林小径")
+    && !clueText.includes("海鸟衔来的种子") && !clueText.includes("旧观测站记录"));
   await shot("27-clue-book", 600);
   if (!(await clickSel("#modal-root .clue-filter[data-arg=\"missing\"]"))) throw new Error("clue filter failed");
   await sleep(220);

@@ -312,6 +312,25 @@ img { user-select: none; -webkit-user-drag: none; }
 .day-progress-track { flex: 1; height: 6px; overflow: hidden; border-radius: 999px; background: rgba(248, 236, 215, .16); }
 #day-progress-fill { width: 7%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--gold), var(--coral)); transition: width .5s ease; }
 .day-progress-labels { display: flex; justify-content: space-between; min-width: 95px; font-size: .6rem; color: #a9c0bb; }
+.ap-hud {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 84px;
+  padding: 5px 12px 4px;
+  border: 2px solid #3b2a16;
+  border-radius: 14px;
+  background: linear-gradient(160deg, #f8df98, #e7b85b);
+  color: #342414;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, .22);
+  flex: none;
+}
+.ap-hud-label { font-size: .58rem; font-weight: 800; letter-spacing: .14em; opacity: .8; line-height: 1.2; }
+.ap-hud-value { display: flex; align-items: baseline; gap: 2px; font-family: Georgia, serif; line-height: 1.05; }
+.ap-hud-value b { font-size: 1.5rem; }
+.ap-hud-value small { font-size: .78rem; font-weight: 700; opacity: .8; }
+.ap-hud.is-empty { background: linear-gradient(160deg, #e7b8a5, #d58e76); border-color: #6d2e20; color: #4b1e14; }
 
 .top-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .ghost-btn {
@@ -371,6 +390,29 @@ img { user-select: none; -webkit-user-drag: none; }
 .panel-kicker { font-size: .71rem; font-weight: 800; letter-spacing: .16em; color: var(--coral-dark); }
 .panel-note { overflow: hidden; font-size: .66rem; color: var(--ink-faint); text-overflow: ellipsis; white-space: nowrap; }
 .panel-head-tools { display: flex; align-items: center; gap: 6px; }
+.camp-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 0 9px; }
+.camp-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 38px;
+  padding: 7px 5px;
+  border: 1.5px solid rgba(47, 42, 36, .35);
+  border-radius: 11px;
+  background: #f2dfbc;
+  color: #4c3523;
+  font-family: inherit;
+  font-size: .78rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 2px 0 rgba(47, 42, 36, .15);
+  transition: background .16s ease, transform .16s ease;
+}
+.camp-nav-btn img { width: 18px; height: 18px; flex: none; }
+.camp-nav-btn:hover { background: #fff4dd; transform: translateY(-1px); }
+.camp-nav-btn:active { transform: translateY(1px); box-shadow: none; }
+.camp-nav-badge { margin-left: 1px; padding: 0 4px; border-radius: 999px; background: rgba(47, 42, 36, .1); font-size: .58rem; }
 .panel-mini {
   padding: 2px 7px;
   border: 1px solid rgba(47, 42, 36, .22);
@@ -519,14 +561,14 @@ img { user-select: none; -webkit-user-drag: none; }
 /* =========================================================
    中栏：地点、场景、行动
    ========================================================= */
-.location-tabs { display: flex; gap: 8px; align-items: stretch; flex: none; }
+.location-tabs { display: flex; gap: 6px; align-items: stretch; flex: none; }
 .loc-tab {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
-  padding: 5px 10px 5px 6px;
+  padding: 4px 7px 4px 5px;
   border: 1px solid rgba(248, 236, 215, .24);
   border-radius: 14px;
   background: rgba(248, 236, 215, .09);
@@ -542,7 +584,11 @@ img { user-select: none; -webkit-user-drag: none; }
   color: var(--ink);
   box-shadow: 0 4px 0 rgba(0, 0, 0, .22);
 }
-.loc-thumb { width: 40px; height: 40px; flex: none; overflow: hidden; border: 1px solid rgba(47, 42, 36, .35); border-radius: 10px; background: #123b45; }
+.loc-tab.is-locked { border-style: dashed; background: rgba(248, 236, 215, .05); color: #c7c1b5; }
+.loc-tab.is-locked:hover { background: rgba(248, 236, 215, .11); }
+.loc-tab.is-locked .loc-thumb img { filter: grayscale(1); opacity: .5; }
+.loc-tab.is-locked .loc-name small { color: #e2c08e; }
+.loc-thumb { width: 34px; height: 34px; flex: none; overflow: hidden; border: 1px solid rgba(47, 42, 36, .35); border-radius: 10px; background: #123b45; }
 .loc-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .loc-name { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .loc-name b { font-family: var(--font-display); font-size: 1.02rem; line-height: 1.15; letter-spacing: .04em; }
@@ -1330,6 +1376,9 @@ img { user-select: none; -webkit-user-drag: none; }
 .clue-use.is-passive { background: #e6d3b5; color: #6b4f2d; }
 .clue-use.is-done { background: #d6e0bf; color: #41552b; }
 .clue-card.is-missing .clue-icon { filter: grayscale(.6); opacity: .75; }
+.modal.location-lock-modal { width: min(100%, 620px); }
+.location-lock-steps { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; color: #5a4736; font-size: .76rem; line-height: 1.6; }
+.location-lock-steps p { margin: 0; padding: 8px 11px; border: 1px solid rgba(47, 42, 36, .14); border-radius: 11px; background: #fbf4e5; }
 @media (max-width: 900px) {
   .clue-grid { grid-template-columns: 1fr; }
 }

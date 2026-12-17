@@ -612,18 +612,18 @@
 
     // 线索只在事件/搜查中发现；研究节点和事件条件都读取这些 key。
     clues: {
-      reefNet: { name: "破渔网", group: "生存", source: "礁石滩的破渔网故事（搜查/逛逛）", desc: "退潮后挂在礁石上的旧渔网，能看出定置捕捞的办法。" },
-      wildSeed: { name: "海鸟衔来的种子", group: "生存", source: "丛林的海鸟种子故事（搜查/逛逛）", desc: "一种耐盐的野生种子，似乎是可栽培的植物。" },
-      clayVein: { name: "湿润的陶土脉", group: "生存", source: "营地「湿泥下的陶土」搜查", passive: "营地搜查与溪谷采陶土额外 +1", desc: "营地附近有适合烧制和垫底的湿泥。" },
-      jungleTrail: { name: "密林小径", group: "探索", source: "丛林「密林小径」故事", desc: "丛林深处一条被落叶盖住的小路，尽头似乎有溪水声。" },
-      valleyClimb: { name: "溪谷山道", group: "探索", source: "溪谷/潮谷的山道故事", desc: "从潮谷通往听潮顶的攀爬路线。" },
-      oldStation: { name: "旧观测站记录", group: "探索", source: "听潮顶遗迹的旧站故事（搜查/逛逛）", desc: "听潮顶遗迹里残留的电台和气象记录。" },
-      dredgeHook: { name: "打捞钩残件", group: "探索", source: "礁石滩旧船/打捞故事", desc: "旧船附近找到的深海打捞工具部件。" },
-      tideGateLegend: { name: "潮门传说", group: "屿民", source: "潮下洞潮声、铁鲸相关事件或渔夫科技", desc: "屿民关于海下潮门与铁鲸的传说。" },
-      herbLore: { name: "听潮草药", group: "屿民", source: "澜婆教学（屿民关系达标）", desc: "澜婆的草药知识，能分辨潮谷里的药材。" },
-      stoneCraft: { name: "石构技艺", group: "屿民", source: "石生教学或岛屿搜查事件", passive: "采石额外 +1", desc: "石生关于石阵、听潮台与舟船结构的经验。" },
-      whaleCraft: { name: "鲸骨工艺", group: "屿民", source: "岚教学（屿民关系达标）", desc: "岚教你的鲸骨处理与保存方法。" },
-      tideChart: { name: "海图与洋流", group: "屿民", source: "阿汐教学（屿民关系达标）", desc: "阿汐收藏的潮汐海图与洋流规律。" }
+      reefNet: { name: "破渔网", group: "生存", area: "礁石滩", source: "礁石滩的破渔网故事（搜查/逛逛）", desc: "退潮后挂在礁石上的旧渔网，能看出定置捕捞的办法。" },
+      wildSeed: { name: "海鸟衔来的种子", group: "生存", area: "丛林", source: "丛林的海鸟种子故事（搜查/逛逛）", desc: "一种耐盐的野生种子，似乎是可栽培的植物。" },
+      clayVein: { name: "湿润的陶土脉", group: "生存", area: "营地", source: "营地「湿泥下的陶土」搜查", passive: "营地搜查与溪谷采陶土额外 +1", desc: "营地附近有适合烧制和垫底的湿泥。" },
+      jungleTrail: { name: "密林小径", group: "探索", area: "丛林", source: "丛林「密林小径」故事", desc: "丛林深处一条被落叶盖住的小路，尽头似乎有溪水声。" },
+      valleyClimb: { name: "溪谷山道", group: "探索", area: "鸣溪谷", source: "溪谷/潮谷的山道故事", desc: "从潮谷通往听潮顶的攀爬路线。" },
+      oldStation: { name: "旧观测站记录", group: "探索", area: "听潮顶", source: "听潮顶遗迹的旧站故事（搜查/逛逛）", desc: "听潮顶遗迹里残留的电台和气象记录。" },
+      dredgeHook: { name: "打捞钩残件", group: "探索", area: "礁石滩", source: "礁石滩旧船/打捞故事", desc: "旧船附近找到的深海打捞工具部件。" },
+      tideGateLegend: { name: "潮门传说", group: "屿民", area: "潮下洞/屿民", source: "潮下洞潮声、铁鲸相关事件或渔夫科技", desc: "屿民关于海下潮门与铁鲸的传说。" },
+      herbLore: { name: "听潮草药", group: "屿民", area: "澜婆", source: "澜婆教学（屿民关系达标）", desc: "澜婆的草药知识，能分辨潮谷里的药材。" },
+      stoneCraft: { name: "石构技艺", group: "屿民", area: "石生/探索", source: "石生教学或岛屿搜查事件", passive: "采石额外 +1", desc: "石生关于石阵、听潮台与舟船结构的经验。" },
+      whaleCraft: { name: "鲸骨工艺", group: "屿民", area: "岚", source: "岚教学（屿民关系达标）", desc: "岚教你的鲸骨处理与保存方法。" },
+      tideChart: { name: "海图与洋流", group: "屿民", area: "阿汐", source: "阿汐教学（屿民关系达标）", desc: "阿汐收藏的潮汐海图与洋流规律。" }
     },
 
     // 屿民关系与角色。nativeRelation 是全局关系倾向，nativeFlags 记录关键事件；

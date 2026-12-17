@@ -248,6 +248,21 @@
   function getAvailableLocations(state) {
     return D.locations.filter(loc => isLocationUnlocked(state, loc.id));
   }
+  function getLocationUnlockInfo(state, locationId) {
+    const loc = D.locations.find(l => l.id === locationId);
+    if (!loc) return null;
+    if (!loc.unlockTech) return { id: loc.id, name: loc.name, unlocked: true, techId: null };
+    const tech = D.tech[loc.unlockTech] || {};
+    const row = getTechRows(state).find(t => t.id === loc.unlockTech);
+    const missingClues = (tech.requiresClues || []).filter(id => !(state.clues && state.clues[id]));
+    const clueAreas = [...new Set(missingClues.map(id => D.clues[id] && D.clues[id].area).filter(Boolean))];
+    return {
+      id: loc.id, name: loc.name, unlocked: isLocationUnlocked(state, loc.id),
+      techId: loc.unlockTech, techName: tech.name || loc.unlockTech,
+      techReason: row ? row.reason : "需要研究解锁科技",
+      missingClues, clueAreas
+    };
+  }
   function getRequirementReason(state, req) {
     if (!req) return "";
     if (req.origin && state.originId !== req.origin) {
@@ -262,7 +277,10 @@
     const requiredClues = req.requiresClues !== undefined ? req.requiresClues : req.clues;
     if (requiredClues) {
       const missing = [].concat(requiredClues).filter(id => !(state.clues && state.clues[id]));
-      if (missing.length) return `缺少线索：${missing.map(id => (D.clues[id] && D.clues[id].name) || id).join("、")}`;
+      if (missing.length) {
+        const areas = [...new Set(missing.map(id => D.clues[id] && D.clues[id].area).filter(Boolean))];
+        return `缺少 ${missing.length} 条尚未发现的线索${areas.length ? `（可去${areas.join("、")}搜查/逛逛）` : ""}`;
+      }
     }
     const requiredBuildings = req.requiresBuildings !== undefined ? req.requiresBuildings : req.buildings;
     if (requiredBuildings) {
@@ -3397,6 +3415,7 @@
     getPhaseInfo,
     isLocationUnlocked,
     getAvailableLocations,
+    getLocationUnlockInfo,
     startAutomationPhase,
     finishAutomationStage,
     getTechRows,
