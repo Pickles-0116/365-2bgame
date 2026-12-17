@@ -502,13 +502,21 @@
   function generateHuntOffers(state) {
     return weightedSample(state, D.beasts, 3, b => b.weight).map(b => b.id);
   }
-  function createNewGame(seedInput) {
+  function createNewGame(seedInput, options) {
+    options = options || {};
     const seed = hashSeed(seedInput === undefined || seedInput === null ? Date.now() : seedInput);
+    const requestedGoalDay = Math.floor(Number(options.goalDay));
+    const goalDay = Number.isFinite(requestedGoalDay) && requestedGoalDay > 0
+      ? requestedGoalDay
+      : (M.runDays || M.sliceDays || 14);
     const state = {
       version: M.saveVersion,
       seed,
       rngState: seed,
       day: 1,
+      goalDay,
+      phase: "startup",
+      stage: null,
       ap: M.apPerDay,
       location: "camp",
       season: null,
@@ -520,6 +528,8 @@
       survivalToolId: null,
       fireTools: {},
       tools: {},
+      tech: {},
+      clues: {},
       fire: false,
       tent: false,
       pelt: false,
@@ -594,6 +604,46 @@
     log(state, `潮水把你冲上了无名岛。落地季：${getSeason(state).label}。先确认火、水和食物。`, "info");
     log(state, `你是${origin.name}，带着${D.fireTools[fireId].name}、${D.tools[forageId].name}和${D.survivalTools[survivalId].name}开始了求生。${getSeason(state).desc}`, "info");
     return state;
+  }
+
+  function migrateSave(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    let st;
+    try { st = JSON.parse(JSON.stringify(raw)); } catch (err) { return null; }
+    if (!Number.isFinite(Number(st.version)) || Number(st.version) > M.saveVersion) return null;
+    const fromVersion = Number(st.version);
+
+    // v1：14 天切片存档；迁移后仍保持 14 天目标，不把旧局推进到新循环。
+    if (fromVersion < 2) {
+      if (st.goalDay === undefined) st.goalDay = M.sliceDays || 14;
+      if (!st.phase) st.phase = "startup";
+      if (st.stage === undefined) st.stage = null;
+      if (!st.tech || typeof st.tech !== "object") st.tech = {};
+      if (!st.clues || typeof st.clues !== "object") st.clues = {};
+    }
+
+    // 所有版本共用的缺省字段。
+    if (!D.seasons[st.season]) st.season = D.seasonPool[0];
+    if (st.goalDay === undefined || !Number.isFinite(Number(st.goalDay)) || Number(st.goalDay) <= 0) {
+      st.goalDay = M.runDays || M.sliceDays || 14;
+    }
+    if (!Number.isFinite(Number(st.goalDay))) st.goalDay = M.sliceDays || 14;
+    if (!st.phase) st.phase = "startup";
+    if (st.stage === undefined) st.stage = null;
+    if (!st.tech || typeof st.tech !== "object") st.tech = {};
+    if (!st.clues || typeof st.clues !== "object") st.clues = {};
+    if (!st.flags) st.flags = { wreckDone: false, guideSeen: false, eventHistory: [] };
+    if (!Array.isArray(st.flags.eventHistory)) st.flags.eventHistory = [];
+    if (st.warehouse === undefined) st.warehouse = false;
+    if (st.fireStarter === undefined) st.fireStarter = false;
+    if (st.rainCollector === undefined) st.rainCollector = false;
+    if (!st.buildingLevels || typeof st.buildingLevels !== "object") st.buildingLevels = {};
+    for (const id of ["warehouse", "smokeRack", "rainCollector", "fireStarter"]) {
+      if (st.buildingLevels[id] === undefined) st.buildingLevels[id] = st[id] ? 1 : 0;
+    }
+
+    st.version = M.saveVersion;
+    return st;
   }
 
   // ------------------------------ 判定预览 ------------------------------
@@ -1477,14 +1527,17 @@
 
   function finishNightResult(state, endedDay, steps) {
     if (!state.over) {
-      if (state.day >= M.sliceDays) {
+      const goalDay = Math.max(1, Number(state.goalDay) || M.sliceDays || 14);
+      if (state.day >= goalDay) {
         state.over = { type: "win", cause: null, day: state.day };
         steps.push({
           icon: "star", title: "黎明到来",
-          text: `你撑过了第 ${M.sliceDays} 天。晨光里，海平线上出现了一艘船的影子。`,
-          lines: ["垂直切片通关"], tone: "good"
+          text: goalDay === 14
+            ? `你撑过了第 ${goalDay} 天。晨光里，海平线上出现了一艘船的影子。`
+            : `你撑过了第 ${goalDay} 天，到达了当前开发目标日。`,
+          lines: [goalDay === 14 ? "垂直切片通关" : "已到达本局目标日"], tone: "good"
         });
-        log(state, `撑过了第 ${M.sliceDays} 天，垂直切片通关。`, "good");
+        log(state, `撑过了第 ${goalDay} 天${goalDay === 14 ? "，垂直切片通关" : "，到达本局目标日"}。`, "good");
       } else {
         state.day += 1;
         state.ap = getDailyAp(state);
@@ -1800,6 +1853,7 @@
 
   return {
     createNewGame,
+    migrateSave,
     getOrigin,
     getBeast,
     hasTool,

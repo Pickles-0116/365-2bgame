@@ -10,10 +10,16 @@
     meta: {
       title: "荒岛求生 365 天",
       version: "0.1.0-slice",
-      saveVersion: 1,
+      saveVersion: 2,
       saveKey: "island365_slice_save_v1",
       customSurvivorKey: "island365_custom_survivor_v1",
       sliceDays: 14,
+      // 开发期目标日：当前仍默认 14 天切片；完成 365 天内容后改为 365。
+      runDays: 14,
+      fullRunDays: 365,
+      startupDays: 14,
+      automationStartDay: 15,
+      stageDays: 10,
       apPerDay: 3,
       rawFoodSickness: 0.20,
       nightRaidChance: 0.04,

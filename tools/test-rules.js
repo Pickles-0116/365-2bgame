@@ -64,6 +64,40 @@ function findQuiet(st, fn, forbiddenTitles = ["海浪送来的物资", "春寒�
 test("同一随机种子生成完全相同的开局", () => {
   assert.equal(JSON.stringify(R.createNewGame(12345)), JSON.stringify(R.createNewGame(12345)));
 });
+test("新局包含目标日与阶段字段，测试入口可指定 goalDay", () => {
+  const s = R.createNewGame(12345);
+  assert.equal(s.goalDay, D.meta.runDays);
+  assert.equal(s.phase, "startup");
+  assert.equal(s.stage, null);
+  assert.deepEqual(s.tech, {});
+  assert.deepEqual(s.clues, {});
+  const dev = R.createNewGame(12345, { goalDay: 30 });
+  assert.equal(dev.goalDay, 30);
+  assert.equal(dev.phase, "startup");
+});
+test("v1 存档迁移：补齐新字段并锁定旧 14 天目标", () => {
+  const v2 = R.createNewGame(12345);
+  const old = clone(v2);
+  old.version = 1;
+  delete old.goalDay;
+  delete old.phase;
+  delete old.stage;
+  delete old.tech;
+  delete old.clues;
+  old.day = 9;
+  old.season = "autumn";
+  const migrated = R.migrateSave(old);
+  assert.equal(migrated.version, D.meta.saveVersion);
+  assert.equal(migrated.goalDay, 14);
+  assert.equal(migrated.phase, "startup");
+  assert.equal(migrated.stage, null);
+  assert.deepEqual(migrated.tech, {});
+  assert.deepEqual(migrated.clues, {});
+  assert.equal(migrated.day, 9);
+  assert.equal(migrated.season, "autumn");
+  assert.equal(R.migrateSave({ ...old, version: 999 }), null);
+  assert.equal(R.migrateSave(null), null);
+});
 test("三池工具各抽 1 件且属于对应池", () => {
   for (let seed = 1; seed <= 200; seed++) {
     const s = R.createNewGame(seed);

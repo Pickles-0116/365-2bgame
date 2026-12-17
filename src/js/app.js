@@ -42,20 +42,9 @@
     try {
       const raw = localStorage.getItem(D.meta.saveKey);
       if (!raw) return null;
-      const st = JSON.parse(raw);
-      if (!st || st.version !== D.meta.saveVersion || st.over) return null;
-      // 旧存档兼容：补齐新增的进度字段，避免升级后继续游戏报错。
-      if (st.warehouse === undefined) st.warehouse = false;
-      if (st.fireStarter === undefined) st.fireStarter = false;
-      if (st.rainCollector === undefined) st.rainCollector = false;
-      if (!D.seasons[st.season]) st.season = D.seasonPool[0];
-      if (!st.buildingLevels) st.buildingLevels = {};
-      for (const id of ["warehouse", "smokeRack", "rainCollector", "fireStarter"]) {
-        if (st.buildingLevels[id] === undefined) st.buildingLevels[id] = st[id] ? 1 : 0;
-      }
-      if (!st.flags) st.flags = { wreckDone: false, guideSeen: false, eventHistory: [] };
-      if (!Array.isArray(st.flags.eventHistory)) st.flags.eventHistory = [];
-      return st;
+      const parsed = JSON.parse(raw);
+      if (!parsed || parsed.over) return null;
+      return R.migrateSave(parsed);
     } catch (err) {
       return null;
     }
@@ -497,9 +486,11 @@
   }
 
   function renderHeader() {
-    const progress = clampNum((S.day - 1) / (D.meta.sliceDays - 1), 0, 1);
-    // 圆环显示当前是第几天（第 1 天就有一小段进度，第 14 天填满）
-    const ringProgress = S.over && S.over.type === "win" ? 1 : clampNum(S.day / D.meta.sliceDays, 0.06, 1);
+    const goalDay = Math.max(1, Number(S.goalDay) || D.meta.sliceDays || 14);
+    const isSliceGoal = goalDay === (D.meta.sliceDays || 14);
+    const progress = clampNum((S.day - 1) / (goalDay - 1), 0, 1);
+    // 圆环显示当前是第几天（第 1 天就有一小段进度，目标日填满）
+    const ringProgress = S.over && S.over.type === "win" ? 1 : clampNum(S.day / goalDay, 0.06, 1);
     $("#day-ring").style.setProperty("--p", `${(ringProgress * 360).toFixed(1)}deg`);
     $("#day-ring-number").textContent = S.day;
     $("#day-label").textContent = `第 ${S.day} 天`;
@@ -508,10 +499,12 @@
     seasonPill.textContent = season.name;
     seasonPill.dataset.season = season.id;
     seasonPill.title = season.desc;
-    $("#day-sub").textContent = S.day >= D.meta.sliceDays
-      ? "第 14 天 · 撑过去就能等到船"
-      : `距切片结束还有 ${D.meta.sliceDays - S.day} 天`;
-    $("#day-progress-fill").style.width = `${(S.day / D.meta.sliceDays * 100).toFixed(1)}%`;
+    $("#day-sub").textContent = S.day >= goalDay
+      ? (isSliceGoal ? `第 ${goalDay} 天 · 撑过去就能等到船` : `第 ${goalDay} 天 · 当前目标日`)
+      : `距${isSliceGoal ? "切片" : "目标"}结束还有 ${goalDay - S.day} 天`;
+    const goalLabel = $("#day-goal-label");
+    if (goalLabel) goalLabel.textContent = `第 ${goalDay} 天`;
+    $("#day-progress-fill").style.width = `${(S.day / goalDay * 100).toFixed(1)}%`;
     $("#seed-label").textContent = `种子 ${S.seed}`;
   }
 
@@ -1273,14 +1266,14 @@
       headLead = `第 ${night.endedDay} 天的夜晚，你没能等到黎明。`;
       buttonLabel = "查看结算";
     } else if (over && over.type === "win") {
-      headTitle = `你撑过了第 ${D.meta.sliceDays} 天`;
+      headTitle = `你撑过了第 ${S.goalDay} 天`;
       headLead = "晨光穿过海雾，海平线上出现了一艘船的影子。";
       buttonLabel = "查看结局";
     }
     if (over && over.type === "dead") {
       summary = `<span>死因：${esc(over.cause)}</span><span>止步第 ${over.day} 天</span>`;
     } else if (over && over.type === "win") {
-      summary = `<span>存活 ${D.meta.sliceDays} 天</span><span>垂直切片通关</span>`;
+      summary = `<span>存活 ${S.goalDay} 天</span><span>${S.goalDay === 14 ? "垂直切片通关" : "到达本局目标日"}</span>`;
     } else {
       summary = `<span>第 ${S.day} 天 · 行动点 ${S.ap}/${R.getDailyAp(S)}</span><span>体力 ${fmtHp()}</span><span>${foodCount()} 份食物</span>`;
     }
@@ -1889,7 +1882,7 @@
     const win = over.type === "win";
     const rescue = win && over.rescue;
     const stats = [
-      { value: win ? (rescue ? over.day : D.meta.sliceDays) : over.day, label: "存活天数" },
+      { value: win ? (rescue ? over.day : S.goalDay) : over.day, label: "存活天数" },
       { value: S.stats.meals, label: "吃过的饭" },
       { value: S.stats.huntsWon, label: "成功狩猎" },
       { value: S.stats.builds + S.stats.toolsCrafted, label: "建造与制作" }
@@ -1897,9 +1890,11 @@
     const statsHtml = stats.map(s => `<div class="end-stat"><b>${s.value}</b><span>${s.label}</span></div>`).join("");
     const extra = toolDisplayList().map(t => t.label).join(" · ");
     const summary = rescue
-      ? `第 ${over.day} 天，转盘指向了救生船。它绕过礁石滩，把你带离了这座荒岛。<br><b>幸运通关</b>；下一次，也许可以试试亲手撑到第 ${D.meta.sliceDays} 天。`
+      ? `第 ${over.day} 天，转盘指向了救生船。它绕过礁石滩，把你带离了这座荒岛。<br><b>幸运通关</b>；下一次，也许可以试试亲手撑到第 ${S.goalDay} 天。`
       : (win
-        ? `第 ${D.meta.sliceDays} 天清晨，海平线上出现了一艘船的影子。你带着营地里的烟火气，等到了离开的机会。<br><b>垂直切片到此结束</b>；完整版会继续到第 365 天，并加入四季、周度大事件与救援线索。`
+        ? (S.goalDay === 14
+          ? `第 ${S.goalDay} 天清晨，海平线上出现了一艘船的影子。你带着营地里的烟火气，等到了离开的机会。<br><b>垂直切片到此结束</b>；完整版会继续到第 365 天，并加入四季、周度大事件与救援线索。`
+          : `第 ${S.goalDay} 天清晨，本局到达了当前开发目标日。更长的主线内容将在后续版本接入。`)
         : `第 ${over.day} 天，你因<b>${esc(over.cause)}</b>倒下了。荒岛不会记住每一场失败；下一次，你会更早为夜晚做准备。`);
     const heroTitle = rescue ? "救生船靠岸了" : (win ? "你等到了船影" : "没能撑到最后");
     const kicker = rescue ? `幸运通关 · 第 ${over.day} 天 · 救生船` : (win ? "垂直切片通关" : `求生失败 · 第 ${over.day} 天 · 死因：${over.cause}`);
@@ -2027,9 +2022,9 @@
       getUi: () => ({ modal: ui.modal ? { type: ui.modal.type, dismissible: ui.modal.dismissible } : null, pendingNew: !!ui.pendingNew, night: !!ui.night }),
       getData: () => D,
       getRules: () => R,
-      beginWithSeed: (seed) => {
+      beginWithSeed: (seed, options) => {
         if (ui.modal) closeModal(true);
-        const st = R.createNewGame(seed);
+        const st = R.createNewGame(seed, options || {});
         ui.pendingNew = st;
         showDrawModal(st);
       }
