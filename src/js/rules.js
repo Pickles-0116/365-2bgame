@@ -1169,6 +1169,10 @@
   }
   function getBoilExtraChance(state) { return clamp(state.abilities.purify, 0, 0.95); }
   function getChopYield(state) { return 2 + (hasTool(state, "axe") ? 1 : 0); }
+  function getFiberYield(state) { return 1 + (getOrigin(state).fiberBonus || 0); }
+  function getStoneYield(state) {
+    return 1 + (getOrigin(state).stoneBonus || 0) + (hasTool(state, "chisel") ? 1 : 0);
+  }
   function fireChance(state, methodId) {
     if (methodId === "lighter") return 1;
     let p = 0;
@@ -1361,10 +1365,10 @@
         return ok(`+${getChopYield(state)} 木材`);
       case "fiber":
         if (free <= 0) return spaceNo();
-        return ok("+1 线材");
+        return ok(`+${getFiberYield(state)} 线材`);
       case "mine":
         if (free <= 0) return spaceNo();
-        return ok(`+${1 + (hasTool(state, "chisel") ? 1 : 0)} 石材`);
+        return ok(`+${getStoneYield(state)} 石材`);
       case "hunt":
         if (state.status.injury) return no("负伤中，无法狩猎");
         if (!hasAnyWeapon(state)) return no("需要武器");
@@ -1865,17 +1869,27 @@
       }
       case "fiber": {
         beginAP(state);
-        const added = addRes(state, "fiber", 1);
+        const origin = getOrigin(state);
+        const wanted = getFiberYield(state);
+        const added = addRes(state, "fiber", wanted);
         log(state, `剥下了一些结实的藤蔓：线材 +${added}。`, "good");
-        return makeOutcome(`线材 +${added}`, "藤蔓被撕成柔韧的纤维。", [`线材 +${added}`], "good", "fiber");
+        return makeOutcome(`线材 +${added}`, "藤蔓被撕成柔韧的纤维。", [
+          `线材 +${added}${origin.fiberBonus ? `（${origin.name} +${origin.fiberBonus}）` : ""}`,
+          added < wanted ? "背包已满，没能带回全部线材" : null
+        ], "good", "fiber");
       }
       case "mine": {
         beginAP(state);
-        const wanted = 1 + (hasTool(state, "chisel") ? 1 : 0);
+        const origin = getOrigin(state);
+        const wanted = getStoneYield(state);
         const added = addRes(state, "stone", wanted);
-        log(state, `在礁石滩敲下一块可用的石头：石材 +${added}。`, "good");
+        const bonuses = [];
+        if (origin.stoneBonus) bonuses.push(`${origin.name} +${origin.stoneBonus}`);
+        if (hasTool(state, "chisel")) bonuses.push("石匠凿 +1");
+        log(state, `在礁石滩采下可用的石头：石材 +${added}。`, "good");
         return makeOutcome("采石完成", "石头沉甸甸的，正好用来做工具。", [
-          `石材 +${added}${hasTool(state, "chisel") ? "（石匠凿 +1）" : ""}`
+          `石材 +${added}${bonuses.length ? `（${bonuses.join("、")}）` : ""}`,
+          added < wanted ? "背包已满，没能带回全部石材" : null
         ], "good", "stone");
       }
       case "fish": {

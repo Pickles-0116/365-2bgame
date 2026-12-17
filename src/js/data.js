@@ -647,9 +647,9 @@
       },
       {
         id: "stonecutter", name: "石匠", stamina: "B", combat: "B",
-        skillName: "工具制造", skill: "工具制造 +1 档；开局自带石斧（砍柴 +1）",
+        skillName: "工具制造", skill: "工具制造 +1 档；开局自带石斧（砍柴 +1）；采石 +1",
         flavor: "石头在你手里会变成工具。",
-        abilityTierBonus: { crafting: 1 }, startsWithAxe: true
+        abilityTierBonus: { crafting: 1 }, startsWithAxe: true, stoneBonus: 1
       },
       {
         id: "farmer", name: "农夫", stamina: "C", combat: "D",
@@ -659,9 +659,9 @@
       },
       {
         id: "explorer", name: "探险家", stamina: "A", combat: "B",
-        skillName: "探索", skill: "海漂物资概率 6% → 11%",
+        skillName: "探索", skill: "海漂物资概率 6% → 11%；剥藤 +1",
         flavor: "未知的海岸线让你心跳加速。",
-        driftChance: 0.11
+        driftChance: 0.11, fiberBonus: 1
       },
       {
         id: "butcher", name: "屠夫", stamina: "A", combat: "B",
@@ -1131,10 +1131,10 @@
       gather: { id: "gather", name: "采摘", icon: "fruit", desc: "寻找野果和草药；成功后 30% 概率额外找到草药。" },
       gatherHerb: { id: "gatherHerb", name: "采草药", icon: "herb", desc: "专门在草丛和树根旁找药：按草木识别判定，成功获得草药 +1。" },
       chop: { id: "chop", name: "砍柴", icon: "wood", desc: "收集木材 +2；拥有石斧时 +3。" },
-      fiber: { id: "fiber", name: "剥藤", icon: "fiber", desc: "收集线材 +1。" },
+      fiber: { id: "fiber", name: "剥藤", icon: "fiber", desc: "收集线材；基础 +1，探险家额外 +1。" },
       hunt: { id: "hunt", name: "狩猎", icon: "paw", desc: "需要武器。选择今日遇见的猎物，胜率不足 55% 时无法出手。" },
       fish: { id: "fish", name: "钓鱼", icon: "fish", desc: "需要鱼竿。成功获得一尾随机的鱼（白条/鲤鱼/草鱼/鲈鱼/石斑鱼）；鱼种与 C/B/A/S 品质会影响鱼肉份数和每份营养。" },
-      mine: { id: "mine", name: "采石", icon: "stone", desc: "收集石材 +1。" },
+      mine: { id: "mine", name: "采石", icon: "stone", desc: "收集石材；基础 +1，石匠额外 +1，石匠凿再 +1。" },
       searchInfo: { id: "searchInfo", name: "搜查信息", icon: "map", desc: "在营地内外搜查线索：优先触发当地故事，否则找到少量陶土。" },
       wander: { id: "wander", name: "逛逛", icon: "paw", desc: "在附近逛逛：优先触发当地故事，否则找到少量本地资源。" },
       valleyForage: { id: "valleyForage", name: "溪谷采集", icon: "tuber", desc: "在潮谷的梯田和溪边采集块茎与种子；消耗 1 AP。" },
@@ -1161,7 +1161,7 @@
           {
             id: "risky", title: "撬开底舱", tone: "risky", chance: 0.65,
             desc: "底舱也许藏着更珍贵的补给，但塌落的木板可能会砸伤你。",
-            risk: "65%：木材 +3、石材 +2、绷带 +1、抗生素 +1<br>35%：体力 −10，仅木材 +1",
+            risk: "65%：木材 +3、石材 +2、绷带 +1、抗生素 +1\n35%：体力 −10，仅木材 +1",
             preview: "风险与回报并存"
           }
         ]

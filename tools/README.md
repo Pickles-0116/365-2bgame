@@ -7,8 +7,8 @@
 | 脚本 | 用途 | 用法 |
 | --- | --- | --- |
 | `serve.mjs` | 零依赖静态文件服务器 | `node tools/serve.mjs` → `http://127.0.0.1:4173/` |
-| `test-rules.js` | 规则层单测（59 项，含 P1/P2 状态/阶段/研究/搜查/项目/屿民） | `node tools/test-rules.js` |
-| `check-content.js` | 内容闭环校验（配方/设施/行动/事件/装备/资产/科技/项目/屿民，1345 项） | `node tools/check-content.js` |
+| `test-rules.js` | 规则层单测（60 项，含 P1/P2 状态/阶段/研究/搜查/项目/屿民） | `node tools/test-rules.js` |
+| `check-content.js` | 内容闭环校验（配方/设施/行动/事件/装备/资产/科技/项目/屿民，1389 项） | `node tools/check-content.js` |
 | `autoplayer.js` | 自动试玩策略（只调用规则公开接口，被模拟器与浏览器测试共用） | 作为模块使用 |
 | `sim-slice.js` | 数值模拟 / 单局追踪；可选目标日，阶段结束自动调用结算 | `node tools/sim-slice.js 3000 1`；`node tools/sim-slice.js 10 1 30`；`node tools/sim-slice.js trace 20261216` |
 | `cdp.mjs` | Chrome DevTools Protocol 极简封装 | 作为模块使用 |

@@ -904,11 +904,11 @@ test("P2 出身工具效果：信号枪、猎枪、采药剪、石匠凿、深�
   s.ap = 4; s.tools = { shears: true }; s.abilities.plant = 1; s.abilityCaps.plant = 1;
   const herbResult = findRngState(s, x => R.doAction(x, "gatherHerb"), x => (x.res.herb || 0) >= 2);
   assert.ok(herbResult.s.res.herb >= 2);
-  // 石匠凿：采石 +1。
+  // 石匠凿：采石 +1；石匠自身再 +1，合计 3。
   s = cleanState("stonecutter");
   s.ap = 3; s.tools = { chisel: true };
   assert.equal(R.doAction(s, "mine").ok, true);
-  assert.equal(s.res.stone, 2);
+  assert.equal(s.res.stone, 3);
   // 深耕锄：采摘成功时多一份植物性食物（农夫自身 +1，合计 3 份）。
   s = cleanState("farmer");
   s.ap = 4; s.tools = { hoe: true }; s.abilities.plant = 1; s.abilityCaps.plant = 1;
@@ -930,6 +930,28 @@ test("P2 出身工具效果：信号枪、猎枪、采药剪、石匠凿、深�
   const knifeHunt = findRngState(s, x => R.doAction(x, "hunt", { beastId: "deer" }), x => x.stats.huntsWon === 1);
   assert.equal(knifeHunt.s.foods.filter(f => f.kind === "meat").reduce((a, b) => a + b.count, 0), 8);
   assert.equal(knifeHunt.s.res.hide, 3);
+});
+test("出身采集加成：石匠采石 +1、探险家剥藤 +1，其他出身保持基础产量", () => {
+  let s = cleanState("stonecutter");
+  s.ap = 3;
+  assert.equal(R.getActionInfo(s, "mine").meta, "+2 石材");
+  assert.equal(R.doAction(s, "mine").ok, true);
+  assert.equal(s.res.stone, 2);
+  s = cleanState("soldier");
+  s.ap = 3;
+  assert.equal(R.getActionInfo(s, "mine").meta, "+1 石材");
+  assert.equal(R.doAction(s, "mine").ok, true);
+  assert.equal(s.res.stone, 1);
+  s = cleanState("explorer");
+  s.ap = 3;
+  assert.equal(R.getActionInfo(s, "fiber").meta, "+2 线材");
+  assert.equal(R.doAction(s, "fiber").ok, true);
+  assert.equal(s.res.fiber, 2);
+  s = cleanState("soldier");
+  s.ap = 3;
+  assert.equal(R.getActionInfo(s, "fiber").meta, "+1 线材");
+  assert.equal(R.doAction(s, "fiber").ok, true);
+  assert.equal(s.res.fiber, 1);
 });
 test("P2 科技树：24 公共 + 8 出身节点；探索科技解锁地点，潜航要求手工钓鱼 1000", () => {
   assert.equal(Object.keys(D.tech).length, 32);

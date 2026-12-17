@@ -17,6 +17,10 @@
   function esc(value) {
     return String(value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
   }
+  // 事件文本里的 <br> 只作为换行标记，不当作 HTML 注入；同时兼容数据里的 \n。
+  function multiline(value) {
+    return esc(String(value == null ? "" : value).replace(/<br\s*\/?>/gi, "\n")).replace(/\n/g, "<br>");
+  }
   function pct(p) { return Math.round(p * 100) + "%"; }
   function clampNum(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
@@ -1839,9 +1843,10 @@
       const chance = R.getEventChoiceChance(S, ev.id, c.id);
       const em = chance >= 1 ? "无风险" : (chance > 0 ? `${Math.round(chance * 100)}% 成功` : "无风险");
       const detailText = c.risk || c.preview || "";
+      const detailHtml = multiline(detailText);
       const detail = c.tone === "risky"
-        ? `<span class="choice-risk">${esc(detailText)}</span>`
-        : `<span class="choice-preview">${esc(c.preview || c.risk || "")}</span>`;
+        ? `<span class="choice-risk">${detailHtml}</span>`
+        : `<span class="choice-preview">${multiline(c.preview || c.risk || "")}</span>`;
       const need = eventChoiceNeed(ev.id, c.id);
       const needHtml = need ? `<span class="choice-need is-${need.tone}">${icon(need.icon)}${esc(need.text)}</span>` : "";
       return `
@@ -1948,7 +1953,7 @@
             </div>
             <div class="help-card">
               <h4>${icon("star")}出身专属工具与据点</h4>
-              <p>八个出身各有一个专属工具和一个据点配方：退役军人（信号枪、观察哨）、猎人（猎枪、猎具棚）、医生（采药剪、简易药房）、渔夫（鱼篓、潮汐渔网）、石匠（石匠凿、石工坊）、农夫（深耕锄、育苗棚）、探险家（望远镜、测绘站）、屠夫（剔骨刀、熏腌坊）。这些配方不占背包，工具可长期持有；观察哨/猎具棚制作弹药，药房自动治疗，育苗棚产种子，测绘站标线索，熏腌坊延长保存并自动加工。</p>
+              <p>八个出身各有一个专属工具和一个据点配方：退役军人（信号枪、观察哨）、猎人（猎枪、猎具棚）、医生（采药剪、简易药房）、渔夫（鱼篓、潮汐渔网）、石匠（石匠凿、石工坊）、农夫（深耕锄、育苗棚）、探险家（望远镜、测绘站）、屠夫（剔骨刀、熏腌坊）。这些配方不占背包，工具可长期持有；观察哨/猎具棚制作弹药，药房自动治疗，育苗棚产种子，测绘站标线索，熏腌坊延长保存并自动加工。采集加成：石匠采石额外 +1，探险家剥藤额外 +1；石匠凿还会让采石再 +1。</p>
             </div>
             <div class="help-card">
               <h4>${icon("map")}${D.locations.length} 个地点</h4>

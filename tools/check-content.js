@@ -310,6 +310,8 @@ for (const [id, t] of Object.entries(D.tech)) {
 const originTechCounts = {};
 for (const t of techOrigin) originTechCounts[t.origin] = (originTechCounts[t.origin] || 0) + 1;
 for (const origin of D.origins) check(`出身 ${origin.id} 有且仅有 1 个专属科技`, originTechCounts[origin.id] === 1, originTechCounts[origin.id] || 0);
+check("石匠采石加成 +1", (D.origins.find(o => o.id === "stonecutter") || {}).stoneBonus === 1);
+check("探险家剥藤加成 +1", (D.origins.find(o => o.id === "explorer") || {}).fiberBonus === 1);
 const techCycle = (() => {
   const visiting = new Set(), done = new Set();
   const visit = (id) => {
@@ -390,6 +392,7 @@ for (const [key, ev] of Object.entries(D.events)) {
     check(`事件 ${key} 选项 ID 唯一：${c.id}`, !choiceIds.has(c.id), c.id);
     choiceIds.add(c.id);
     check(`事件 ${key} 选项 ${c.id} 有标题`, !!c.title, c.id);
+    check(`事件 ${key} 选项 ${c.id} 不含裸 HTML`, ![c.title, c.desc, c.risk, c.preview].some(x => typeof x === "string" && /<[^>]+>/.test(x)), c.id);
   }
 }
 for (const [key, ev] of Object.entries(D.storyEvents || {})) {
@@ -404,6 +407,7 @@ for (const [key, ev] of Object.entries(D.storyEvents || {})) {
     check(`故事事件 ${key} 选项 ID 唯一：${c.id}`, !choiceIds.has(c.id), c.id);
     choiceIds.add(c.id);
     check(`故事事件 ${key} 选项 ${c.id} 有标题`, !!c.title, c.id);
+    check(`故事事件 ${key} 选项 ${c.id} 不含裸 HTML`, ![c.title, c.desc, c.risk, c.preview].some(x => typeof x === "string" && /<[^>]+>/.test(x)), c.id);
     const effects = c.effects || {};
     for (const resKey of Object.keys(effects.res || {})) {
       check(`故事事件 ${key} 效果资源有效：${resKey}`, resourceKeys.has(resKey), resKey);
