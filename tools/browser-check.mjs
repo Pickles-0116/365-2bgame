@@ -807,6 +807,13 @@ check("阶段推进后 HUD 显示自动化阶段与 AP 池", (await text("#day-s
   const nativeText = await text("#modal-root .native-modal");
   const nativeLocked = await js(`!!document.querySelector('.native-modal [data-cmd="native-trade"][data-arg="lanpo:lanpoSeeds"]:disabled')`);
   check("屿民面板显示关系阶段并受潮汐手语门槛限制", nativeText.includes("中立") && nativeText.includes("10") && nativeLocked === true);
+  if (!(await clickSel('.native-modal .native-tab[data-arg="axi"]'))) throw new Error("native tab switch failed");
+  await sleep(220);
+  const axiText = await text("#modal-root .native-modal");
+  check("屿民页签切换到阿汐并显示对应交易/请教", axiText.includes("阿汐") && axiText.includes("海图与洋流")
+    && axiText.includes("换金属零件") && !axiText.includes("换种子"));
+  if (!(await clickSel('.native-modal .native-tab[data-arg="lanpo"]'))) throw new Error("native tab switch back failed");
+  await sleep(220);
   await shot("23-native", 650);
   if (!(await clickSel('.native-modal [data-cmd="close-modal"]'))) throw new Error("native close click failed");
   await waitNoModal();

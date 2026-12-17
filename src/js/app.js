@@ -42,6 +42,7 @@
     engTab: "科技",
     engSearch: "",
     clueFilter: "all",
+    nativeNpc: null,
     roulette: null
   };
 
@@ -1654,7 +1655,7 @@
     handleOutcome(res);
   }
 
-  function showNativeModal() {
+  function showNativeModal(npcId) {
     if (!S || S.over) return;
     const info = R.getNativeInfo(S);
     const contact = info.contact;
@@ -1667,51 +1668,88 @@
         </div>
         <div class="empty-note">遇到他们之后，这里会显示关系、交易和请教。</div>`;
     } else {
+      const npcs = info.npcs || [];
+      const selectedId = npcId && npcs.some(n => n.id === npcId)
+        ? npcId
+        : (ui.nativeNpc && npcs.some(n => n.id === ui.nativeNpc) ? ui.nativeNpc : (npcs[0] && npcs[0].id));
+      const selected = npcs.find(n => n.id === selectedId) || npcs[0];
+      ui.nativeNpc = selectedId;
+      const n1Missing = !(S.tech && S.tech.N1);
+      const globalBlock = n1Missing || info.conflict;
       const relationBox = `
         <div class="gather-box">
           <div class="gather-title">${icon("paw")}屿民关系 · ${esc(info.stage)}（${info.relation}）${info.conflict ? " · 存在冲突" : ""}</div>
-          <p class="gather-note">${info.conflict
-            ? "潮谷对你的做法仍有戒心。先用一次馈赠尝试和解，再谈交易与请教。"
-            : "交易与请教需要先研究「潮汐手语」。关系会随交易、请教和共祭提升。"}</p>
+          <p class="gather-note">关系会随交易、请教和共祭变化；前几次交易会提升关系。选择下方的屿民查看各自的交易与请教。</p>
         </div>`;
       const callouts = [];
       if (info.conflict) {
         const canReconcile = info.reconcile.available && S.ap > 0;
         callouts.push(`<div class="callout is-warn">${icon("warning")}<span>当前存在冲突：${esc(info.reconcile.reason || "可以进行和解")}。${info.reconcile.available ? `消耗 ${info.reconcile.costItems.map(c => `${esc(c.name)} ×${c.need}`).join("、")}，1 AP。` : ""}</span><button class="btn btn-secondary btn-small" data-cmd="native-reconcile" ${canReconcile ? "" : "disabled"}>尝试和解</button></div>`);
       }
-      if (!(S.tech && S.tech.N1)) {
+      if (n1Missing) {
         callouts.push(`<div class="callout">${icon("map")}<span>还需要在工程面板研究「潮汐手语」，才能和屿民交易与请教。</span></div>`);
       }
-      const cards = info.npcs.map(npc => {
-        const offers = npc.offers.map(offer => {
-          const cost = offer.costItems.map(c => `<span class="cost-chip ${c.ok ? "" : "lack"}">${icon(c.icon)}${esc(c.name)} ${c.have}/${c.need}</span>`).join("");
-          const gain = offer.gainItems.map(g => `<span class="cost-chip">${icon(g.icon)}${esc(g.name)} +${g.count}</span>`).join("");
-          const can = offer.available && S.ap > 0;
-          return `
-            <div class="recipe-effect">${esc(offer.name)}：${esc(offer.desc)}</div>
-            <div class="cost-row">${cost}${gain}</div>
-            <span class="choice-preview">${offer.count}/${offer.limitCount} 次可用</span>
-            <button class="btn btn-primary btn-small" data-cmd="native-trade" data-arg="${npc.id}:${offer.id}" ${can ? "" : "disabled"}>交易 · 1 AP</button>
-            ${offer.reason ? `<span class="recipe-reason">${esc(offer.reason)}</span>` : ""}`;
-        }).join("");
-        const teach = npc.teaches;
-        const teachLabel = teach.learned ? "已学会" : "请教 · 1 AP";
+      const tabs = npcs.map(npc => `
+        <button class="native-tab ${npc.id === selected.id ? "is-active" : ""}" type="button"
+          data-cmd="native-npc" data-arg="${npc.id}" role="tab" aria-selected="${npc.id === selected.id}">
+          ${icon(npc.icon)}<span>${esc(npc.name)}</span>
+        </button>`).join("");
+      const offers = selected.offers.map(offer => {
+        const cost = offer.costItems.map(c => `<span class="cost-chip ${c.ok ? "" : "lack"}">${icon(c.icon)}${esc(c.name)} ${c.have}/${c.need}</span>`).join("");
+        const gain = offer.gainItems.map(g => `<span class="cost-chip">${icon(g.icon)}${esc(g.name)} +${g.count}</span>`).join("");
+        const can = offer.available && S.ap > 0;
+        const showReason = offer.reason && !globalBlock && !(offer.reason.includes("潮汐手语") || offer.reason.includes("冲突"));
         return `
-          <div class="recipe-card ${npc.offers.some(o => o.available) || teach.available ? "" : "is-disabled"}">
-            <span class="recipe-icon">${icon(npc.icon)}</span>
-            <div class="recipe-main">
-              <h4>${esc(npc.name)} <span class="tag">${esc(npc.role)}</span></h4>
-              <p class="recipe-effect">${esc(npc.desc)}</p>
-              ${offers}
-              <div class="recipe-effect">请教：${esc(teach.name)}（${esc(teach.desc)}）${teach.relationMin ? ` · 关系需达到 ${teach.relationMin}` : ""}</div>
-              ${teach.reason ? `<span class="recipe-reason">${esc(teach.reason)}</span>` : ""}
+          <div class="native-offer ${can ? "" : "is-disabled"}">
+            <div class="native-offer-main">
+              <div class="native-offer-head"><b>${esc(offer.name)}</b><span class="tag">剩余 ${offer.count}/${offer.limitCount}</span></div>
+              <p class="native-offer-desc">${esc(offer.desc)}</p>
+              <div class="native-offer-flow">
+                <span class="native-flow-label">付出</span>${cost}
+                <span class="native-flow-arrow">→</span>
+                <span class="native-flow-label">获得</span>${gain}
+              </div>
             </div>
-            <div class="recipe-side">
-              <button class="btn btn-secondary btn-small" data-cmd="native-learn" data-arg="${npc.id}:${teach.id}" ${teach.available && S.ap > 0 ? "" : "disabled"}>${teachLabel}</button>
+            <div class="native-offer-action">
+              <button class="btn btn-primary btn-small" data-cmd="native-trade" data-arg="${selected.id}:${offer.id}" ${can ? "" : "disabled"}>交易 · 1 AP</button>
+              ${showReason ? `<span class="recipe-reason">${esc(offer.reason)}</span>` : ""}
             </div>
           </div>`;
       }).join("");
-      body = relationBox + callouts.join("") + `<div class="recipe-list">${cards}</div>`;
+      const teach = selected.teaches;
+      const teachCan = teach.available && S.ap > 0;
+      const teachReason = teach.reason && !globalBlock && !(teach.reason.includes("潮汐手语") || teach.reason.includes("冲突")) ? teach.reason : "";
+      const teachRow = `
+        <div class="native-offer native-teach ${teachCan ? "" : "is-disabled"}">
+          <div class="native-offer-main">
+            <div class="native-offer-head"><b>请教 · ${esc(teach.name)}</b>${teach.relationMin ? `<span class="tag">关系 ≥ ${teach.relationMin}</span>` : ""}</div>
+            <p class="native-offer-desc">${esc(teach.desc)}</p>
+            <p class="native-teach-note">${teach.learned ? "已学会；这类知识不会重复消耗行动点。" : "成功请教后关系 +10，并记录对应线索。"}</p>
+          </div>
+          <div class="native-offer-action">
+            <button class="btn btn-secondary btn-small" data-cmd="native-learn" data-arg="${selected.id}:${teach.id}" ${teachCan ? "" : "disabled"}>${teach.learned ? "已学会" : "请教 · 1 AP"}</button>
+            ${teachReason ? `<span class="recipe-reason">${esc(teachReason)}</span>` : ""}
+          </div>
+        </div>`;
+      body = relationBox + callouts.join("") + `
+        <div class="native-tabs" role="tablist" aria-label="选择屿民">${tabs}</div>
+        <div class="native-detail">
+          <div class="native-profile">
+            <span class="native-avatar">${icon(selected.icon)}</span>
+            <div>
+              <h3>${esc(selected.name)}<span class="tag">${esc(selected.role)}</span></h3>
+              <p>${esc(selected.desc)}</p>
+            </div>
+          </div>
+          <section class="native-section">
+            <div class="native-section-head"><h4>交易</h4><span>每次 1 AP · 前 3 次交易提升关系</span></div>
+            <div class="native-offers">${offers || `<div class="empty-note">这位屿民暂时没有可交易的东西。</div>`}</div>
+          </section>
+          <section class="native-section">
+            <div class="native-section-head"><h4>请教</h4><span>每次 1 AP · 关系 +10</span></div>
+            <div class="native-offers">${teachRow}</div>
+          </section>
+        </div>`;
     }
     openModal(`
       <section class="modal native-modal" role="dialog" aria-modal="true" aria-label="屿民关系">
@@ -1719,7 +1757,7 @@
         <header class="modal-head">
           <p class="eyebrow">潮谷 · 屿民</p>
           <h2>屿民关系</h2>
-          <p class="modal-lead">澜婆、阿汐、石生和岚各有自己的事务与坚持。交易、请教和共祭会改变你们之间的距离；在鲸眠月取用鲸骨或破坏石阵会让他们记住很久。</p>
+          <p class="modal-lead">澜婆、阿汐、石生和岚各有自己的事务。选择一位屿民查看交易与请教；关系会随交易、请教和共祭提升。</p>
         </header>
         <div class="modal-body">${body}</div>
         <footer class="modal-foot">
@@ -2191,7 +2229,7 @@
             </div>
             <div class="help-card">
               <h4>${icon("paw")}屿民与潮谷</h4>
-              <p>第一次在鸣溪谷搜查会遇见屿民；关系从 −100 到 100，分为敌对、警惕、中立、友善、同盟（未接触时单独显示）。初次接触可以选择放下工具、等待或拿走鲸骨；拿走鲸骨会获得 1 份鲸骨但关系 −20 并进入冲突。冲突期间不能交易或请教，可以消耗 1 AP 与 2 份线材尝试和解。研究 N1「潮汐手语」后，可以向澜婆、阿汐、石生、岚交易和请教，每次请教提升 10 关系并揭示对应知识。</p>
+              <p>第一次在鸣溪谷搜查会遇见屿民；关系从 −100 到 100，分为敌对、警惕、中立、友善、同盟（未接触时单独显示）。初次接触可以选择放下工具、等待或拿走鲸骨；拿走鲸骨会获得 1 份鲸骨但关系 −20 并进入冲突。冲突期间不能交易或请教，可以消耗 1 AP 与 2 份线材尝试和解。研究 N1「潮汐手语」后，可以在屿民面板顶部选择澜婆、阿汐、石生或岚，查看各自的「交易」与「请教」；每笔交易按付出 → 获得展示，研究/冲突门槛只全局提示一次。每次请教提升 10 关系并揭示对应知识。</p>
             </div>
             <div class="help-card">
               <h4>${icon("map")}线索簿与线索用途</h4>
@@ -2646,7 +2684,8 @@
     "research-tech": (arg) => onResearchTech(arg),
     "advance-project": (arg) => onAdvanceProject(arg),
     "signal-gun": (arg) => onSignalGunMode(arg),
-    "native": () => { hideOutcome(); showNativeModal(); },
+    "native": () => { hideOutcome(); showNativeModal(ui.nativeNpc); },
+    "native-npc": (arg) => showNativeModal(arg),
     "native-trade": (arg) => onNativeTrade(arg),
     "native-learn": (arg) => onNativeLearn(arg),
     "native-reconcile": () => onNativeReconcile(),
