@@ -421,7 +421,7 @@
               </div>
             </div>
           </div>
-          <div class="guide-callout">${icon("star")}<span>目标：活着走到<b>第 365 天</b>的归潮日。本局落地季是<b>${esc(season.label)}</b>：${esc(season.desc)} 四季每 91 天轮转，夏夜需要 2 份淡水，鲸眠月要注意保暖。地点标签上写着那里能做什么；营地里的<b>浮木堆</b>、<b>火堆</b>和丛林/礁石滩里的热点也都可以直接点。</span></div>
+          <div class="guide-callout">${icon("star")}<span>目标：活着走到<b>第 365 天</b>的归潮日。本局落地季是<b>${esc(season.label)}</b>：${esc(season.desc)} 背包里有 1 份罐头/口粮和 1 份野果；罐头提供蛋白质与脂肪，野果主要恢复体力。四季每 91 天轮转，夏夜需要 2 份淡水，鲸眠月要注意保暖。地点标签上写着那里能做什么；营地里的<b>浮木堆</b>、<b>火堆</b>和丛林/礁石滩里的热点也都可以直接点。</span></div>
         </div>
         <footer class="modal-foot">
           <span class="foot-note">这页引导之后可在「玩法说明」里再次查看。</span>
@@ -447,6 +447,7 @@
     const fireDef = D.fireTools[st.fireToolId];
     const forageDef = D.tools[st.forageToolId];
     const survDef = D.survivalTools[st.survivalToolId];
+    const startFoodText = st.foods.map(f => `${R.foodName(f)} ×${f.count}`).join("、");
     const tierBadges = `<span class="tier-badge">体力 ${origin.stamina}</span><span class="tier-badge">武力 ${origin.combat}</span>`;
     const toolCard = (kind, def, extra, delay) => `
       <div class="draw-tool" style="animation-delay:${delay}s">
@@ -463,6 +464,7 @@
           <h2>潮水把你冲上了无名岛</h2>
           <p>你只记得自己的名字，还有口袋里剩下的几样东西。先确认火、水和食物，再想明天的事。</p>
           <p class="draw-season">${icon("star")}<span>落地季：<b>${esc(season.label)}</b> · ${esc(season.desc)}</span></p>
+          <p class="draw-season">${icon("supply")}<span>开局食物：<b>${esc(startFoodText)}</b> · 罐头/口粮提供蛋白质与脂肪，野果主要恢复体力</span></p>
         </div>
         <div class="draw-origin">
           <div>
@@ -1601,8 +1603,8 @@
   function mealEffectsHtml(p) {
     const parts = [];
     parts.push(`<span class="${p.healHalved ? "neg" : ""}">体力 +${p.heal}${p.healHalved ? "（减半）" : ""}</span>`);
-    parts.push(`<span>蛋白质 +${p.protein}</span>`);
-    parts.push(`<span>脂肪 +${p.fat}</span>`);
+    if (p.protein) parts.push(`<span>蛋白质 +${p.protein}</span>`);
+    if (p.fat) parts.push(`<span>脂肪 +${p.fat}</span>`);
     if (p.stress) parts.push(`<span>压力 ${p.stress}</span>`);
     return parts.join("");
   }
@@ -2053,7 +2055,7 @@
             </div>
             <div class="help-card">
               <h4>${icon("water")}每晚的消耗</h4>
-              <p>入夜消耗 1 份晚餐；淡水在春/秋/冬消耗 1 份、夏季消耗 2 份。缺水 −30 体力；没有晚餐 −20 体力。生肉/生鱼 2 天内可吃，海藻 4 天，块茎 6 天，野果 4 天，烟熏食物 6 天（熏肉架 Lv2 为 9 天；熏腌坊和屠夫科技会进一步延长；获得当天算第 1 天）。</p>
+              <p>入夜消耗 1 份晚餐；淡水在春/秋/冬消耗 1 份、夏季消耗 2 份。缺水 −30 体力；没有晚餐 −20 体力。生肉/生鱼 2 天内可吃，海藻 4 天，块茎 6 天，野果 4 天，开局罐头 30 天、压缩口粮 60 天，烟熏食物 6 天（熏肉架 Lv2 为 9 天；熏腌坊和屠夫科技会进一步延长；获得当天算第 1 天）。</p>
             </div>
             <div class="help-card">
               <h4>${icon("paw")}狩猎与负伤</h4>
@@ -2061,7 +2063,7 @@
             </div>
             <div class="help-card">
               <h4>${icon("heart")}身体与精神</h4>
-              <p>蛋白质、脂肪每天消耗（−8/−6），脂肪低于 20 会营养不良：进食回血减半${season.malnourishedSickPenalty ? `、春季生病概率 +${Math.round(season.malnourishedSickPenalty * 100)}%` : ""}。压力 ≥70 时生火/钓鱼/采摘 ×0.9；≥90 时若入夜恢复后仍不低于 90，第二天行动点 −1。休整、营地有火和 S 级肉都能缓解压力。</p>
+              <p>蛋白质、脂肪每天消耗（−8/−6），脂肪低于 20 会营养不良：进食回血减半${season.malnourishedSickPenalty ? `、春季生病概率 +${Math.round(season.malnourishedSickPenalty * 100)}%` : ""}。野果主要提供糖分与体力，不提供蛋白质/脂肪；蛋白质与脂肪来自开局罐头/口粮、肉、鱼、贝类和部分植物。压力 ≥70 时生火/钓鱼/采摘 ×0.9；≥90 时若入夜恢复后仍不低于 90，第二天行动点 −1。休整、营地有火和 S 级肉都能缓解压力。</p>
             </div>
             <div class="help-card">
               <h4>${icon("sick")}疾病与治疗</h4>

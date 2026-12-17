@@ -931,6 +931,10 @@ try {
   await beginWithSeedViaDraw(20261217);
   const fullYearState = await getState();
   check("默认新局目标为第 365 天", fullYearState.goalDay === 365, fullYearState.goalDay);
+  const startHasPreserved = fullYearState.foods.some(f => ["cannedMeat", "cannedFish", "ration"].includes(f.kind));
+  const startHasFruit = fullYearState.foods.some(f => f.kind === "fruit" && f.count === 2);
+  check("默认新局携带随机罐头/口粮与野果 2", startHasPreserved && startHasFruit,
+    JSON.stringify(fullYearState.foods.map(f => ({ kind: f.kind, label: f.label, count: f.count }))));
   const fullYearHeader = await js(`({
     goal: document.querySelector("#day-goal-label")?.textContent || "",
     sub: document.querySelector("#day-sub")?.textContent || "",

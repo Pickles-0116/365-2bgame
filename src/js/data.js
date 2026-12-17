@@ -30,6 +30,7 @@
       driftChance: 0.06,
       startingWood: 2,
       startingFruit: 2,
+      startingPreservedPool: ["cannedMeat", "cannedFish", "ration"],
       startingStress: 20,
       startingProtein: 50,
       startingFat: 50,
@@ -810,6 +811,7 @@
       { name: "线材", icon: "fiber", sources: "丛林「剥藤」+1；绳索开局 +3；夜里的海漂物资" },
       { name: "草药", icon: "herb", sources: "丛林「采草药」成功 +1；「采摘」成功时 30% 附带 +1；旧船事件" },
       { name: "野果", icon: "fruit", sources: "丛林「采摘」成功（农夫额外 +1）；4 天内吃掉" },
+      { name: "开局罐头 / 口粮", icon: "supply", sources: "每局随机携带 1 份肉罐头/鱼罐头/压缩口粮；罐头 30 天、口粮 60 天；提供蛋白质与脂肪" },
       { name: "淡水", icon: "water", sources: "营地「煮水」需有火：必得 2 份，概率额外 +1；淡水包开局 +3" },
       { name: "肉 / 鱼", icon: "meat", sources: "丛林「狩猎」、礁石滩「钓鱼」（需鱼竿，鱼分白条/鲤鱼/草鱼/鲈鱼/石斑鱼与 C/B/A/S 品质）；陷阱夜里捕获；有火时晚餐自动烤熟" },
       { name: "兽皮", icon: "hide", sources: "狩猎后剥皮（石刀必定成功）；陷阱捕获" },
@@ -839,14 +841,21 @@
     ],
 
     foods: {
-      shelfLife: { fruit: 4, rawMeat: 2, rawFish: 2, smoked: 6, tuber: 6, seaweed: 4, shellfish: 2 },
+      shelfLife: {
+        fruit: 4, rawMeat: 2, rawFish: 2, smoked: 6, tuber: 6, seaweed: 4, shellfish: 2,
+        cannedMeat: 30, cannedFish: 30, ration: 60
+      },
       meatGrades: {
         C: { heal: 2, protein: 25, fat: 12, stress: 0 },
         B: { heal: 3, protein: 25, fat: 12, stress: 0 },
         A: { heal: 5, protein: 25, fat: 35, stress: 0 },
         S: { heal: 8, protein: 25, fat: 35, stress: -20 }
       },
-      fruit: { heal: 2, protein: 5, fat: 4, stress: 0 },
+      // 野果主要提供糖分与快速体力，不作为蛋白质/脂肪来源。
+      fruit: { heal: 2, protein: 0, fat: 0, stress: 0 },
+      cannedMeat: { label: "肉罐头", heal: 6, protein: 30, fat: 18, stress: 0 },
+      cannedFish: { label: "鱼罐头", heal: 5, protein: 28, fat: 10, stress: 0 },
+      ration: { label: "压缩口粮", heal: 4, protein: 18, fat: 12, stress: 0 },
       fish: { heal: 3, protein: 25, fat: 12, stress: 0 },
       tuber: { heal: 3, protein: 8, fat: 10, stress: 0 },
       seaweed: { heal: 2, protein: 12, fat: 2, stress: 0 },

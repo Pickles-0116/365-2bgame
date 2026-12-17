@@ -57,6 +57,15 @@ function addFruit(s, count, acquiredDay = s.day) {
   s.foods.push(stack);
   return stack;
 }
+function addPreserved(s, kind = "ration", count = 1, day = s.day) {
+  const def = D.foods[kind] || D.foods.ration;
+  const stack = {
+    id: s.nextFoodId++, kind, label: def.label, grade: "-", preserve: "canned",
+    count, acquiredDay: day, shelfLife: D.foods.shelfLife[kind] || 60
+  };
+  s.foods.push(stack);
+  return stack;
+}
 function addRawMeat(s, count = 1, day = s.day, grade = "A", label = "鹿肉") {
   // 通过公开规则做出来的最好方式：直接构造与 addFoodStack 相同的字段；id 由 nextFoodId 管理。
   const stack = { id: s.nextFoodId++, kind: "meat", label, grade, preserve: "raw", count, acquiredDay: day, shelfLife: 2 };
@@ -140,6 +149,24 @@ test("新局包含目标日与阶段字段，测试入口可指定 goalDay", () 
   const dev = R.createNewGame(12345, { goalDay: 30 });
   assert.equal(dev.goalDay, 30);
   assert.equal(dev.phase, "startup");
+});
+test("开局补给：随机罐头/口粮 + 野果；野果不提供蛋白质和脂肪", () => {
+  const s = R.createNewGame(12345);
+  assert.equal(s.foods.length, 2);
+  const preserved = s.foods.find(f => D.meta.startingPreservedPool.includes(f.kind));
+  const fruit = s.foods.find(f => f.kind === "fruit");
+  assert.ok(preserved, "开局必须有罐头或口粮");
+  assert.ok(D.foods[preserved.kind].protein > 0 && D.foods[preserved.kind].fat > 0);
+  assert.equal(fruit.count, 2);
+  assert.equal(D.foods.fruit.protein, 0);
+  assert.equal(D.foods.fruit.fat, 0);
+  const fruitPreview = R.getMealPreview(s, fruit);
+  assert.equal(fruitPreview.protein, 0);
+  assert.equal(fruitPreview.fat, 0);
+  const canPreview = R.getMealPreview(s, preserved);
+  assert.ok(canPreview.protein > 0 && canPreview.fat > 0);
+  assert.equal(canPreview.rawRisk, 0);
+  assert.equal(canPreview.methodLabel, "直接食用");
 });
 test("v1 存档迁移：补齐新字段并锁定旧 14 天目标", () => {
   const v2 = R.createNewGame(12345);
@@ -645,13 +672,13 @@ test("夜晚：压力 100 且有火，恢复后仍为 90 → 次日行动点 −
   assert.ok(s.stress >= 90); assert.equal(s.day, 2); assert.equal(s.ap, 2);
 });
 test("夜晚：营养每日消耗 −8/−6，脂肪低于 20 进入营养不良且回血减半", () => {
-  const st = cleanState(); st.fat = 24; st.protein = 30; st.hp = 60; st.maxHp = 100; st.fire = false; st.res.water = 1; addFruit(st, 1);
+  const st = cleanState(); st.fat = 24; st.protein = 30; st.hp = 60; st.maxHp = 100; st.fire = false; st.res.water = 1; addPreserved(st, "cannedMeat", 1);
   const { s } = findQuiet(st, (x) => R.finishDay(x, x.foods[0].id), ["海浪送来的物资", "春寒侵体", "野兽夜袭"]);
-  assert.equal(s.fat, 24 + 4 - 6); // 24 + 4 − 6 = 22，未触发营养不良
-  // 再用一个更低脂肪的开局，确定进入营养不良
+  assert.equal(s.fat, 24 + 18 - 6); // 肉罐头脂肪 +18，再 −6，未触发营养不良
+  // 再用一个更低脂肪的开局，只吃野果（脂肪 +0），确定进入营养不良
   const st2 = cleanState(); st2.fat = 15; st2.hp = 60; st2.fire = false; st2.res.water = 1; addFruit(st2, 1);
   const r2 = findQuiet(st2, (x) => R.finishDay(x, x.foods[0].id));
-  assert.equal(r2.s.fat, 15 + 4 - 6); // 13
+  assert.equal(r2.s.fat, 15 + 0 - 6); // 9
   const meal = addFruit(r2.s, 1);
   const preview = R.getMealPreview(r2.s, meal);
   assert.equal(preview.healHalved, true); assert.equal(preview.heal, 1);

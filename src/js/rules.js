@@ -982,11 +982,17 @@
     if (kind === "tuber") return D.foods.shelfLife.tuber;
     if (kind === "seaweed") return D.foods.shelfLife.seaweed;
     if (kind === "shellfish") return D.foods.shelfLife.shellfish;
+    if (kind === "cannedMeat") return D.foods.shelfLife.cannedMeat;
+    if (kind === "cannedFish") return D.foods.shelfLife.cannedFish;
+    if (kind === "ration") return D.foods.shelfLife.ration;
     return kind === "fish" ? D.foods.shelfLife.rawFish : D.foods.shelfLife.rawMeat;
   }
   function isFleshKind(kind) { return kind === "meat" || kind === "fish" || kind === "shellfish"; }
   function foodIconForKind(kind) {
     if (["fruit", "tuber", "seaweed", "shellfish", "fish"].includes(kind)) return kind;
+    if (kind === "cannedMeat") return "meat";
+    if (kind === "cannedFish") return "fish";
+    if (kind === "ration") return "supply";
     return "meat";
   }
   function addFoodStack(state, opts) {
@@ -1228,7 +1234,15 @@
     state.survivalToolId = survivalId;
     applyGrant(state, D.survivalTools[survivalId].grant);
 
-    // 开局物资与食物
+    // 开局物资与食物：一份随机罐头/口粮 + 一份野果。
+    const preservedPool = D.startingPreservedPool && D.startingPreservedPool.length
+      ? D.startingPreservedPool : ["ration"];
+    const preservedKind = preservedPool[hashSeed(`${seed}|starting-preserved`) % preservedPool.length];
+    const preservedDef = D.foods[preservedKind] || D.foods.ration;
+    addFoodStack(state, {
+      kind: preservedKind, label: preservedDef.label || "开局口粮", grade: "-", preserve: "canned",
+      count: 1, acquiredDay: 1, shelfLife: D.foods.shelfLife[preservedKind] || D.foods.shelfLife.ration
+    });
     addFoodStack(state, {
       kind: "fruit", label: "野果", grade: "-", preserve: "fresh",
       count: M.startingFruit, acquiredDay: 1, shelfLife: D.foods.shelfLife.fruit
@@ -1238,7 +1252,7 @@
     state.landingSeason = state.season;
     refreshWeather(state);
 
-    log(state, `潮水把你冲上了无名岛。落地季：${getSeason(state).label}，天气：${getWeatherConfig(state).name}。先确认火、水和食物。`, "info");
+    log(state, `潮水把你冲上了无名岛。落地季：${getSeason(state).label}，天气：${getWeatherConfig(state).name}。背包里有一份${preservedDef.label || "口粮"}和一份野果，先确认火、水和食物。`, "info");
     log(state, `你是${origin.name}，带着${D.fireTools[fireId].name}、${D.tools[forageId].name}和${D.survivalTools[survivalId].name}开始了求生。${getSeason(state).desc}`, "info");
     return state;
   }
