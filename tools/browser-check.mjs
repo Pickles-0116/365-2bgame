@@ -707,7 +707,7 @@ try {
   if (!(await clickSel(searchBtn))) throw new Error("second searchInfo action click failed");
   await sleep(220);
   sNew = await getState();
-  check("无新故事时搜查给出少量陶土", sNew.pendingEvent === null && sNew.res.clay === 3, JSON.stringify({ clay: sNew.res.clay, pendingEvent: sNew.pendingEvent }));
+  check("无新故事时搜查给出少量陶土（陶土脉线索额外 +1）", sNew.pendingEvent === null && sNew.res.clay === 4, JSON.stringify({ clay: sNew.res.clay, pendingEvent: sNew.pendingEvent }));
 
   // 工程面板：未建研究台时给出明确原因。
   if (!(await clickSel('[data-cmd="engineering"]'))) throw new Error("engineering button click failed");
@@ -948,6 +948,24 @@ try {
   check("默认新局加载完整版 172 事件库与四季", Object.keys(D.fullEvents).length === 172
     && Object.keys(D.seasons).length === 4 && Object.keys(D.weather).length >= 8);
   await shot("26-full-year-hud", 600);
+  await js(`(() => {
+    const s = window.__islandSlice.getState();
+    s.clues.reefNet = true; s.clues.clayVein = true; s.tech.S1 = true;
+    return true;
+  })()`);
+  if (!(await clickSel('[data-cmd="clues"]'))) throw new Error("open clue book failed");
+  await sleep(300);
+  const clueText = await text("#modal-root .clue-book");
+  const clueCards = await js(`document.querySelectorAll("#modal-root .clue-card").length`);
+  check("线索簿列出 12 条线索并显示已发现/来源/用途", clueCards === 12
+    && clueText.includes("已发现 2/12") && clueText.includes("定置渔网")
+    && clueText.includes("来源：") && clueText.includes("作用："));
+  await shot("27-clue-book", 600);
+  if (!(await clickSel("#modal-root .clue-filter[data-arg=\"missing\"]"))) throw new Error("clue filter failed");
+  await sleep(220);
+  const missingCards = await js(`document.querySelectorAll("#modal-root .clue-card").length`);
+  check("线索簿筛选未发现线索", missingCards === 10);
+  if (!(await clickSel("#modal-root [data-cmd=\"close-modal\"]"))) throw new Error("close clue book failed");
 
   /* =====================================================
      8. 汇总

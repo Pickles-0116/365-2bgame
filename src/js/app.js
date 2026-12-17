@@ -40,6 +40,7 @@
     craftSearch: "",
     craftGatherCollapsed: false,
     engTab: "科技",
+    clueFilter: "all",
     roulette: null
   };
 
@@ -1222,13 +1223,58 @@
     if (empty) empty.style.display = query && shown === 0 ? "" : "none";
   }
 
+  function clueBookHtml() {
+    const rows = R.getClueBookRows(S);
+    const knownCount = rows.filter(r => r.known).length;
+    const filter = ["all", "known", "missing"].includes(ui.clueFilter) ? ui.clueFilter : "all";
+    const filtered = rows.filter(r => filter === "all" ? true : (filter === "known" ? r.known : !r.known));
+    const groupOrder = ["生存", "探索", "屿民", "其他"];
+    filtered.sort((a, b) => Number(b.known) - Number(a.known)
+      || groupOrder.indexOf(a.group) - groupOrder.indexOf(b.group)
+      || a.name.localeCompare(b.name, "zh-Hans-CN"));
+    const cards = filtered.map(row => {
+      const uses = [];
+      if (row.passive) uses.push(`<span class="clue-use is-passive">${row.known ? "被动" : "可能被动"}：${esc(row.passive)}</span>`);
+      for (const t of row.techs) {
+        uses.push(`<span class="clue-use ${t.researched ? "is-done" : ""}">${t.researched ? "已用于" : (row.known ? "可研究" : "可能解锁")} ${esc(t.id)} ${esc(t.name)}</span>`);
+      }
+      if (!uses.length) uses.push(`<span class="clue-use">记录类线索</span>`);
+      return `
+        <article class="clue-card ${row.known ? "is-known" : "is-missing"}">
+          <div class="clue-head">
+            <span class="clue-icon">${icon(row.known ? "map" : "warning")}</span>
+            <h4>${esc(row.name)}</h4>
+            <span class="tag">${esc(row.group)}</span>
+            <span class="tag ${row.known ? "tag-cooked" : "tag-raw"}">${row.known ? "已发现" : "未发现"}</span>
+          </div>
+          <p class="clue-desc">${esc(row.desc)}</p>
+          <p class="clue-source"><b>来源：</b>${esc(row.source)}</p>
+          <div class="clue-uses"><b>作用：</b>${uses.join("")}</div>
+        </article>`;
+    }).join("");
+    const filterButton = (id, label) => `<button class="clue-filter ${filter === id ? "is-active" : ""}" data-cmd="clue-filter" data-arg="${id}">${label}</button>`;
+    return `
+      <div class="clue-book">
+        <div class="clue-summary">
+          <div class="gather-title">${icon("map")}线索簿 · 已发现 ${knownCount}/${rows.length}</div>
+          <p class="gather-note">线索会解锁科技研究的前置条件，或提供永久被动。这里同时列出每条线索的来源、用途和是否已用于研究；未发现的线索也会给出寻找方向。</p>
+          <div class="clue-filters">
+            ${filterButton("all", `全部 ${rows.length}`)}
+            ${filterButton("known", `已发现 ${knownCount}`)}
+            ${filterButton("missing", `未发现 ${rows.length - knownCount}`)}
+          </div>
+        </div>
+        <div class="clue-grid">${cards || `<div class="empty-note">当前筛选下没有线索。</div>`}</div>
+      </div>`;
+  }
+
   function showEngineeringModal(tab) {
     if (!S || S.over) return;
-    tab = tab === "项目" ? "项目" : "科技";
+    tab = ["科技", "项目", "线索"].includes(tab) ? tab : "科技";
     ui.engTab = tab;
     const info = R.getPhaseInfo(S);
     const hasBench = R.getBuildingLevel(S, "researchBench") >= 1;
-    const tabs = ["科技", "项目"].map(name => `
+    const tabs = ["科技", "项目", "线索"].map(name => `
       <button class="craft-tab ${name === tab ? "is-active" : ""}" data-cmd="engineering-tab" data-arg="${name}">${name}</button>`).join("");
     let body = "";
     if (tab === "科技") {
@@ -1264,7 +1310,7 @@
         ${!hasBench ? `<div class="callout"><span>先在「建造 / 制作」里搭建研究台，才能开始研究。研究台需要 木材 4、石材 3、线材 2。</span></div>` : ""}
         <div class="craft-group-title">科技 · ${R.getTechRows(S).length} 项</div>
         <div class="recipe-list">${rows || `<div class="empty-note">暂时没有可研究的科技。</div>`}</div>`;
-    } else {
+    } else if (tab === "项目") {
       const projects = R.getProjectRows(S);
       const cards = projects.map(row => {
         const next = row.nextStage;
@@ -1292,14 +1338,20 @@
         </div>
         <div class="craft-group-title">项目 · ${projects.length} 项</div>
         <div class="recipe-list">${cards || `<div class="empty-note">暂时没有项目。</div>`}</div>`;
+    } else {
+      body = clueBookHtml();
     }
+    const modalTitle = tab === "线索" ? "线索簿" : "研究和营造";
+    const modalLead = tab === "线索"
+      ? "线索会留在岛屿日志里；这里集中显示每条线索的来源、用途和研究状态。"
+      : "研究需要先搭好研究台。每项研究会消耗行动点和材料；研究完成会解锁对应设施配方。";
     openModal(`
-      <section class="modal engineering-modal" role="dialog" aria-modal="true" aria-label="工程与科技">
+      <section class="modal engineering-modal" role="dialog" aria-modal="true" aria-label="${tab === "线索" ? "线索簿" : "工程与科技"}">
         ${modalX()}
         <header class="modal-head">
           <p class="eyebrow">营地 · 工程</p>
-          <h2>研究和营造</h2>
-          <p class="modal-lead">研究需要先搭好研究台。每项研究会消耗行动点和材料；研究完成会解锁对应设施配方。</p>
+          <h2>${modalTitle}</h2>
+          <p class="modal-lead">${modalLead}</p>
         </header>
         <div class="craft-tabs" role="tablist" aria-label="工程分类">${tabs}</div>
         <div class="modal-body">${body}</div>
@@ -1338,8 +1390,11 @@
     const weaponInfo = R.getHuntWeaponInfo(S);
     const weaponBonus = weaponInfo.bonus || 0;
     const gate = D.meta.huntGate;
+    const weaponParts = weaponInfo.parts || [];
     const weaponText = weaponInfo.id
-      ? `${weaponInfo.def.name} 加成 +${Math.round(weaponBonus * 100)}%${weaponInfo.ammoCost ? " · 弹药 −1" : ""}`
+      ? `${weaponParts.length > 1
+        ? `武器：${weaponParts.map(p => `${p.name} +${Math.round(p.bonus * 100)}%`).join(" + ")} = `
+        : `${weaponInfo.def.name} 加成 `}+${Math.round(weaponBonus * 100)}%${weaponInfo.ammoCost ? " · 弹药 −1" : ""}`
       : "没有武器";
     const cards = offers.map(beast => {
       const chance = R.getHuntChance(S, beast);
@@ -1367,7 +1422,7 @@
         <header class="modal-head">
           <p class="eyebrow">丛林 · 狩猎</p>
           <h2>今天遇见了谁？</h2>
-          <p class="modal-lead">狩猎必定消耗 1 行动点。胜率不足 55% 的猎物无法出手；失败会按威胁档反伤并负伤 3 天，期间无法再次狩猎。武器与出身会影响胜率。</p>
+          <p class="modal-lead">狩猎必定消耗 1 行动点。胜率不足 55% 的猎物无法出手；失败会按威胁档反伤并负伤 3 天，期间无法再次狩猎。已拥有的可用狩猎武器加成会累加；猎枪需要 1 发弹药才能计入。</p>
         </header>
         <div class="modal-body">
           <div class="hunt-meta">
@@ -2031,11 +2086,15 @@
             </div>
             <div class="help-card">
               <h4>${icon("craft")}工程、科技与项目</h4>
-              <p>营地面板的「工程」分为科技和项目。科技现有 ${Object.keys(D.tech).length} 个节点：24 个公共节点和 8 个出身节点；S1–S3 解锁自动设施，S4/S5/S6 解锁 T2 的引水渠/药圃/夜巡铃，S7 是 T3 自动工坊；E1/E2/E5 探索科技分别解锁鸣溪谷、听潮顶与潮下洞，R4 是旧船整备，N1 是潮汐手语。集雨器 Lv2、自动渔网、菜圃、自动炊事台、生火装置 Lv2 齐全后，会在第 15 天起的下一个黎明进入自动化；渔夫也可以用潮汐渔网替代自动渔网。项目板有 ${Object.keys(D.projects).length} 条长线项目，每阶段消耗 AP 和材料，完成阶段会写入路线旗标并触发故事。默认新局目标是第 365 天；第 365 天存活必定触发救援结局。</p>
+              <p>营地面板的「工程」分为科技和项目，旁边的「线索」打开线索簿。科技现有 ${Object.keys(D.tech).length} 个节点：24 个公共节点和 8 个出身节点；S1–S3 解锁自动设施，S4/S5/S6 解锁 T2 的引水渠/药圃/夜巡铃，S7 是 T3 自动工坊；E1/E2/E5 探索科技分别解锁鸣溪谷、听潮顶与潮下洞，R4 是旧船整备，N1 是潮汐手语。集雨器 Lv2、自动渔网、菜圃、自动炊事台、生火装置 Lv2 齐全后，会在第 15 天起的下一个黎明进入自动化；渔夫也可以用潮汐渔网替代自动渔网。项目板有 ${Object.keys(D.projects).length} 条长线项目，每阶段消耗 AP 和材料，完成阶段会写入路线旗标并触发故事。默认新局目标是第 365 天；第 365 天存活必定触发救援结局。</p>
             </div>
             <div class="help-card">
               <h4>${icon("paw")}屿民与潮谷</h4>
               <p>第一次在鸣溪谷搜查会遇见屿民；关系从 −100 到 100，分为敌对、警惕、中立、友善、同盟（未接触时单独显示）。初次接触可以选择放下工具、等待或拿走鲸骨；拿走鲸骨会获得 1 份鲸骨但关系 −20 并进入冲突。冲突期间不能交易或请教，可以消耗 1 AP 与 2 份线材尝试和解。研究 N1「潮汐手语」后，可以向澜婆、阿汐、石生、岚交易和请教，每次请教提升 10 关系并揭示对应知识。</p>
+            </div>
+            <div class="help-card">
+              <h4>${icon("map")}线索簿与线索用途</h4>
+              <p>营地顶栏的「线索」按钮（或工程面板的「线索」页签）会列出全部 ${Object.keys(D.clues).length} 条线索：来源、已发现/未发现状态，以及它解锁的科技研究或永久被动。未发现的线索也会给出寻找方向；「陶土脉」让营地搜查/溪谷采陶土额外 +1，「石构技艺」让采石额外 +1，其余线索主要是 S1/S2/E1–E5/R2/R3/R5/N2–N4 等科技的前置条件。没有线索时，对应科技会显示缺少哪一条线索。</p>
             </div>
             <div class="help-card">
               <h4>${icon("star")}出身专属工具与据点</h4>
@@ -2059,7 +2118,7 @@
             </div>
             <div class="help-card">
               <h4>${icon("paw")}狩猎与负伤</h4>
-              <p>狩猎需要武器。胜率 = 50% + 武力档与威胁档之差 + 武器加成，上限 95%；胜率不足 55% 不能出手。失败会按威胁档反伤并负伤 3 天；弓箭与兽皮护甲可减免反伤。</p>
+              <p>狩猎需要武器。胜率 = 50% + 武力档与威胁档之差 + 可用狩猎武器加成之和，上限 95%；胜率不足 55% 不能出手。石矛/弓箭 +10%、石刀 +5%、猎枪 +25%（每次消耗 1 发弹药）；多件可用武器会累加。失败会按威胁档反伤并负伤 3 天；弓箭与兽皮护甲可减免反伤。</p>
             </div>
             <div class="help-card">
               <h4>${icon("heart")}身体与精神</h4>
@@ -2479,8 +2538,10 @@
   const COMMANDS = {
     "start-new": () => startNewFlow(),
     "continue": () => continueGame(),
-    "engineering": () => { hideOutcome(); showEngineeringModal(ui.engTab); },
-    "engineering-tab": (arg) => { ui.engTab = arg === "项目" ? "项目" : "科技"; showEngineeringModal(ui.engTab); },
+    "engineering": () => { hideOutcome(); showEngineeringModal(ui.engTab === "线索" ? "科技" : ui.engTab); },
+    "engineering-tab": (arg) => { ui.engTab = ["科技", "项目", "线索"].includes(arg) ? arg : "科技"; showEngineeringModal(ui.engTab); },
+    "clues": () => { hideOutcome(); showEngineeringModal("线索"); },
+    "clue-filter": (arg) => { ui.clueFilter = ["all", "known", "missing"].includes(arg) ? arg : "all"; showEngineeringModal("线索"); },
     "research-tech": (arg) => onResearchTech(arg),
     "advance-project": (arg) => onAdvanceProject(arg),
     "signal-gun": (arg) => onSignalGunMode(arg),

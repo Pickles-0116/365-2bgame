@@ -1301,6 +1301,38 @@ img { user-select: none; -webkit-user-drag: none; }
 .cost-chip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px 1px 3px; border: 1px solid rgba(47, 42, 36, .14); border-radius: 999px; background: #e8d7b7; color: #4f3d2c; font-size: .65rem; font-weight: 800; line-height: 1.5; }
 .cost-chip img { width: 15px; height: 15px; }
 .cost-chip.lack { background: #f2c8b5; color: #8c3322; }
+
+/* 线索簿 */
+.clue-book { display: flex; flex-direction: column; gap: 10px; }
+.clue-summary { padding: 11px 13px; border: 1px solid rgba(47, 42, 36, .16); border-radius: 14px; background: #f1e2c7; }
+.clue-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.clue-filter {
+  padding: 4px 9px; border: 1px solid rgba(47, 42, 36, .18); border-radius: 999px;
+  background: #fbf4e5; color: #5b4938; font-family: inherit; font-size: .66rem; font-weight: 800; cursor: pointer;
+}
+.clue-filter:hover { background: #fff8ea; }
+.clue-filter.is-active { background: #5f4a34; color: #fff8ea; border-color: #5f4a34; }
+.clue-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.clue-card {
+  padding: 9px 11px; border: 1px solid rgba(47, 42, 36, .16); border-radius: 14px;
+  background: #fbf4e5; color: #4d3d2f;
+}
+.clue-card.is-missing { border-style: dashed; background: rgba(236, 223, 198, .45); }
+.clue-head { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-bottom: 4px; }
+.clue-head h4 { margin: 0; font-size: .83rem; }
+.clue-icon { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 8px; background: #ead8b7; }
+.clue-icon img { width: 19px; height: 19px; }
+.clue-desc { margin: 2px 0 4px; font-size: .72rem; line-height: 1.45; color: #5f4d3b; }
+.clue-source { margin: 0 0 5px; font-size: .66rem; line-height: 1.45; color: #7c6753; }
+.clue-uses { display: flex; flex-wrap: wrap; gap: 4px; font-size: .66rem; line-height: 1.4; color: #6a533d; }
+.clue-uses b { flex-basis: 100%; }
+.clue-use { display: inline-flex; padding: 2px 6px; border-radius: 999px; background: #e8d7b7; font-weight: 700; }
+.clue-use.is-passive { background: #e6d3b5; color: #6b4f2d; }
+.clue-use.is-done { background: #d6e0bf; color: #41552b; }
+.clue-card.is-missing .clue-icon { filter: grayscale(.6); opacity: .75; }
+@media (max-width: 900px) {
+  .clue-grid { grid-template-columns: 1fr; }
+}
 .recipe-side { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
 .recipe-reason { color: #99513b; font-size: .63rem; font-weight: 700; white-space: nowrap; }
 

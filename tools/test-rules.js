@@ -267,6 +267,26 @@ test("狩猎胜率 = 50% + 武力档 − 威胁档 + 武器加成（退役军人
   const s = cleanState("soldier"); s.tools = { spear: true };
   assert.ok(Math.abs(R.getHuntChance(s, "deer") - 0.75) < 1e-9);
 });
+test("多件狩猎武器加成叠加；猎枪需要弹药才计入", () => {
+  const s = cleanState("soldier");
+  s.tools = { spear: true, bow: true, knife: true };
+  let info = R.getHuntWeaponInfo(s);
+  assert.ok(Math.abs(info.bonus - 0.25) < 1e-9);
+  assert.equal(info.parts.length, 3);
+  assert.ok(Math.abs(R.getHuntChance(s, "deer") - 0.90) < 1e-9);
+  s.tools.rifle = true;
+  info = R.getHuntWeaponInfo(s);
+  assert.ok(Math.abs(info.bonus - 0.25) < 1e-9); // 没有弹药，猎枪不参与
+  assert.equal(info.id, "spear");
+  s.res.ammo = 1;
+  info = R.getHuntWeaponInfo(s);
+  assert.ok(Math.abs(info.bonus - 0.50) < 1e-9);
+  assert.equal(info.id, "rifle");
+  assert.equal(info.ammoCost, 1);
+  const h = cleanState("hunter");
+  h.tools = { spear: true, bow: true, knife: true }; h.tech["O-HUN"] = true;
+  assert.ok(Math.abs(R.getHuntWeaponInfo(h).bonus - 0.30) < 1e-9);
+});
 test("生火成功率：打火石/火柴/打火机/钻木取火", () => {
   const s = cleanState();
   s.stress = 0; s.abilities.fire = 0.5;
@@ -806,7 +826,7 @@ test("搜查信息触发故事事件、线索并写入事件历史", () => {
   const fallback = R.doAction(s, "searchInfo");
   assert.equal(fallback.ok, true);
   assert.equal(s.pendingEvent, null);
-  assert.equal(s.res.clay, 3);
+  assert.equal(s.res.clay, 4); // 陶土脉线索：营地搜查的陶土额外 +1
 });
 test("研究台与 T1 科技解锁自动设施配方", () => {
   const s = cleanState();
@@ -1347,6 +1367,27 @@ test("提前离岛：完成信标路线后可在第 365 天前启程", () => {
   assert.equal(s.over.endingId, "E-R2");
   assert.equal(s.over.day, 100);
   assert.ok(s.over.originEpilogue);
+});
+
+test("线索簿：12 条线索都有来源与用途；陶土脉/石构被动生效", () => {
+  const s = cleanState();
+  s.clues = { reefNet: true, clayVein: true, stoneCraft: true };
+  s.tech.S1 = true;
+  const rows = R.getClueBookRows(s);
+  assert.equal(rows.length, 12);
+  assert.ok(rows.every(r => r.source && (r.techs.length || r.passive)));
+  const reef = rows.find(r => r.id === "reefNet");
+  assert.equal(reef.known, true);
+  assert.ok(reef.techs.some(t => t.id === "S1" && t.researched));
+  assert.ok(rows.find(r => r.id === "clayVein").passive.includes("陶土"));
+  assert.ok(rows.find(r => r.id === "stoneCraft").passive.includes("采石"));
+
+  s.location = "valley"; s.ap = 3; s.res.clay = 0;
+  assert.equal(R.doAction(s, "valleyClay").ok, true);
+  assert.equal(s.res.clay, 3); // 2 + 陶土脉线索 1
+  const m = cleanState("soldier");
+  m.clues.stoneCraft = true;
+  assert.equal(R.getStoneYield(m), 2); // 基础 1 + 石构技艺 1
 });
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

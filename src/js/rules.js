@@ -75,15 +75,18 @@
   }
   function getHuntWeaponInfo(state) {
     let best = { id: null, bonus: 0, ammoCost: 0, def: null };
+    const parts = [];
     for (const [id, def] of Object.entries(D.tools)) {
       if (!hasTool(state, id)) continue;
       const bonus = def.huntingBonus !== undefined ? def.huntingBonus : (def.weaponBonus || 0);
       if (bonus <= 0) continue;
       if (def.ammoCost && (state.res.ammo || 0) < def.ammoCost) continue;
+      parts.push({ id, name: def.name, bonus, ammoCost: def.ammoCost || 0 });
       if (bonus > best.bonus + EPS) best = { id, bonus, ammoCost: def.ammoCost || 0, def };
     }
-    if (best.id && state.tech && state.tech["O-HUN"]) best.bonus += 0.05;
-    return best;
+    const total = parts.reduce((sum, p) => sum + p.bonus, 0)
+      + ((parts.length && state.tech && state.tech["O-HUN"]) ? 0.05 : 0);
+    return { ...best, bonus: total, parts };
   }
   function hasAnyWeapon(state) { return !!getHuntWeaponInfo(state).id; }
   function getCombatTierValue(state) { return D.tiers[getOrigin(state).combat] || D.tiers.C; }
@@ -1351,7 +1354,8 @@
   function getStoneYield(state) {
     return 1 + (getOrigin(state).stoneBonus || 0)
       + (hasTool(state, "chisel") ? 1 : 0)
-      + (hasTool(state, "stoneHammer") ? 1 : 0);
+      + (hasTool(state, "stoneHammer") ? 1 : 0)
+      + (state.clues && state.clues.stoneCraft ? 1 : 0);
   }
   function fireChance(state, methodId) {
     if (methodId === "lighter") return 1;
@@ -1448,10 +1452,11 @@
     for (const [key, count] of Object.entries(fallback.res || {})) {
       const extra = hasSearchSense && !lines.some(l => l.startsWith("线索：")) && !extraApplied ? 1 : 0;
       extraApplied = extraApplied || extra > 0;
-      const added = addRes(state, key, count + extra);
+      const clueExtra = key === "clay" && state.clues && state.clues.clayVein ? 1 : 0;
+      const added = addRes(state, key, count + extra + clueExtra);
       const name = (D.resources[key] && D.resources[key].name) || key;
-      lines.push(`${name} +${added}${extra ? "（搜查加成额外发现）" : ""}`);
-      if (added < count + extra) lines.push(`背包已满，${name}没能带回`);
+      lines.push(`${name} +${added}${extra ? "（搜查加成额外发现）" : ""}${clueExtra ? "（陶土脉线索额外 +1）" : ""}`);
+      if (added < count + extra + clueExtra) lines.push(`背包已满，${name}没能带回`);
     }
     return makeOutcome("四处看了看", fallback.text || "你仔细搜查了附近。", lines, "neutral", "map");
   }
@@ -1565,7 +1570,7 @@
         return ok("块茎 +1 · 种子 +1");
       case "valleyClay":
         if (free <= 0) return spaceNo();
-        return ok("陶土 +2");
+        return ok(`陶土 +${2 + (state.clues && state.clues.clayVein ? 1 : 0)}`);
       case "shoreForage":
         if (free <= 0) return spaceNo();
         return ok("海藻 +1 · 贝类 +1");
@@ -1675,6 +1680,20 @@
       return {
         ...t, costItems, apCost, researched: !!(state.tech && state.tech[t.id]),
         available: !reason, reason
+      };
+    });
+  }
+  function getClueBookRows(state) {
+    const techs = Object.values(D.tech || {});
+    return Object.entries(D.clues || {}).map(([id, def]) => {
+      const known = !!(state.clues && state.clues[id]);
+      const techsUsed = techs
+        .filter(t => (t.requiresClues || []).includes(id))
+        .map(t => ({ id: t.id, name: t.name, branch: t.branch || "生存", researched: !!(state.tech && state.tech[t.id]) }));
+      return {
+        id, name: def.name, desc: def.desc || "", group: def.group || "其他",
+        source: def.source || "探索与事件", passive: def.passive || "",
+        known, techs: techsUsed
       };
     });
   }
@@ -2115,6 +2134,7 @@
         if (origin.stoneBonus) bonuses.push(`${origin.name} +${origin.stoneBonus}`);
         if (hasTool(state, "chisel")) bonuses.push("石匠凿 +1");
         if (hasTool(state, "stoneHammer")) bonuses.push("石锤 +1");
+        if (state.clues && state.clues.stoneCraft) bonuses.push("石构技艺 +1");
         log(state, `在礁石滩采下可用的石头：石材 +${added}。`, "good");
         return makeOutcome("采石完成", "石头沉甸甸的，正好用来做工具。", [
           `石材 +${added}${bonuses.length ? `（${bonuses.join("、")}）` : ""}`,
@@ -2166,9 +2186,11 @@
       }
       case "valleyClay": {
         beginAP(state);
-        const added = addRes(state, "clay", 2);
+        const wanted = 2 + (state.clues && state.clues.clayVein ? 1 : 0);
+        const added = addRes(state, "clay", wanted);
         const lines = [`陶土 +${added}`];
-        if (added < 2) lines.push("背包已满，部分陶土没能带回");
+        if (state.clues && state.clues.clayVein) lines.push("陶土脉线索：额外 +1");
+        if (added < wanted) lines.push("背包已满，部分陶土没能带回");
         return makeOutcome("取陶土", "溪岸的湿泥细腻而有黏性，正好用来做菜圃和炊事台。", lines, "good", "clay");
       }
       case "shoreForage": {
@@ -3335,6 +3357,8 @@
     getFishChance,
     getBoilExtraChance,
     getChopYield,
+    getFiberYield,
+    getStoneYield,
     getHuntChance,
     getHuntOffers,
     getHuntWeaponInfo,
@@ -3376,6 +3400,7 @@
     startAutomationPhase,
     finishAutomationStage,
     getTechRows,
+    getClueBookRows,
     researchTech,
     getNativeStage,
     getNativeInfo,
