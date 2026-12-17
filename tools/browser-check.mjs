@@ -999,6 +999,51 @@ check("阶段推进后 HUD 显示自动化阶段与 AP 池", (await text("#day-s
   const missingCards = await js(`document.querySelectorAll("#modal-root .clue-card").length`);
   check("线索簿筛选未发现线索", missingCards === 10);
   if (!(await clickSel("#modal-root [data-cmd=\"close-modal\"]"))) throw new Error("close clue book failed");
+  if (!(await clickSel('[data-cmd="engineering"]'))) throw new Error("open engineering for search failed");
+  await waitFor(async () => (await getUi()).modal?.type === "engineering", "engineering search modal");
+  const setEngSearch = async value => {
+    const ok = await js(`(() => {
+      const i = document.getElementById("eng-search");
+      if (!i) return false;
+      i.value = ${JSON.stringify(value)};
+      i.dispatchEvent(new Event("input", { bubbles: true }));
+      return true;
+    })()`);
+    await sleep(160);
+    return ok;
+  };
+  await setEngSearch("定置");
+  const techSearch = await js(`({
+    visible: Array.from(document.querySelectorAll(".engineering-modal .recipe-card")).filter(c => c.style.display !== "none").length,
+    text: document.querySelector(".engineering-modal")?.innerText || ""
+  })`);
+  check("工程科技支持搜索", techSearch.visible === 1 && techSearch.text.includes("定置渔网")
+    && techSearch.text.includes("匹配 1 项"));
+  if (!(await clickSel('.engineering-modal .craft-tab[data-arg="项目"]'))) throw new Error("project tab for search failed");
+  await sleep(220);
+  await setEngSearch("新舟");
+  const projectSearch = await js(`({
+    visible: Array.from(document.querySelectorAll(".engineering-modal .recipe-card")).filter(c => c.style.display !== "none").length,
+    text: document.querySelector(".engineering-modal")?.innerText || ""
+  })`);
+  check("项目板支持搜索", projectSearch.visible === 1 && projectSearch.text.includes("新舟")
+    && projectSearch.text.includes("匹配 1 项"));
+  if (!(await clickSel('.engineering-modal .craft-tab[data-arg="线索"]'))) throw new Error("clue tab for search failed");
+  await sleep(220);
+  if (!(await clickSel('.engineering-modal .clue-filter[data-arg="all"]'))) throw new Error("clue all filter for search failed");
+  await sleep(220);
+  await setEngSearch("破渔网");
+  const clueSearch = await js(`Array.from(document.querySelectorAll(".engineering-modal .clue-card")).filter(c => c.style.display !== "none").length`);
+  check("线索簿支持搜索已发现线索", clueSearch === 1);
+  await setEngSearch("密林小径");
+  const hiddenClueSearch = await js(`({
+    visible: Array.from(document.querySelectorAll(".engineering-modal .clue-card")).filter(c => c.style.display !== "none").length,
+    empty: document.querySelector("#eng-empty")?.style.display !== "none",
+    text: document.querySelector(".engineering-modal")?.innerText || ""
+  })`);
+  check("线索搜索不会命中未发现线索", hiddenClueSearch.visible === 0 && hiddenClueSearch.empty
+    && !hiddenClueSearch.text.includes("密林小径"));
+  if (!(await clickSel("#modal-root [data-cmd=\"close-modal\"]"))) throw new Error("close engineering search failed");
 
   /* =====================================================
      8. 汇总

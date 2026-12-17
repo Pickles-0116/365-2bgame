@@ -40,6 +40,7 @@
     craftSearch: "",
     craftGatherCollapsed: false,
     engTab: "科技",
+    engSearch: "",
     clueFilter: "all",
     roulette: null
   };
@@ -1281,6 +1282,24 @@
     if (empty) empty.style.display = query && shown === 0 ? "" : "none";
   }
 
+  function applyEngineeringFilter() {
+    const modal = $(".engineering-modal");
+    if (!modal) return;
+    const input = $("#eng-search", modal);
+    const query = input ? input.value.trim().toLowerCase() : "";
+    if (input) ui.engSearch = input.value;
+    let shown = 0;
+    $$("[data-search]", modal).forEach(card => {
+      const ok = !query || (card.dataset.search || "").includes(query);
+      card.style.display = ok ? "" : "none";
+      if (ok) shown += 1;
+    });
+    const count = $("#eng-search-count", modal);
+    if (count) count.textContent = query ? `匹配 ${shown} 项` : "";
+    const empty = $("#eng-empty", modal);
+    if (empty) empty.style.display = query && shown === 0 ? "" : "none";
+  }
+
   function clueBookHtml() {
     const rows = R.getClueBookRows(S);
     const knownCount = rows.filter(r => r.known).length;
@@ -1293,7 +1312,7 @@
     const cards = filtered.map(row => {
       if (!row.known) {
         return `
-        <article class="clue-card is-missing is-locked">
+        <article class="clue-card is-missing is-locked" data-search="">
           <div class="clue-head">
             <span class="clue-icon">${icon("warning")}</span>
             <h4>未发现的线索</h4>
@@ -1308,8 +1327,10 @@
         uses.push(`<span class="clue-use ${t.researched ? "is-done" : ""}">${t.researched ? "已用于" : (row.known ? "可研究" : "可能解锁")} ${esc(t.id)} ${esc(t.name)}</span>`);
       }
       if (!uses.length) uses.push(`<span class="clue-use">记录类线索</span>`);
+      const searchText = [row.name, row.desc, row.source, row.group, row.passive, ...row.techs.flatMap(t => [t.id, t.name])]
+        .filter(Boolean).join(" ").toLowerCase();
       return `
-        <article class="clue-card is-known">
+        <article class="clue-card is-known" data-search="${esc(searchText)}">
           <div class="clue-head">
             <span class="clue-icon">${icon("map")}</span>
             <h4>${esc(row.name)}</h4>
@@ -1356,8 +1377,10 @@
         const costs = row.costItems.map(c => `<span class="cost-chip ${c.ok ? "" : "lack"}">${icon(c.icon)}${esc(c.name)} ${c.have}/${c.need}</span>`).join("");
         const canResearch = row.available && S.ap > 0;
         const label = row.researched ? "已完成" : `研究 · ${row.apCost} AP`;
+        const searchText = [row.id, row.name, row.branch, row.desc, row.effect, ...row.costItems.map(c => c.name)]
+          .filter(Boolean).join(" ").toLowerCase();
         return `
-          <div class="recipe-card ${row.available ? "" : "is-disabled"}">
+          <div class="recipe-card ${row.available ? "" : "is-disabled"}" data-search="${esc(searchText)}">
             <span class="recipe-icon">${icon("craft")}</span>
             <div class="recipe-main">
               <h4>${esc(row.name)} <span class="tag">${esc(row.branch || "生存")}</span></h4>
@@ -1385,8 +1408,11 @@
         const next = row.nextStage;
         const costs = next ? next.costItems.map(c => `<span class="cost-chip ${c.ok ? "" : "lack"}">${icon(c.icon)}${esc(c.name)} ${c.have}/${c.need}</span>`).join("") : "";
         const canAdvance = !!next && next.available && S.ap >= next.apCost;
+        const searchText = [row.id, row.name, row.line, row.desc, row.progressLabel,
+          ...(row.stages || []).flatMap(st => [st.name, st.desc]), next ? next.name : "", next ? next.desc : ""]
+          .filter(Boolean).join(" ").toLowerCase();
         return `
-          <div class="recipe-card ${next && next.available ? "" : "is-disabled"}">
+          <div class="recipe-card ${next && next.available ? "" : "is-disabled"}" data-search="${esc(searchText)}">
             <span class="recipe-icon">${icon(row.icon)}</span>
             <div class="recipe-main">
               <h4>${esc(row.name)} <span class="tag">${esc(row.line)}</span></h4>
@@ -1423,12 +1449,18 @@
           <p class="modal-lead">${modalLead}</p>
         </header>
         <div class="craft-tabs" role="tablist" aria-label="工程分类">${tabs}</div>
-        <div class="modal-body">${body}</div>
+        <div class="craft-search-row">
+          <input id="eng-search" class="craft-search" type="search" value="${esc(ui.engSearch || "")}"
+            placeholder="搜索当前页的科技、项目或线索…" autocomplete="off" aria-label="搜索当前工程页签">
+          <span class="eng-search-count" id="eng-search-count"></span>
+        </div>
+        <div class="modal-body">${body}<div class="empty-note" id="eng-empty" style="display:none">没有匹配项，换个关键词试试。</div></div>
         <footer class="modal-foot">
           <span class="foot-note">当前行动点：${apPoolText()}</span>
           <button class="btn btn-ghost btn-small" data-cmd="close-modal">收起</button>
         </footer>
       </section>`, { type: "engineering", dismissible: true });
+    applyEngineeringFilter();
   }
 
   function onResearchTech(techId) {
@@ -2155,7 +2187,7 @@
             </div>
             <div class="help-card">
               <h4>${icon("craft")}工程、科技与项目</h4>
-              <p>营地面板的「工程」分为科技和项目，旁边的「线索」打开线索簿。科技现有 ${Object.keys(D.tech).length} 个节点：24 个公共节点和 8 个出身节点；S1–S3 解锁自动设施，S4/S5/S6 解锁 T2 的引水渠/药圃/夜巡铃，S7 是 T3 自动工坊；E1/E2/E5 探索科技分别解锁鸣溪谷、听潮顶与潮下洞，R4 是旧船整备，N1 是潮汐手语。集雨器 Lv2、自动渔网、菜圃、自动炊事台、生火装置 Lv2 齐全后，会在第 15 天起的下一个黎明进入自动化；渔夫也可以用潮汐渔网替代自动渔网。项目板有 ${Object.keys(D.projects).length} 条长线项目，每阶段消耗 AP 和材料，完成阶段会写入路线旗标并触发故事。默认新局目标是第 365 天；第 365 天存活必定触发救援结局。</p>
+              <p>页面顶栏的「工程」打开科技与项目面板，旁边的「线索」打开线索簿；工程面板顶部有搜索框，可搜索当前页签的科技、项目或已发现线索。科技现有 ${Object.keys(D.tech).length} 个节点：24 个公共节点和 8 个出身节点；S1–S3 解锁自动设施，S4/S5/S6 解锁 T2 的引水渠/药圃/夜巡铃，S7 是 T3 自动工坊；E1/E2/E5 探索科技分别解锁鸣溪谷、听潮顶与潮下洞，R4 是旧船整备，N1 是潮汐手语。集雨器 Lv2、自动渔网、菜圃、自动炊事台、生火装置 Lv2 齐全后，会在第 15 天起的下一个黎明进入自动化；渔夫也可以用潮汐渔网替代自动渔网。项目板有 ${Object.keys(D.projects).length} 条长线项目，每阶段消耗 AP 和材料，完成阶段会写入路线旗标并触发故事。默认新局目标是第 365 天；第 365 天存活必定触发救援结局。</p>
             </div>
             <div class="help-card">
               <h4>${icon("paw")}屿民与潮谷</h4>
@@ -2163,7 +2195,7 @@
             </div>
             <div class="help-card">
               <h4>${icon("map")}线索簿与线索用途</h4>
-              <p>页面顶栏的「线索」按钮（或工程面板的「线索」页签）会列出已发现线索的来源、用途和对应的科技研究；未发现的线索只显示占位，不会提前显示名称、来源或可能解锁的内容。部分线索会提供永久被动（例如让陶土采集或采石额外 +1）。科技缺少线索时，会提示去哪个区域搜查/逛逛，但不会提前透露线索名称。</p>
+              <p>页面顶栏的「线索」按钮（或工程面板的「线索」页签）会列出已发现线索的来源、用途和对应的科技研究；顶部的搜索框可搜索当前页签，线索搜索只匹配已发现条目，未发现的线索只显示占位，不会提前显示名称、来源或可能解锁的内容。部分线索会提供永久被动（例如让陶土采集或采石额外 +1）。科技缺少线索时，会提示去哪个区域搜查/逛逛，但不会提前透露线索名称。</p>
             </div>
             <div class="help-card">
               <h4>${icon("star")}出身专属工具与据点</h4>
@@ -2702,6 +2734,7 @@
     document.addEventListener("click", onClick);
     document.addEventListener("input", e => {
       if (e.target && e.target.id === "craft-search") applyCraftFilter();
+      if (e.target && e.target.id === "eng-search") applyEngineeringFilter();
     });
     document.addEventListener("keydown", e => {
       if (e.key === "Escape" && ui.modal && ui.modal.dismissible) closeModal();

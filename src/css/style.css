@@ -1309,6 +1309,7 @@ img { user-select: none; -webkit-user-drag: none; }
   flex: 1; min-width: 0; padding: 8px 11px; border: 1.5px solid rgba(47, 42, 36, .22); border-radius: 11px;
   background: #fff8ea; color: #3b2d22; font-family: inherit; font-size: .78rem;
 }
+.eng-search-count { align-self: center; min-width: 58px; color: #7c6753; font-size: .68rem; white-space: nowrap; }
 .craft-search::placeholder { color: #9a846c; }
 .craft-search:focus { outline: 2px solid rgba(196, 97, 59, .32); outline-offset: 1px; border-color: var(--coral-dark); }
 .craft-tabs { display: flex; flex: none; gap: 6px; padding: 0 26px 10px; }
