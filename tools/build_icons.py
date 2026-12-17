@@ -240,6 +240,21 @@ ICONS = {
   <rect x="22" y="21" width="20" height="22" fill="#f6ead3"/>
   <path d="M32 25v14M25 32h14" fill="none" stroke="#c84b31" stroke-width="3.2"/>
 </g>""",
+    "scrap": """
+<circle cx="25" cy="29" r="13" fill="#b6bcc0"/><circle cx="25" cy="29" r="5" fill="#f6ead3"/>
+<path d="M25 10v7M25 41v7M6 29h7M37 29h7M12 16l5 5M38 37l5 5M38 16l-5 5M12 42l5-5" fill="none"/>
+<path d="M39 43l10-10 7 7-10 10z" fill="#d2a66f"/><circle cx="52" cy="46" r="2.5" fill="#f6ead3" stroke="none"/>""",
+    "seed": """
+<path d="M32 53V27" fill="none" stroke="#4d7b3f" stroke-width="4"/>
+<path d="M32 34c-12-1-18-8-18-16 10 0 17 5 18 16z" fill="#8fb067"/>
+<path d="M32 28c10-2 17-8 18-17-11 0-17 6-18 17z" fill="#b3c97c"/>
+<path d="M20 53h24" fill="none" stroke="#8b5a3c" stroke-width="3"/>
+<ellipse cx="23" cy="55" rx="4" ry="2.5" fill="#b99b6c"/><ellipse cx="42" cy="55" rx="3.5" ry="2.2" fill="#b99b6c"/>""",
+    "clay": """
+<path d="M14 27h36l-5 24H19z" fill="#b9784f"/>
+<path d="M12 25c0-4 8-6 20-6s20 2 20 6" fill="none"/>
+<path d="M19 29c5 3 21 3 26 0" fill="none" stroke="#e0a27a" stroke-width="2.4"/>
+<path d="M20 39c7 3 17 3 24 0" fill="none" stroke="#8c573a" stroke-width="2.2"/>""",
 }
 
 

@@ -126,6 +126,224 @@
   function getDailyAp(state) {
     return Math.max(0, M.apPerDay + getApBonus(state) - (isDepressed(state) ? 1 : 0));
   }
+  function getGoalDay(state) {
+    return Math.max(1, Math.floor(Number(state && state.goalDay)) || M.runDays || M.sliceDays || 14);
+  }
+  function getT1Missing(state) {
+    const requirements = (D.automation && D.automation.required) || [];
+    return requirements
+      .map(req => ({
+        building: req.building,
+        name: (D.buildings[req.building] && D.buildings[req.building].name) || req.building,
+        level: req.level,
+        current: getBuildingLevel(state, req.building)
+      }))
+      .filter(req => req.current < req.level);
+  }
+  function isT1Complete(state) {
+    return getT1Missing(state).length === 0;
+  }
+  function getPhaseInfo(state) {
+    const phase = state && state.phase === "automation" ? "automation" : "startup";
+    const stage = state && state.stage;
+    return {
+      phase,
+      goalDay: getGoalDay(state),
+      startupDays: M.startupDays || M.sliceDays || 14,
+      automationStartDay: M.automationStartDay || 15,
+      stageDays: M.stageDays || 10,
+      t1Complete: isT1Complete(state),
+      t1Missing: getT1Missing(state),
+      canEnterAutomation: phase === "startup" && !state.over && !state.pendingEvent
+        && state.day >= (M.automationStartDay || 15) && isT1Complete(state),
+      stage: stage ? {
+        index: stage.index,
+        startDay: stage.startDay,
+        days: stage.days,
+        dailyAp: stage.dailyAp,
+        totalAp: stage.totalAp,
+        spentAp: stage.spentAp,
+        remainingAp: state.ap,
+        endDay: stage.startDay + stage.days - 1,
+        daysRemaining: Math.max(0, stage.startDay + stage.days - state.day),
+        goalReached: !!stage.goalReached
+      } : null
+    };
+  }
+  function advanceStageClock(state) {
+    if (state.phase !== "automation" || !state.stage) return;
+    const stage = state.stage;
+    stage.spentAp += 1;
+    if (stage.spentAp % stage.dailyAp !== 0) return;
+    if (state.day >= getGoalDay(state)) {
+      stage.goalReached = true;
+    } else {
+      state.day += 1;
+    }
+  }
+  function createAutomationStage(state, index, startDay) {
+    const goalDay = getGoalDay(state);
+    const days = Math.min(M.stageDays || 10, Math.max(0, goalDay - startDay + 1));
+    const dailyAp = getDailyAp(state);
+    if (days <= 0) return null;
+    return { index, startDay, days, dailyAp, totalAp: days * dailyAp, spentAp: 0, goalReached: false };
+  }
+  function startAutomationPhase(state) {
+    if (!state || state.over) return { ok: false, reason: "求生已经结束。" };
+    if (state.phase === "automation") return { ok: true, already: true, stage: state.stage };
+    if (state.pendingEvent) return { ok: false, reason: "还有待处理的事件。" };
+    if (state.day < (M.automationStartDay || 15)) return { ok: false, reason: `第 ${M.automationStartDay || 15} 天起才会进入自动化。` };
+    if (!isT1Complete(state)) return { ok: false, reason: "一阶生存设备尚未齐全。" };
+    const stage = createAutomationStage(state, 0, state.day);
+    if (!stage) return { ok: false, reason: "已经到达目标日。" };
+    state.phase = "automation";
+    state.stage = stage;
+    state.ap = stage.totalAp;
+    state.fire = true;
+    state.huntOffers = generateHuntOffers(state);
+    log(state, `一阶生存自动化启动：接下来的生存按 ${stage.days} 天阶段结算，阶段行动点 ${stage.totalAp}。`, "good");
+    return { ok: true, stage };
+  }
+  function tryEnterAutomation(state) {
+    if (!state || state.over || state.pendingEvent) return false;
+    if ((state.phase || "startup") !== "startup") return false;
+    return startAutomationPhase(state).ok;
+  }
+  function settleAutomationStage(state, stage) {
+    const days = stage.days;
+    const steps = [];
+    const push = (icon, title, text, lines, tone) => steps.push({
+      icon, title, text, lines: (lines || []).filter(Boolean), tone: tone || "neutral"
+    });
+    const stageDays = M.stageDays || 10;
+    const waterPerNight = getBuildingLevelData(state, "rainCollector").waterPerNight || 0;
+    const fishBase = getBuildingLevelData(state, "autoNet").autoFish || 0;
+    const plantBase = getBuildingLevelData(state, "garden").autoPlant || 0;
+    const autoCooking = !!getBuildingLevelData(state, "autoCook").autoCooking;
+    const waterWanted = waterPerNight * days;
+    const fishWanted = Math.round(fishBase * days / stageDays);
+    const plantWanted = Math.round(plantBase * days / stageDays);
+
+    const waterAdded = addRes(state, "water", waterWanted);
+    if (waterWanted > 0) {
+      const lines = [`淡水 +${waterAdded}`];
+      if (waterAdded < waterWanted) lines.push("背包已满，多出的淡水没能收集");
+      push("water", "自动集水", `集雨器在 ${days} 天里持续工作，基础饮水由自动设备保障。`, lines, "good");
+    }
+    let fishAdded = 0;
+    if (fishWanted > 0) {
+      const species = D.foods.fishSpecies[0];
+      fishAdded = addFoodStack(state, {
+        kind: "fish", species: species.id, label: species.name, grade: "B",
+        preserve: autoCooking ? "smoked" : "raw", count: fishWanted,
+        acquiredDay: state.day,
+        shelfLife: autoCooking ? getSmokedShelfLife(state) : D.foods.shelfLife.rawFish
+      });
+      const lines = [`${species.name} ×${fishAdded}（B 级）`];
+      if (fishAdded < fishWanted) lines.push("背包已满，多出的渔获没能带回");
+      push("fish", "自动渔网", `自动渔网在 ${days} 天里留下了 ${fishWanted} 份渔获。`, lines, "good");
+    }
+    let plantAdded = 0;
+    if (plantWanted > 0) {
+      plantAdded = addFoodStack(state, {
+        kind: "fruit", label: "菜圃收成", grade: "-", preserve: "fresh", count: plantWanted,
+        acquiredDay: state.day, shelfLife: D.foods.shelfLife.fruit
+      });
+      const lines = [`植物性食物 +${plantAdded}`];
+      if (plantAdded < plantWanted) lines.push("背包已满，多出的收成没能带回");
+      push("fruit", "自动菜圃", `菜圃在 ${days} 天里收成了 ${plantWanted} 份植物性食物。`, lines, "good");
+    }
+    if (autoCooking) {
+      const raw = state.foods.filter(f => f.count > 0 && f.preserve === "raw" && (f.kind === "meat" || f.kind === "fish"));
+      let converted = 0;
+      for (const f of raw) {
+        converted += f.count;
+        f.preserve = "smoked";
+        f.shelfLife = getSmokedShelfLife(state);
+        f.acquiredDay = state.day;
+      }
+      const lines = [];
+      if (converted > 0) lines.push(`生食 → 熏食 ${converted} 份`);
+      lines.push("火种自动续燃，不消耗木材");
+      push("smoke", "自动炊事与火种", "自动炊事台和生火装置接管了处理与火种。", lines, "good");
+    }
+
+    // 阶段内仍保留状态/恢复结算；自动化只接管常规水、食、火、炊事。
+    const sleepHealPerDay = ((state.tent ? M.sleepHeal.tent : 0) + (state.pelt ? M.sleepHeal.pelt : 0)
+      + (getBuildingLevelData(state, "shelter").sleepHeal || 0));
+    const stressReliefPerDay = M.stressDailyRelief + M.fireRelief;
+    let healed = 0;
+    let sickDays = 0;
+    let injuryDays = 0;
+    for (let d = 0; d < days && !state.over; d++) {
+      if (state.status.sickness) {
+        sickDays += 1;
+        applyDamage(state, 10, "疾病");
+        if (!state.over) {
+          state.status.sickness.daysLeft -= 1;
+          if (state.status.sickness.daysLeft <= 0) state.status.sickness = null;
+        }
+      }
+      if (!state.over && state.status.injury) {
+        injuryDays += 1;
+        state.status.injury.daysLeft -= 1;
+        if (state.status.injury.daysLeft <= 0) state.status.injury = null;
+      }
+      if (!state.over && sleepHealPerDay > 0 && state.hp < state.maxHp) {
+        const before = state.hp;
+        state.hp = Math.min(state.maxHp, state.hp + sleepHealPerDay);
+        healed += state.hp - before;
+      }
+      if (!state.over) {
+        state.stress = clamp(state.stress - stressReliefPerDay, 0, 100);
+      }
+    }
+    if (healed > 0) push("sleep", "自动休整", `营地在 ${days} 天里自动照顾了起居。`, [`体力 +${healed}`], "good");
+    if (sickDays > 0 || injuryDays > 0) {
+      push("sick", "状态恢复", "自动设备不替代治疗，但时间仍在流逝。", [
+        sickDays > 0 ? `疾病结算 ${sickDays} 天` : null,
+        injuryDays > 0 ? `负伤恢复 ${injuryDays} 天` : null
+      ], state.over ? "bad" : "neutral");
+    }
+    state.fire = true;
+    return steps;
+  }
+  function finishAutomationStage(state) {
+    if (!state || state.over) return failure("这局求生已经结束。", "无法结算");
+    if (state.phase !== "automation" || !state.stage) return failure("当前不在自动化阶段。", "无法结算");
+    if (state.pendingEvent) return failure("先处理当前事件，再结算阶段。", "有事件待处理");
+    if (state.ap > 0 || state.stage.spentAp < state.stage.totalAp) {
+      return failure("阶段行动点还没有用完。", "阶段尚未结束");
+    }
+    const goalDay = getGoalDay(state);
+    const completed = state.stage;
+    const steps = settleAutomationStage(state, completed);
+    if (state.over) {
+      return { ok: true, phase: "done", stage: completed, nextStage: null, steps, over: state.over };
+    }
+    if (completed.goalReached) {
+      state.over = { type: "win", cause: null, day: goalDay };
+      steps.push({
+        icon: "star", title: "目标日完成",
+        text: goalDay === 365 ? "第 365 天，归潮日到来。" : `第 ${goalDay} 天，本局到达了当前目标日。`,
+        lines: [goalDay === 365 ? "归潮日" : "开发目标日"], tone: "good"
+      });
+      log(state, `撑过了第 ${goalDay} 天，到达目标日。`, "good");
+      return { ok: true, phase: "done", stage: completed, nextStage: null, steps, over: state.over };
+    }
+    const nextStage = createAutomationStage(state, completed.index + 1, state.day);
+    if (!nextStage) {
+      state.over = { type: "win", cause: null, day: goalDay };
+      steps.push({ icon: "star", title: "目标日完成", text: `第 ${goalDay} 天，本局到达了当前目标日。`, lines: ["目标日"], tone: "good" });
+      log(state, `撑过了第 ${goalDay} 天，到达目标日。`, "good");
+    } else {
+      state.stage = nextStage;
+      state.ap = nextStage.totalAp;
+      state.fire = true;
+      state.huntOffers = generateHuntOffers(state);
+    }
+    return { ok: true, phase: "stage", stage: completed, nextStage: state.stage, steps, over: state.over || null };
+  }
   function getSmokedShelfLife(state) {
     return getBuildingLevelData(state, "smokeRack").smokeDays || D.foods.shelfLife.smoked;
   }
@@ -397,6 +615,7 @@
   function beginAP(state) {
     state.ap -= 1;
     state.stats.actions += 1;
+    advanceStageClock(state);
   }
 
   // ------------------------------ 食物 ------------------------------
@@ -539,10 +758,10 @@
       warehouse: false,
       fireStarter: false,
       rainCollector: false,
-      buildingLevels: { warehouse: 0, smokeRack: 0, rainCollector: 0, fireStarter: 0 },
+      buildingLevels: Object.fromEntries(Object.keys(D.buildings).filter(id => id !== "shelter").map(id => [id, 0])),
       res: {
         wood: M.startingWood, stone: 0, fiber: 0, herb: 0, water: 0,
-        hide: 0, bandage: 0, antibiotic: 0
+        hide: 0, bandage: 0, antibiotic: 0, scrap: 0, seed: 0, clay: 0
       },
       foods: [],
       nextFoodId: 1,
@@ -638,8 +857,13 @@
     if (st.fireStarter === undefined) st.fireStarter = false;
     if (st.rainCollector === undefined) st.rainCollector = false;
     if (!st.buildingLevels || typeof st.buildingLevels !== "object") st.buildingLevels = {};
-    for (const id of ["warehouse", "smokeRack", "rainCollector", "fireStarter"]) {
+    for (const id of Object.keys(D.buildings)) {
+      if (id === "shelter") continue;
       if (st.buildingLevels[id] === undefined) st.buildingLevels[id] = st[id] ? 1 : 0;
+    }
+    if (!st.res || typeof st.res !== "object") st.res = {};
+    for (const id of Object.keys(D.resources)) {
+      if (st.res[id] === undefined) st.res[id] = 0;
     }
 
     st.version = M.saveVersion;
@@ -705,9 +929,37 @@
     return state.huntOffers.map(id => getBeast(id)).filter(Boolean);
   }
 
+  function doSearchAction(state, actionId) {
+    const loc = D.locations.find(l => l.id === state.location);
+    if (!loc || !loc.search || loc.search.action !== actionId) {
+      return failure("这里不能进行这项搜查。", "无法搜查");
+    }
+    beginAP(state);
+    const ev = getSearchEventForLocation(state, loc.id);
+    if (ev) {
+      state.pendingEvent = ev.id;
+      log(state, `搜查时发现了一条线索：${ev.title}。`, "info");
+      return makeOutcome("发现了线索", "你放慢脚步，注意到了一些值得追查的东西。", [], "neutral", "map");
+    }
+    const fallback = loc.search.fallback || {};
+    const lines = [];
+    for (const [key, count] of Object.entries(fallback.res || {})) {
+      const added = addRes(state, key, count);
+      const name = (D.resources[key] && D.resources[key].name) || key;
+      lines.push(`${name} +${added}`);
+      if (added < count) lines.push(`背包已满，${name}没能带回`);
+    }
+    return makeOutcome("四处看了看", fallback.text || "你仔细搜查了附近。", lines, "neutral", "map");
+  }
+
   function getActionInfo(state, actionId) {
     if (state.over) return { enabled: false, reason: "求生已结束", meta: "求生已结束" };
-    if (state.ap <= 0) return { enabled: false, reason: "今日行动点已用尽", meta: "行动点不足" };
+    if (state.pendingEvent) return { enabled: false, reason: "先处理当前事件", meta: "有事件待处理" };
+    if (state.ap <= 0) return {
+      enabled: false,
+      reason: state.phase === "automation" ? "阶段行动点已用尽" : "今日行动点已用尽",
+      meta: "行动点不足"
+    };
     const ok = meta => ({ enabled: true, reason: "", meta });
     const no = reason => ({ enabled: false, reason, meta: reason });
     const free = getInventoryFree(state);
@@ -763,13 +1015,21 @@
         if (!hasTool(state, "rod")) return no("需要鱼竿");
         if (free <= 0) return spaceNo();
         return ok(`成功率 ${pct(getFishChance(state))}`);
+      case "searchInfo":
+      case "wander": {
+        const loc = D.locations.find(l => l.id === state.location);
+        if (!loc || !loc.search || loc.search.action !== actionId) return no("这里不能进行这项搜查");
+        return ok("1 AP · 发现当地线索或少量资源");
+      }
       default:
         return no("未知行动");
     }
   }
 
   function getRecipeRows(state) {
-    return D.recipes.map(r => {
+    return D.recipes
+      .filter(r => !r.origin || r.origin === state.originId)
+      .map(r => {
       const costItems = Object.entries(r.cost).map(([key, need]) => ({
         key, name: D.resources[key].name, icon: D.resources[key].icon,
         have: state.res[key] || 0, need, ok: (state.res[key] || 0) >= need
@@ -785,18 +1045,83 @@
       else if (r.target === "warehouse" && state.warehouse) ownedReason = "已经拥有储物仓库";
       else if (r.target === "fireStarter" && state.fireStarter) ownedReason = "已经拥有生火装置";
       else if (r.target === "rainCollector" && state.rainCollector) ownedReason = "已经拥有集雨器";
+      else if (r.target === "building") {
+        const current = getBuildingLevel(state, r.building);
+        const needLevel = r.level || 1;
+        if (current >= needLevel) ownedReason = `已经达到 Lv${needLevel}`;
+      }
       else if (r.target === "tool" && hasTool(state, r.toolId)) ownedReason = "已经拥有";
       else if (r.target === "perk" && state[r.perk]) ownedReason = "已经拥有";
       else if (r.target === "trap" && state.traps >= getTrapMax(state)) ownedReason = `陷阱已达上限（${getTrapMax(state)} 个）`;
+      let requirementReason = "";
+      if (r.requiresTech && !(state.tech && state.tech[r.requiresTech])) {
+        const tech = D.tech && D.tech[r.requiresTech];
+        requirementReason = `需要研究：${tech ? tech.name : r.requiresTech}`;
+      }
+      if (!requirementReason && r.requiresBuildings) {
+        for (const [building, level] of Object.entries(r.requiresBuildings)) {
+          if (getBuildingLevel(state, building) < level) {
+            const def = D.buildings[building];
+            requirementReason = `需要 ${def ? def.name : building} Lv${level}`;
+            break;
+          }
+        }
+      }
       const costOk = costItems.every(c => c.ok);
-      const available = !ownedReason && costOk;
+      const available = !ownedReason && !requirementReason && costOk;
       return {
         ...r, costItems, available,
-        reason: ownedReason || (!costOk ? "材料不足" : ""),
+        reason: ownedReason || requirementReason || (!costOk ? "材料不足" : ""),
         chance: r.skill ? state.abilities[r.skill] : 1,
         skillName: r.skill ? D.abilities[r.skill].name : null
       };
+    }).filter(Boolean);
+  }
+
+  function getTechRows(state) {
+    const techs = D.tech || {};
+    const hasBench = getBuildingLevel(state, "researchBench") >= 1;
+    return Object.values(techs).map(t => {
+      const costItems = Object.entries(t.cost || {}).map(([key, need]) => ({
+        key, name: D.resources[key].name, icon: D.resources[key].icon,
+        have: state.res[key] || 0, need, ok: (state.res[key] || 0) >= need
+      }));
+      const costOk = costItems.every(c => c.ok);
+      const apCost = t.ap || 1;
+      let reason = "";
+      if (state.tech && state.tech[t.id]) reason = "已研究";
+      else if (!hasBench) reason = "需要研究台";
+      else if (t.requiresTech && [].concat(t.requiresTech).some(id => !(state.tech && state.tech[id]))) {
+        const missing = [].concat(t.requiresTech).filter(id => !(state.tech && state.tech[id]))
+          .map(id => (D.tech[id] && D.tech[id].name) || id);
+        reason = `需要先研究：${missing.join("、")}`;
+      } else if (t.requiresClues && t.requiresClues.some(id => !(state.clues && state.clues[id]))) {
+        const missing = t.requiresClues.filter(id => !(state.clues && state.clues[id]))
+          .map(id => (D.clues && D.clues[id] && D.clues[id].name) || id);
+        reason = `缺少线索：${missing.join("、")}`;
+      } else if (t.requiresBuildings && Object.entries(t.requiresBuildings).some(([id, level]) => getBuildingLevel(state, id) < level)) {
+        const [id, level] = Object.entries(t.requiresBuildings).find(([id, level]) => getBuildingLevel(state, id) < level);
+        reason = `需要 ${(D.buildings[id] && D.buildings[id].name) || id} Lv${level}`;
+      } else if (!costOk) reason = "材料不足";
+      else if (state.ap < apCost) reason = "行动点不足";
+      return {
+        ...t, costItems, apCost, researched: !!(state.tech && state.tech[t.id]),
+        available: !reason, reason
+      };
     });
+  }
+  function researchTech(state, techId) {
+    if (!state || state.over) return failure("这局求生已经结束。", "无法研究");
+    if (state.pendingEvent) return failure("先处理当前事件，再继续研究。", "有事件待处理");
+    const row = getTechRows(state).find(t => t.id === techId);
+    if (!row) return failure("未知研究。", "无法研究");
+    if (!row.available) return failure(row.reason || "暂时无法研究。", "无法研究");
+    for (let i = 0; i < row.apCost; i++) beginAP(state);
+    for (const c of row.costItems) state.res[c.key] = (state.res[c.key] || 0) - c.need;
+    if (!state.tech) state.tech = {};
+    state.tech[techId] = true;
+    log(state, `研究完成：${row.name}。`, "good");
+    return makeOutcome(`研究完成：${row.name}`, row.desc, [row.effect], "good", "craft");
   }
 
   function getTreatOptions(state) {
@@ -854,13 +1179,17 @@
   function doAction(state, actionId, params) {
     params = params || {};
     if (state.over) return failure("这局求生已经结束。", "无法行动");
-    if (state.ap <= 0) return failure("今日行动点已用尽，先结束今天吧。", "行动点不足");
+    if (state.pendingEvent) return failure("先处理当前事件，再继续行动。", "有事件待处理");
+    if (state.ap <= 0) return failure(state.phase === "automation" ? "阶段行动点已用尽，先结算阶段。" : "今日行动点已用尽，先结束今天吧。", "行动点不足");
     const spaceActions = ["boil", "gather", "gatherHerb", "chop", "pickWood", "fiber", "mine", "fish", "hunt"];
     if (spaceActions.includes(actionId) && getInventoryFree(state) <= 0) {
       return failure("背包已满，先点右上「整理」丢弃物品，或建造储物仓库扩容。", "背包已满");
     }
 
     switch (actionId) {
+      case "searchInfo":
+      case "wander":
+        return doSearchAction(state, actionId);
       case "lightFire": {
         if (state.fire) return failure("火种正在燃烧。", "无法生火");
         const opt = getFireOptions(state).find(o => o.id === params.method);
@@ -1038,10 +1367,17 @@
           const apBefore = getApBonus(state);
           setBuildingLevel(state, row.building, row.level);
           const apGain = getApBonus(state) - apBefore;
-          if (apGain > 0) state.ap += apGain;
+          const immediateApGain = state.phase === "automation" ? 0 : apGain;
+          if (immediateApGain > 0) state.ap += immediateApGain;
           state.stats.builds += 1;
           log(state, `${row.name}完成。`, "good");
-          return makeOutcome(`${row.name}完成`, `营地设施升级到了 Lv${row.level}。${apGain > 0 ? `每日行动点提升，今日行动点 +${apGain}。` : ""}`, [row.effect, apGain > 0 ? `今日行动点 +${apGain}` : null], "good", row.icon);
+          return makeOutcome(`${row.name}完成`, `营地设施升级到了 Lv${row.level}。${immediateApGain > 0 ? `每日行动点提升，今日行动点 +${immediateApGain}。` : ""}`, [row.effect, immediateApGain > 0 ? `今日行动点 +${immediateApGain}` : null], "good", row.icon);
+        }
+        if (row.target === "building") {
+          setBuildingLevel(state, row.building, row.level || 1);
+          state.stats.builds += 1;
+          log(state, `${row.name}完成。`, "good");
+          return makeOutcome(`${row.name}完成`, "营地多了一处新的设施。", [row.effect], "good", row.icon);
         }
         if (row.target === "shelter") {
           setBuildingLevel(state, "shelter", 1);
@@ -1242,6 +1578,7 @@
   // ------------------------------ 结束今日 ------------------------------
   function beginNight(state, foodId) {
     if (state.over) return { ok: false, message: "这局求生已经结束。" };
+    if (state.phase === "automation") return { ok: false, message: "自动化阶段按阶段结算，不能逐日结束。" };
     const endedDay = state.day;
     const steps = [];
     let food = null;
@@ -1540,9 +1877,12 @@
         log(state, `撑过了第 ${goalDay} 天${goalDay === 14 ? "，垂直切片通关" : "，到达本局目标日"}。`, "good");
       } else {
         state.day += 1;
-        state.ap = getDailyAp(state);
-        state.huntOffers = generateHuntOffers(state);
-        scheduleMorningEvent(state);
+        const enteredAutomation = tryEnterAutomation(state);
+        if (!enteredAutomation) {
+          state.ap = getDailyAp(state);
+          state.huntOffers = generateHuntOffers(state);
+          scheduleMorningEvent(state);
+        }
       }
     }
     return { ok: true, phase: "done", endedDay, steps, over: state.over || null };
@@ -1572,12 +1912,13 @@
   // ------------------------------ 事件 ------------------------------
   function getPendingEvent(state) {
     if (!state.pendingEvent) return null;
-    return D.events[state.pendingEvent] || null;
+    return D.events[state.pendingEvent] || (D.storyEvents && D.storyEvents[state.pendingEvent]) || null;
   }
   function getEventChoiceChance(state, eventId, choiceId) {
-    const ev = D.events[eventId];
+    const ev = D.events[eventId] || (D.storyEvents && D.storyEvents[eventId]);
     const choice = ev && ev.choices.find(c => c.id === choiceId);
     if (!choice) return 0;
+    if (D.storyEvents && D.storyEvents[eventId]) return choice.chance === undefined ? 1 : choice.chance;
     if (eventId === "tracks" && choiceId === "track") {
       if (state.status.injury) return 0;
       if (!hasAnyWeapon(state)) return 0.10;
@@ -1585,12 +1926,110 @@
     }
     return choice.chance || 0;
   }
+  function checkStoryRequirements(state, requires) {
+    if (!requires) return true;
+    if (requires.phase && requires.phase !== (state.phase || "startup")) return false;
+    if (requires.season && ![].concat(requires.season).includes(state.season)) return false;
+    if (requires.dayMin !== undefined && state.day < requires.dayMin) return false;
+    if (requires.dayMax !== undefined && state.day > requires.dayMax) return false;
+    if (requires.tech) {
+      for (const id of [].concat(requires.tech)) if (!(state.tech && state.tech[id])) return false;
+    }
+    if (requires.clues) {
+      for (const id of [].concat(requires.clues)) if (!(state.clues && state.clues[id])) return false;
+    }
+    if (requires.buildings) {
+      for (const [id, level] of Object.entries(requires.buildings)) {
+        if (getBuildingLevel(state, id) < level) return false;
+      }
+    }
+    if (requires.flags) {
+      for (const [key, value] of Object.entries(requires.flags)) {
+        if ((state.flags && state.flags[key]) !== value) return false;
+      }
+    }
+    return true;
+  }
+  function getSearchEventForLocation(state, locationId) {
+    const history = state.flags && Array.isArray(state.flags.eventHistory) ? state.flags.eventHistory : [];
+    for (const ev of Object.values(D.storyEvents || {})) {
+      if (ev.pool !== "search") continue;
+      if (ev.locations && !ev.locations.includes(locationId)) continue;
+      if (ev.once && history.includes(ev.id)) continue;
+      if (!checkStoryRequirements(state, ev.requires)) continue;
+      return ev;
+    }
+    return null;
+  }
+  function applyStoryEffects(state, effects, lines) {
+    effects = effects || {};
+    for (const [key, count] of Object.entries(effects.res || {})) {
+      const added = addRes(state, key, count);
+      const name = (D.resources[key] && D.resources[key].name) || key;
+      lines.push(`${name} +${added}`);
+      if (added < count) lines.push(`背包已满，${name}没能全部带回`);
+    }
+    for (const key of effects.clues || []) {
+      if (!state.clues) state.clues = {};
+      state.clues[key] = true;
+      const clue = D.clues && D.clues[key];
+      lines.push(`线索：${clue ? clue.name : key}`);
+    }
+    if (effects.flags) Object.assign(state.flags || (state.flags = {}), effects.flags);
+    if (effects.stress) {
+      const before = state.stress;
+      state.stress = clamp(state.stress + effects.stress, 0, 100);
+      if (state.stress !== before) lines.push(`压力 ${effects.stress > 0 ? "+" : "−"}${Math.abs(state.stress - before)}`);
+    }
+    if (effects.damage) {
+      applyDamage(state, effects.damage, effects.damageCause || "事件");
+      lines.push(`体力 −${effects.damage}`);
+      if (state.over) lines.push(`死因：${state.over.cause}`);
+    }
+    for (const line of effects.lines || []) lines.push(line);
+  }
+  function resolveStoryEvent(state, ev, choiceId) {
+    const choice = ev.choices.find(c => c.id === choiceId);
+    if (!choice) return failure("未知选项。", "无法处理");
+    const success = choice.chance === undefined || roll(state, choice.chance);
+    const effects = success ? (choice.effects || {}) : (choice.failEffects || {});
+    const lines = [];
+    applyStoryEffects(state, effects, lines);
+    const title = (success ? (choice.result && choice.result.title) : (choice.failResult && choice.failResult.title)) || ev.title;
+    const text = (success ? (choice.result && choice.result.text) : (choice.failResult && choice.failResult.text)) || choice.text || "";
+    const tone = (success ? (choice.result && choice.result.tone) : (choice.failResult && choice.failResult.tone)) || choice.tone || "neutral";
+    const icon = (success ? (choice.result && choice.result.icon) : (choice.failResult && choice.failResult.icon)) || "supply";
+    state.pendingEvent = null;
+    if (ev.once) {
+      if (!Array.isArray(state.flags.eventHistory)) state.flags.eventHistory = [];
+      if (!state.flags.eventHistory.includes(ev.id)) state.flags.eventHistory.push(ev.id);
+    }
+    state.stats.events += 1;
+    log(state, `事件「${ev.title}」：${text}`, tone === "bad" ? "bad" : "good");
+    return {
+      ok: true, title, text, lines: lines.filter(Boolean), tone, icon,
+      over: state.over || null, eventId: ev.id, choiceId
+    };
+  }
+  function getPendingEventView(state) {
+    const ev = getPendingEvent(state);
+    if (!ev) return null;
+    if (D.events[ev.id]) return null;
+    return {
+      id: ev.id, kicker: ev.kicker || "事件", title: ev.title, text: ev.text, image: ev.image,
+      choices: (ev.choices || []).map(c => ({
+        id: c.id, title: c.title, desc: c.desc || "", tone: c.tone || "safe",
+        preview: c.preview || "", risk: c.risk || "", available: true
+      }))
+    };
+  }
   function resolveEvent(state, choiceId) {
     const ev = getPendingEvent(state);
     if (!ev) return failure("现在没有需要处理的事件。", "没有事件");
     if (state.over) return failure("这局求生已经结束。", "无法处理");
     const choice = ev.choices.find(c => c.id === choiceId);
     if (!choice) return failure("未知选项。", "无法处理");
+    if (D.storyEvents && D.storyEvents[ev.id]) return resolveStoryEvent(state, ev, choiceId);
     let title, text, lines, tone, icon = "supply";
     const complete = () => {
       state.pendingEvent = null;
@@ -1902,6 +2341,15 @@
     getSmokedShelfLife,
     getApBonus,
     getDailyAp,
+    getGoalDay,
+    getT1Missing,
+    isT1Complete,
+    getPhaseInfo,
+    startAutomationPhase,
+    finishAutomationStage,
+    getTechRows,
+    researchTech,
+    getPendingEventView,
     doAction,
     beginNight,
     resolveNightRaid,

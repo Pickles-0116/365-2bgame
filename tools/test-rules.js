@@ -24,8 +24,9 @@ function cleanState(originId = "soldier") {
   s.season = "spring";
   s.fire = false; s.shelter = 0; s.smokeRack = false; s.traps = 0; s.tent = false; s.pelt = false;
   s.warehouse = false; s.fireStarter = false; s.rainCollector = false;
-  s.buildingLevels = { warehouse: 0, smokeRack: 0, rainCollector: 0, fireStarter: 0 };
-  s.res = { wood: 0, stone: 0, fiber: 0, herb: 0, water: 0, hide: 0, bandage: 0, antibiotic: 0 };
+  s.buildingLevels = { warehouse: 0, smokeRack: 0, rainCollector: 0, fireStarter: 0, autoNet: 0, garden: 0, autoCook: 0, researchBench: 0 };
+  s.res = { wood: 0, stone: 0, fiber: 0, herb: 0, water: 0, hide: 0, bandage: 0, antibiotic: 0, scrap: 0, seed: 0, clay: 0 };
+  s.tech = {}; s.clues = {};
   s.foods = []; s.nextFoodId = 1;
   s.hp = 100; s.maxHp = 100; s.stress = 0; s.protein = 50; s.fat = 50;
   s.status = { sickness: null, injury: null };
@@ -58,6 +59,18 @@ function findQuiet(st, fn, forbiddenTitles = ["海浪送来的物资", "春寒�
     if (res.ok && res.steps && !res.steps.some(step => forbiddenTitles.includes(step.title))) return { s, res };
   }
   throw new Error("no quiet RNG state found");
+}
+function makeT1State(originId = "soldier") {
+  const s = cleanState(originId);
+  s.buildingLevels.rainCollector = 2; s.rainCollector = true;
+  s.buildingLevels.autoNet = 1;
+  s.buildingLevels.garden = 1;
+  s.buildingLevels.smokeRack = 2; s.smokeRack = true;
+  s.buildingLevels.autoCook = 1;
+  s.buildingLevels.fireStarter = 2; s.fireStarter = true;
+  s.buildingLevels.warehouse = 2; s.warehouse = true;
+  s.fire = true;
+  return s;
 }
 
 // ------------------------------------------------------------------
@@ -95,6 +108,11 @@ test("v1 存档迁移：补齐新字段并锁定旧 14 天目标", () => {
   assert.deepEqual(migrated.clues, {});
   assert.equal(migrated.day, 9);
   assert.equal(migrated.season, "autumn");
+  assert.equal(migrated.res.scrap, 0);
+  assert.equal(migrated.res.seed, 0);
+  assert.equal(migrated.res.clay, 0);
+  assert.equal(migrated.buildingLevels.autoNet, 0);
+  assert.equal(migrated.buildingLevels.researchBench, 0);
   assert.equal(R.migrateSave({ ...old, version: 999 }), null);
   assert.equal(R.migrateSave(null), null);
 });
@@ -573,6 +591,139 @@ test("存档可序列化并保留随机数状态", () => {
   const copy = JSON.parse(JSON.stringify(s));
   assert.deepEqual(copy, s);
   assert.ok(Number.isInteger(copy.rngState));
+});
+test("T1 启动条件：必须第 15 天起且一阶设备齐全", () => {
+  const s = cleanState();
+  s.day = 15;
+  assert.equal(R.isT1Complete(s), false);
+  const started = R.startAutomationPhase(s);
+  assert.equal(started.ok, false);
+  const t = makeT1State();
+  t.goalDay = 30;
+  t.day = 14;
+  assert.equal(R.startAutomationPhase(t).ok, false);
+  t.day = 15;
+  assert.equal(R.isT1Complete(t), true);
+  const ok = R.startAutomationPhase(t);
+  assert.equal(ok.ok, true);
+  assert.equal(t.phase, "automation");
+  assert.equal(t.stage.days, 10);
+  assert.equal(t.stage.dailyAp, 3);
+  assert.equal(t.stage.totalAp, 30);
+  assert.equal(t.ap, 30);
+});
+test("阶段时钟：AP 用尽推进天数、截断最终阶段并结算目标日", () => {
+  const s = makeT1State();
+  s.goalDay = 30;
+  s.day = 15;
+  s.fire = true;
+  s.res.water = 5;
+  addFruit(s, 2);
+  const start = R.startAutomationPhase(s);
+  assert.equal(start.ok, true);
+  assert.equal(s.stage.startDay, 15);
+  assert.equal(s.stage.days, 10);
+  for (let i = 0; i < 30; i++) {
+    const r = R.doAction(s, "pickWood");
+    assert.equal(r.ok, true, `pick ${i}: ${r.text}`);
+    R.discardResource(s, "wood", 1);
+  }
+  assert.equal(s.ap, 0);
+  assert.equal(s.day, 25);
+  assert.equal(s.stage.spentAp, 30);
+  const finished = R.finishAutomationStage(s);
+  assert.equal(finished.ok, true);
+  assert.equal(s.phase, "automation");
+  assert.equal(s.stage.startDay, 25);
+  assert.equal(s.stage.days, 6);
+  assert.equal(s.ap, 18);
+  assert.ok(s.foods.some(f => f.kind === "fish"));
+  assert.ok(s.foods.some(f => f.label === "菜圃收成"));
+  for (let i = 0; i < 18; i++) {
+    const r = R.doAction(s, "pickWood");
+    assert.equal(r.ok, true, `final pick ${i}: ${r.text}`);
+    R.discardResource(s, "wood", 1);
+  }
+  assert.equal(s.day, 30);
+  assert.equal(s.stage.goalReached, true);
+  const end = R.finishAutomationStage(s);
+  assert.equal(end.ok, true);
+  assert.equal(s.over.type, "win");
+  assert.equal(s.over.day, 30);
+});
+test("自动化阶段锁定每日 AP，居所升级不立即补发 AP", () => {
+  const s = makeT1State();
+  s.goalDay = 50;
+  s.day = 15;
+  s.shelter = 2;
+  s.abilities.building = 1;
+  s.res.wood = 8; s.res.stone = 4; s.res.fiber = 3;
+  const start = R.startAutomationPhase(s);
+  assert.equal(start.ok, true);
+  assert.equal(s.stage.dailyAp, 4);
+  assert.equal(s.stage.totalAp, 40);
+  assert.equal(s.ap, 40);
+  const res = R.doAction(s, "craft", { recipeId: "shelter3" });
+  assert.equal(res.ok, true);
+  assert.equal(s.shelter, 3);
+  assert.equal(s.stage.dailyAp, 4);
+  assert.equal(s.ap, 39);
+  assert.equal(R.getDailyAp(s), 5);
+});
+test("启动期第 14 天结束后的黎明进入自动化阶段", () => {
+  const s = makeT1State();
+  s.day = 14; s.goalDay = 30; s.ap = 3; s.hp = s.maxHp; s.stress = 0;
+  s.res.water = 5;
+  s.foods = [{ id: 1, kind: "fruit", label: "野果", grade: "-", preserve: "fresh", count: 2, acquiredDay: 14, shelfLife: 4 }];
+  s.nextFoodId = 2;
+  s.flags = { wreckDone: true, guideSeen: true, eventHistory: [] };
+  const { s: after } = findQuiet(s, (x) => R.finishDay(x, 1));
+  assert.equal(after.phase, "automation");
+  assert.equal(after.day, 15);
+  assert.equal(after.ap, 30);
+  assert.equal(after.stage.startDay, 15);
+  assert.equal(after.stage.days, 10);
+});
+test("搜查信息触发故事事件、线索并写入事件历史", () => {
+  const s = cleanState();
+  const info = R.getActionInfo(s, "searchInfo");
+  assert.equal(info.enabled, true);
+  const res = R.doAction(s, "searchInfo");
+  assert.equal(res.ok, true);
+  assert.equal(s.pendingEvent, "s_camp_clay");
+  const view = R.getPendingEventView(s);
+  assert.ok(view && view.choices.length === 2);
+  assert.equal(R.doAction(s, "pickWood").ok, false);
+  const choice = R.resolveEvent(s, "dig");
+  assert.equal(choice.ok, true);
+  assert.equal(s.pendingEvent, null);
+  assert.equal(s.clues.clayVein, true);
+  assert.equal(s.res.clay, 2);
+  assert.ok(s.flags.eventHistory.includes("s_camp_clay"));
+  const fallback = R.doAction(s, "searchInfo");
+  assert.equal(fallback.ok, true);
+  assert.equal(s.pendingEvent, null);
+  assert.equal(s.res.clay, 3);
+});
+test("研究台与 T1 科技解锁自动设施配方", () => {
+  const s = cleanState();
+  s.buildingLevels.researchBench = 1;
+  s.clues.reefNet = true;
+  s.res.fiber = 12; s.res.wood = 20; s.res.stone = 10; s.res.seed = 3; s.res.clay = 3; s.res.scrap = 2;
+  s.abilities.building = 1;
+  const row = R.getRecipes(s).find(r => r.id === "autoNet");
+  assert.ok(row);
+  assert.equal(row.available, false);
+  const tech = R.getTechRows(s).find(t => t.id === "S1");
+  assert.equal(tech.available, true);
+  const research = R.researchTech(s, "S1");
+  assert.equal(research.ok, true);
+  assert.equal(s.tech.S1, true);
+  assert.equal(s.ap, 2);
+  assert.equal(R.getRecipes(s).find(r => r.id === "autoNet").available, true);
+  const built = R.doAction(s, "craft", { recipeId: "autoNet" });
+  assert.equal(built.ok, true);
+  assert.equal(R.getBuildingLevel(s, "autoNet"), 1);
 });
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

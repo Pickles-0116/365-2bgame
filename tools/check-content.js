@@ -62,8 +62,9 @@ function cleanState(originId = "soldier") {
   s.warehouse = false;
   s.fireStarter = false;
   s.rainCollector = false;
-  s.buildingLevels = { warehouse: 0, smokeRack: 0, rainCollector: 0, fireStarter: 0 };
-  s.res = { wood: 999, stone: 999, fiber: 999, herb: 999, water: 999, hide: 999, bandage: 999, antibiotic: 999 };
+  s.buildingLevels = { warehouse: 0, smokeRack: 0, rainCollector: 0, fireStarter: 0, autoNet: 0, garden: 0, autoCook: 0, researchBench: 0 };
+  s.res = { wood: 999, stone: 999, fiber: 999, herb: 999, water: 999, hide: 999, bandage: 999, antibiotic: 999, scrap: 999, seed: 999, clay: 999 };
+  s.tech = {}; s.clues = {};
   s.foods = [];
   s.nextFoodId = 1;
   s.hp = 100;
@@ -105,6 +106,7 @@ function recipeTargetReached(s, r) {
     case "rainCollector": return !!s.rainCollector;
     case "trap": return s.traps >= 1;
     case "upgrade": return R.getBuildingLevel(s, r.building) >= r.level;
+    case "building": return R.getBuildingLevel(s, r.building) >= (r.level || 1);
     case "tool": return R.hasTool(s, r.toolId);
     case "perk": return !!s[r.perk];
     default: return false;
@@ -131,7 +133,7 @@ function eventState() {
 // 1. 配方与设施闭环
 // ------------------------------------------------------------------
 const recipeIds = new Set();
-const recipeTargets = new Set(["shelter", "smokeRack", "trap", "warehouse", "fireStarter", "rainCollector", "upgrade", "tool", "perk"]);
+const recipeTargets = new Set(["shelter", "smokeRack", "trap", "warehouse", "fireStarter", "rainCollector", "upgrade", "building", "tool", "perk"]);
 const resourceKeys = new Set(Object.keys(D.resources));
 const skillKeys = new Set(Object.keys(D.abilities));
 const recipeGroups = new Set();
@@ -164,7 +166,10 @@ console.log(`INFO  配方 ${D.recipes.length} 个，配方分组：${[...recipeG
 check("配方图标文件完整", recipeIconMissing.length === 0, recipeIconMissing.join(","));
 
 for (const [id, b] of Object.entries(D.buildings)) {
-  const base = D.recipes.find(r => r.target === id && !r.building);
+  const base = D.recipes.find(r =>
+    (r.target === id && !r.building) ||
+    (r.target === "building" && r.building === id && (r.level || 1) === 1)
+  );
   check(`设施 ${id} 有 Lv1 基础配方`, !!base, id);
   for (let level = 2; level <= b.maxLevel; level++) {
     const up = D.recipes.find(r => r.target === "upgrade" && r.building === id && r.level === level);
@@ -182,6 +187,13 @@ for (const r of D.recipes.filter(r => r.target === "upgrade")) {
 // 所有配方在满足前置条件的情况下是否能真正制作成功
 for (const r of D.recipes) {
   const s = cleanState("soldier");
+  if (r.requiresTech) {
+    if (!s.tech) s.tech = {};
+    s.tech[r.requiresTech] = true;
+  }
+  if (r.requiresBuildings) {
+    for (const [id, level] of Object.entries(r.requiresBuildings)) setBuildingLevelForTest(s, id, level);
+  }
   if (r.target === "upgrade") setBuildingLevelForTest(s, r.building, r.level - 1);
   if (r.target === "tool") s.tools = {};
   if (r.target === "perk") s.tent = s.pelt = false;
@@ -275,6 +287,33 @@ for (const [key, ev] of Object.entries(D.events)) {
     check(`事件 ${key} 选项 ${c.id} 有标题`, !!c.title, c.id);
   }
 }
+for (const [key, ev] of Object.entries(D.storyEvents || {})) {
+  check(`故事事件 ${key} ID 一致`, ev.id === key, ev.id);
+  check(`故事事件 ${key} 有标题/文本/选项`, !!ev.title && !!ev.text && Array.isArray(ev.choices) && ev.choices.length > 0);
+  check(`故事事件 ${key} 图片存在`, assetExists(ev.image), ev.image);
+  if (ev.locations) {
+    check(`故事事件 ${key} 地点有效`, ev.locations.every(id => locationIds.has(id)), ev.locations.join(","));
+  }
+  const choiceIds = new Set();
+  for (const c of ev.choices || []) {
+    check(`故事事件 ${key} 选项 ID 唯一：${c.id}`, !choiceIds.has(c.id), c.id);
+    choiceIds.add(c.id);
+    check(`故事事件 ${key} 选项 ${c.id} 有标题`, !!c.title, c.id);
+    const effects = c.effects || {};
+    for (const resKey of Object.keys(effects.res || {})) {
+      check(`故事事件 ${key} 效果资源有效：${resKey}`, resourceKeys.has(resKey), resKey);
+    }
+    for (const clueKey of effects.clues || []) {
+      check(`故事事件 ${key} 效果线索有效：${clueKey}`, !!(D.clues && D.clues[clueKey]), clueKey);
+    }
+    const s = cleanState("soldier");
+    s.pendingEvent = key;
+    s.flags = { wreckDone: true, guideSeen: true, eventHistory: [] };
+    const res = R.resolveEvent(s, c.id);
+    check(`故事事件 ${key}/${c.id} 可结算`, !!res && res.ok, res && (res.text || res.title || "failed"));
+    check(`故事事件 ${key}/${c.id} 结算后关闭事件`, !s.pendingEvent);
+  }
+}
 for (const [key, ev] of Object.entries(D.events)) {
   for (const c of ev.choices) {
     const s = eventState();
@@ -321,6 +360,7 @@ const report = {
     locations: D.locations.length,
     actions: Object.keys(D.actions).length,
     events: Object.keys(D.events).length,
+    storyEvents: Object.keys(D.storyEvents || {}).length,
     fishSpecies: D.foods.fishSpecies.length,
     fishGrades: Object.keys(D.foods.fishGrades).length,
     beasts: D.beasts.length,

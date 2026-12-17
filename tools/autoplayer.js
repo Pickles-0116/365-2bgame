@@ -50,6 +50,11 @@ function bestFoodAction(state, R) {
 
 function decide(state, R, D) {
   if (state.over) return { type: "done" };
+  if (state.phase === "automation") {
+    if (state.ap <= 0) return { type: "endDay" };
+    // P1 开发模拟：自动化阶段用「搜查信息」消耗阶段 AP；规则测试/E2E 会验收更具体的操作。
+    return { type: "action", location: "camp", actionId: "searchInfo" };
+  }
   if (state.ap <= 0) return { type: "endDay" };
   const ap = state.ap;
   const origin = R.getOrigin(state);

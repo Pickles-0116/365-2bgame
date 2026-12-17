@@ -98,7 +98,63 @@
       fireStarter: {
         name: "生火装置", maxLevel: 2,
         levels: { 0: {}, 1: {}, 2: { freeFirewood: true } }
+      },
+      autoNet: {
+        name: "自动渔网", maxLevel: 1,
+        levels: { 0: { autoFish: 0 }, 1: { autoFish: 8 } }
+      },
+      garden: {
+        name: "菜圃", maxLevel: 1,
+        levels: { 0: { autoPlant: 0 }, 1: { autoPlant: 12 } }
+      },
+      autoCook: {
+        name: "自动炊事台", maxLevel: 1,
+        levels: { 0: { autoCooking: false }, 1: { autoCooking: true } }
+      },
+      researchBench: {
+        name: "研究台", maxLevel: 1,
+        levels: { 0: { research: false }, 1: { research: true } }
       }
+    },
+
+    // 一阶生存自动化（T1）的完成条件；产量从各设施等级数据读取。
+    automation: {
+      required: [
+        { building: "rainCollector", level: 2 },
+        { building: "autoNet", level: 1 },
+        { building: "garden", level: 1 },
+        { building: "autoCook", level: 1 },
+        { building: "fireStarter", level: 2 }
+      ]
+    },
+
+    // 研究节点（P1 先接入 T1 所需的三条科技；完整树在后续阶段补齐）。
+    tech: {
+      S1: {
+        id: "S1", branch: "生存", name: "定置渔网",
+        desc: "把线材编成定置渔网，让礁石滩自动留下渔获。",
+        requiresClues: ["reefNet"], cost: { fiber: 2 }, ap: 1,
+        effect: "解锁配方：自动渔网"
+      },
+      S2: {
+        id: "S2", branch: "生存", name: "潮谷农法",
+        desc: "辨认可食植物的生长习性，把野地变成稳定菜圃。",
+        requiresClues: ["wildSeed"], cost: { seed: 1 }, ap: 1,
+        effect: "解锁配方：菜圃"
+      },
+      S3: {
+        id: "S3", branch: "生存", name: "自动炊事",
+        desc: "用熏肉架和简单的灶台自动处理生食。",
+        requiresBuildings: { smokeRack: 2 }, cost: { stone: 2 }, ap: 1,
+        effect: "解锁配方：自动炊事台"
+      }
+    },
+
+    // 线索只在事件/搜查中发现；研究节点和事件条件都读取这些 key。
+    clues: {
+      reefNet: { name: "破渔网", desc: "退潮后挂在礁石上的旧渔网，能看出定置捕捞的办法。" },
+      wildSeed: { name: "海鸟衔来的种子", desc: "一种耐盐的野生种子，似乎是可栽培的植物。" },
+      clayVein: { name: "湿润的陶土脉", desc: "营地附近有适合烧制和垫底的湿泥。" }
     },
 
     tiers: { S: 0.95, A: 0.85, B: 0.70, C: 0.50, D: 0.30 },
@@ -202,9 +258,12 @@
       water: { name: "淡水", icon: "water" },
       hide: { name: "兽皮", icon: "hide" },
       bandage: { name: "绷带", icon: "bandage" },
-      antibiotic: { name: "抗生素", icon: "medicine" }
+      antibiotic: { name: "抗生素", icon: "medicine" },
+      scrap: { name: "金属零件", icon: "scrap" },
+      seed: { name: "种子", icon: "seed" },
+      clay: { name: "陶土", icon: "clay" }
     },
-    resourceOrder: ["wood", "stone", "fiber", "herb", "water", "hide", "bandage", "antibiotic"],
+    resourceOrder: ["wood", "stone", "fiber", "herb", "water", "hide", "bandage", "antibiotic", "scrap", "seed", "clay"],
 
     materialSources: [
       { name: "木材", icon: "wood", sources: "营地「拾浮木」+1，或直接点击场景里的浮木堆；丛林「砍柴」+2（石斧 +3）；夜里的海漂物资" },
@@ -215,7 +274,10 @@
       { name: "淡水", icon: "water", sources: "营地「煮水」需有火：必得 2 份，概率额外 +1；淡水包开局 +3" },
       { name: "肉 / 鱼", icon: "meat", sources: "丛林「狩猎」、礁石滩「钓鱼」（需鱼竿，鱼分白条/鲤鱼/草鱼/鲈鱼/石斑鱼与 C/B/A/S 品质）；陷阱夜里捕获；有火时晚餐自动烤熟" },
       { name: "兽皮", icon: "hide", sources: "狩猎后剥皮（石刀必定成功）；陷阱捕获" },
-      { name: "绷带 / 抗生素", icon: "bandage", sources: "生存保障类工具开局携带；旧船事件" }
+      { name: "绷带 / 抗生素", icon: "bandage", sources: "生存保障类工具开局携带；旧船事件" },
+      { name: "金属零件", icon: "scrap", sources: "礁石滩「逛逛」的旧零件；自动炊事台等设施" },
+      { name: "种子", icon: "seed", sources: "丛林「逛逛」的种子；菜圃和研究" },
+      { name: "陶土", icon: "clay", sources: "营地「搜查信息」的湿泥；菜圃和自动炊事台" }
     ],
 
     itemUses: [
@@ -226,7 +288,10 @@
       { name: "绷带", icon: "bandage", uses: "负伤时包扎治愈；没有负伤但体力未满时可应急包扎（+12 体力）" },
       { name: "抗生素", icon: "medicine", uses: "生病时服用立即治愈；部分随机事件可用来预防发热" },
       { name: "草药", icon: "herb", uses: "外敷治负伤；2 份煎服治疾病（医生必定成功）；部分随机事件可用" },
-      { name: "淡水", icon: "water", uses: "每晚必饮 1 份；生火后可煮水补充，也可用于部分草药事件" }
+      { name: "淡水", icon: "water", uses: "每晚必饮 1 份；生火后可煮水补充，也可用于部分草药事件" },
+      { name: "金属零件", icon: "scrap", uses: "自动炊事台、科技与后续设施/装备的维修和制作" },
+      { name: "种子", icon: "seed", uses: "菜圃、研究（潮谷农法）和后续耐寒种/药圃" },
+      { name: "陶土", icon: "clay", uses: "菜圃、自动炊事台和后续净水/药圃/容器" }
     ],
 
     foods: {
@@ -319,6 +384,27 @@
         effect: "每天入夜后自动收集 1 份淡水（背包需有空位）", once: true
       },
       {
+        id: "researchBench", name: "搭建研究台", icon: "craft", group: "营地", target: "building", building: "researchBench", level: 1,
+        cost: { wood: 4, stone: 3, fiber: 2 }, skill: "building",
+        effect: "解锁「工程」面板的科技研究", once: true
+      },
+      {
+        id: "autoNet", name: "搭建自动渔网", icon: "fish", group: "营地", target: "building", building: "autoNet", level: 1,
+        cost: { wood: 5, fiber: 6, stone: 2 }, skill: "building", requiresTech: "S1",
+        effect: "每 10 天自动获得约 8 份鱼；不计入手工钓鱼次数", once: true
+      },
+      {
+        id: "garden", name: "开辟菜圃", icon: "fruit", group: "营地", target: "building", building: "garden", level: 1,
+        cost: { wood: 4, seed: 3, clay: 2 }, skill: "building", requiresTech: "S2",
+        effect: "每 10 天自动获得约 12 份植物性食物", once: true
+      },
+      {
+        id: "autoCook", name: "搭建自动炊事台", icon: "smoke", group: "营地", target: "building", building: "autoCook", level: 1,
+        cost: { stone: 6, clay: 4, scrap: 2 }, skill: "building", requiresTech: "S3",
+        requiresBuildings: { smokeRack: 2 },
+        effect: "自动把生肉/生鱼加工成熟食/熏食，不消耗 AP", once: true
+      },
+      {
         id: "shelter2", name: "扩建居所 Lv2", icon: "shelter", group: "营地", target: "upgrade", building: "shelter", level: 2,
         cost: { wood: 5, stone: 2, fiber: 2 }, skill: "building",
         effect: "每日行动点 3 → 4；夜袭伤害 18 → 10"
@@ -387,10 +473,14 @@
 
     locations: [
       {
-        id: "camp", name: "营地", subtitle: "背风的沙滩", tabHint: "生火 · 煮水 · 拾柴 · 建造",
+        id: "camp", name: "营地", subtitle: "背风的沙滩", tabHint: "生火 · 煮水 · 拾柴 · 建造 · 搜查",
         scene: "assets/art/scenes/camp.webp",
-        desc: "火种与居所所在的地方。生火、煮水、建造与休整都在这里；浮木堆可以直接点击拾柴（+1 木材），去丛林砍柴更快（+2）。",
-        actions: ["lightFire", "boil", "pickWood", "craft", "smoke", "rest", "treat"],
+        desc: "火种与居所所在的地方。生火、煮水、建造与休整都在这里；浮木堆可以直接点击拾柴（+1 木材）。搜查信息能找到陶土与旧时代留下的线索。",
+        actions: ["lightFire", "boil", "pickWood", "craft", "smoke", "rest", "treat", "searchInfo"],
+        search: {
+          action: "searchInfo",
+          fallback: { res: { clay: 1 }, text: "你在营地边的湿泥里挖到 1 份陶土。" }
+        },
         hotspots: [
           { id: "hotspot-pickwood", type: "action", action: "pickWood", label: "拾浮木 +1", icon: "wood", x: 15, y: 69.5, pulse: true },
           { id: "hotspot-fire", type: "fire", icon: "fire", x: 54.2, y: 60.5 },
@@ -398,10 +488,14 @@
         ]
       },
       {
-        id: "jungle", name: "丛林", subtitle: "潮湿的密林", tabHint: "砍柴 · 采摘 · 采药 · 狩猎",
+        id: "jungle", name: "丛林", subtitle: "潮湿的密林", tabHint: "砍柴 · 采摘 · 采药 · 狩猎 · 逛逛",
         scene: "assets/art/scenes/jungle.webp",
-        desc: "果实、草药、木柴与线材的来源，也藏着危险的野兽。竹木与倒木可以砍伐（木材 +2）；想专门找药可以点「采草药」。",
-        actions: ["gather", "gatherHerb", "chop", "fiber", "hunt"],
+        desc: "果实、草药、木柴与线材的来源，也藏着危险的野兽。竹木与倒木可以砍伐（木材 +2）；逛逛能找到种子与脚印。",
+        actions: ["gather", "gatherHerb", "chop", "fiber", "hunt", "wander"],
+        search: {
+          action: "wander",
+          fallback: { res: { seed: 1 }, text: "你在落叶和鸟粪之间找到 1 份种子。" }
+        },
         hotspots: [
           { id: "hotspot-chop", type: "action", action: "chop", label: "砍柴 +2", icon: "wood", x: 19, y: 34, pulse: true },
           { id: "hotspot-gather", type: "action", action: "gather", label: "采摘野果", icon: "fruit", x: 50, y: 63 },
@@ -410,10 +504,14 @@
         ]
       },
       {
-        id: "reef", name: "礁石滩", subtitle: "退潮后的岩岸", tabHint: "钓鱼 · 采石",
+        id: "reef", name: "礁石滩", subtitle: "退潮后的岩岸", tabHint: "钓鱼 · 采石 · 逛逛",
         scene: "assets/art/scenes/reef.webp",
-        desc: "海鱼在浅水里游动，石块散落在岸边。需要鱼竿才能钓鱼；采石可直接获得石材 +1。",
-        actions: ["fish", "mine"],
+        desc: "海鱼在浅水里游动，石块散落在岸边。需要鱼竿才能钓鱼；采石可获得石材 +1；逛逛会捡到旧零件和海的痕迹。",
+        actions: ["fish", "mine", "wander"],
+        search: {
+          action: "wander",
+          fallback: { res: { scrap: 1 }, text: "你在礁石缝里找到 1 枚旧金属零件。" }
+        },
         hotspots: [
           { id: "hotspot-fish", type: "action", action: "fish", label: "钓鱼", icon: "fish", x: 43, y: 52 },
           { id: "hotspot-mine", type: "action", action: "mine", label: "采石 +1", icon: "stone", x: 80, y: 65 }
@@ -435,7 +533,9 @@
       fiber: { id: "fiber", name: "剥藤", icon: "fiber", desc: "收集线材 +1。" },
       hunt: { id: "hunt", name: "狩猎", icon: "paw", desc: "需要武器。选择今日遇见的猎物，胜率不足 55% 时无法出手。" },
       fish: { id: "fish", name: "钓鱼", icon: "fish", desc: "需要鱼竿。成功获得一尾随机的鱼（白条/鲤鱼/草鱼/鲈鱼/石斑鱼）；鱼种与 C/B/A/S 品质会影响鱼肉份数和每份营养。" },
-      mine: { id: "mine", name: "采石", icon: "stone", desc: "收集石材 +1。" }
+      mine: { id: "mine", name: "采石", icon: "stone", desc: "收集石材 +1。" },
+      searchInfo: { id: "searchInfo", name: "搜查信息", icon: "map", desc: "在营地内外搜查线索：优先触发当地故事，否则找到少量陶土。" },
+      wander: { id: "wander", name: "逛逛", icon: "paw", desc: "在附近逛逛：优先触发当地故事，否则找到少量本地资源。" }
     },
 
     events: {
@@ -567,6 +667,77 @@
             desc: "凭草木识别判断是否有毒。",
             risk: "30%：生病 4 天，压力 +5",
             preview: "成功：野果 +2"
+          }
+        ]
+      }
+    },
+
+    // 通用故事事件（P1 先接三条搜查线，后续阶段扩充到完整事件库）。
+    // 事件效果由 rules.js 的通用效果解释器执行；旧 events 仍供当前切片使用。
+    storyEvents: {
+      s_camp_clay: {
+        id: "s_camp_clay", pool: "search", locations: ["camp"], once: true,
+        kicker: "营地 · 搜查信息", title: "湿泥下的陶土",
+        image: "assets/art/scenes/camp.webp",
+        text: "营地边的低洼处有一层发暗的湿泥，手指捻开时细腻得不像普通沙土。也许能派上用场。",
+        choices: [
+          {
+            id: "dig", title: "挖开湿泥", tone: "safe",
+            desc: "沿着湿泥层往下挖，把能用的陶土带回营地。",
+            preview: "陶土 +2 · 线索「湿润的陶土脉」",
+            effects: { res: { clay: 2 }, clues: ["clayVein"] },
+            text: "你挖出一小堆湿润的陶土。这里的土层很厚，以后还能再来取。"
+          },
+          {
+            id: "mark", title: "只记下位置", tone: "safe",
+            desc: "先不动手，记住这处陶土脉的位置。",
+            preview: "线索「湿润的陶土脉」",
+            effects: { clues: ["clayVein"] },
+            text: "你在营地边做了个记号，记住了这处湿泥的位置。"
+          }
+        ]
+      },
+      s_jungle_seed: {
+        id: "s_jungle_seed", pool: "search", locations: ["jungle"], once: true,
+        kicker: "丛林 · 逛逛", title: "海鸟衔来的种子",
+        image: "assets/art/scenes/jungle.webp",
+        text: "一截倒木的裂缝里长出几株没见过的嫩芽，旁边散落着被海鸟啄开的硬壳。",
+        choices: [
+          {
+            id: "collect", title: "收集种子和嫩芽", tone: "safe",
+            desc: "把能辨认的种子和嫩芽小心收好。",
+            preview: "种子 +2 · 线索「海鸟衔来的种子」",
+            effects: { res: { seed: 2 }, clues: ["wildSeed"] },
+            text: "这些种子外壳坚硬、耐盐，看起来可以被种活。"
+          },
+          {
+            id: "observe", title: "先观察生长环境", tone: "safe",
+            desc: "记下它们生长的位置和土壤，以后再采集。",
+            preview: "线索「海鸟衔来的种子」",
+            effects: { clues: ["wildSeed"] },
+            text: "你记下了嫩芽周围的土壤和光照。以后可以照着这个条件开一块地。"
+          }
+        ]
+      },
+      s_reef_net: {
+        id: "s_reef_net", pool: "search", locations: ["reef"], once: true,
+        kicker: "礁石滩 · 逛逛", title: "礁石间的破渔网",
+        image: "assets/art/scenes/reef.webp",
+        text: "退潮后的礁石缝里卡着一块破渔网，网绳被海水泡得发白，但结仍很结实。",
+        choices: [
+          {
+            id: "salvage", title: "拆下还能用的网绳", tone: "safe",
+            desc: "把破网拆开，带走能用的线材和网结。",
+            preview: "线材 +1 · 线索「破渔网」",
+            effects: { res: { fiber: 1 }, clues: ["reefNet"] },
+            text: "你把还能用的网结拆下来，也看明白了它原本是怎么固定在礁石间的。"
+          },
+          {
+            id: "study", title: "研究它的固定方法", tone: "safe",
+            desc: "不急着拆，先研究潮水如何把鱼留在网里。",
+            preview: "线索「破渔网」",
+            effects: { clues: ["reefNet"] },
+            text: "你记下了网的角度、固定点和潮流方向。只要材料够，可以照着做一张新的。"
           }
         ]
       }

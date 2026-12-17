@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-17T10:08:22.747Z",
+  "date": "2026-12-17T10:57:12.004Z",
   "url": "http://127.0.0.1:4173/",
   "viewport": "1440x900 & 1280x720",
   "checks": [
@@ -81,7 +81,7 @@
     {
       "name": "开局体力为上限",
       "pass": true,
-      "detail": "100/100"
+      "detail": "120/120"
     },
     {
       "name": "确认抽签后写入本地自动存档",
@@ -314,7 +314,7 @@
       "detail": ""
     },
     {
-      "name": "建造/制作弹层提供营地/装备/工具三个子标签",
+      "name": "建造/制作弹层提供营地/装备/工具/出身四个子标签",
       "pass": true,
       "detail": ""
     },
@@ -371,7 +371,7 @@
     {
       "name": "1280×720 下行动区完整可见",
       "pass": true,
-      "detail": "tray.bottom=695, vh=720"
+      "detail": "tray.bottom=705, vh=720"
     },
     {
       "name": "1280×720 下场景保持画面比例",
@@ -504,6 +504,61 @@
       "detail": "{\"nightRaids\":1,\"foods\":1}"
     },
     {
+      "name": "搜查信息触发故事事件弹层",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "故事事件进入待处理状态",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "故事事件结算线索与资源",
+      "pass": true,
+      "detail": "{\"clue\":{\"clayVein\":true},\"clay\":2,\"ap\":2}"
+    },
+    {
+      "name": "无新故事时搜查给出少量陶土",
+      "pass": true,
+      "detail": "{\"clay\":3,\"pendingEvent\":null}"
+    },
+    {
+      "name": "工程面板显示研究台门槛",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "研究台可用后科技节点可研究",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "研究消耗 AP 与材料并解锁科技",
+      "pass": true,
+      "detail": "{\"tech\":{\"S1\":true},\"ap\":1,\"fiber\":6}"
+    },
+    {
+      "name": "科技解锁自动渔网配方",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "阶段用尽后进入下一阶段",
+      "pass": true,
+      "detail": "{\"day\":25,\"ap\":18,\"stage\":{\"index\":1,\"startDay\":25,\"days\":6,\"dailyAp\":3,\"totalAp\":18,\"spentAp\":0,\"goalReached\":false}}"
+    },
+    {
+      "name": "阶段结算弹层显示自动设施结果",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "阶段推进后 HUD 显示自动化阶段与 AP 池",
+      "pass": true,
+      "detail": "第 2 阶段 · 第 1/6 天 · AP 18/18"
+    },
+    {
       "name": "浏览器控制台 / 运行时无错误",
       "pass": true,
       "detail": ""
@@ -538,7 +593,10 @@
       "water": 4,
       "hide": 0,
       "bandage": 0,
-      "antibiotic": 0
+      "antibiotic": 0,
+      "scrap": 0,
+      "seed": 0,
+      "clay": 0
     },
     "stats": {
       "actions": 42,

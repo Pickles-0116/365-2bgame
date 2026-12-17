@@ -30,8 +30,10 @@
     prevRes: null,
     hintOverride: null,
     raid: null,
+    stageReport: null,
     bagScroll: 0,
     craftTab: "营地",
+    engTab: "科技",
     roulette: null
   };
 
@@ -74,6 +76,14 @@
   }
   function fmtHp() {
     return `${Math.max(0, Math.round(S.hp))} / ${S.maxHp}`;
+  }
+  function apPoolText() {
+    const info = R.getPhaseInfo(S);
+    if (info.phase === "automation" && info.stage) return `${S.ap} / ${info.stage.totalAp}`;
+    return `${S.ap} / ${R.getDailyAp(S)}`;
+  }
+  function isAutomation() {
+    return !!S && S.phase === "automation" && !!S.stage;
   }
   function toolDisplayList() {
     const out = [];
@@ -488,7 +498,7 @@
   function renderHeader() {
     const goalDay = Math.max(1, Number(S.goalDay) || D.meta.sliceDays || 14);
     const isSliceGoal = goalDay === (D.meta.sliceDays || 14);
-    const progress = clampNum((S.day - 1) / (goalDay - 1), 0, 1);
+    const info = R.getPhaseInfo(S);
     // 圆环显示当前是第几天（第 1 天就有一小段进度，目标日填满）
     const ringProgress = S.over && S.over.type === "win" ? 1 : clampNum(S.day / goalDay, 0.06, 1);
     $("#day-ring").style.setProperty("--p", `${(ringProgress * 360).toFixed(1)}deg`);
@@ -499,9 +509,23 @@
     seasonPill.textContent = season.name;
     seasonPill.dataset.season = season.id;
     seasonPill.title = season.desc;
-    $("#day-sub").textContent = S.day >= goalDay
-      ? (isSliceGoal ? `第 ${goalDay} 天 · 撑过去就能等到船` : `第 ${goalDay} 天 · 当前目标日`)
-      : `距${isSliceGoal ? "切片" : "目标"}结束还有 ${goalDay - S.day} 天`;
+    const phasePill = $("#phase-pill");
+    if (phasePill) {
+      phasePill.textContent = info.phase === "automation" ? "自动化" : "启动期";
+      phasePill.classList.toggle("is-auto", info.phase === "automation");
+      phasePill.title = info.phase === "automation"
+        ? "一阶生存自动化：按阶段消耗行动点，基础水、食、火、炊事由设备接管"
+        : "前 14 天建立营地；一阶生存设备齐全后在第 15 天起进入自动化";
+    }
+    if (info.phase === "automation" && info.stage) {
+      const stageDay = clampNum(S.day - info.stage.startDay + 1, 1, info.stage.days);
+      $("#day-sub").textContent = `第 ${info.stage.index + 1} 阶段 · 第 ${stageDay}/${info.stage.days} 天 · AP ${S.ap}/${info.stage.totalAp}`;
+    } else {
+      const base = S.day >= goalDay
+        ? (isSliceGoal ? `第 ${goalDay} 天 · 撑过去就能等到船` : `第 ${goalDay} 天 · 当前目标日`)
+        : `距${isSliceGoal ? "切片" : "目标"}结束还有 ${goalDay - S.day} 天`;
+      $("#day-sub").textContent = `${base} · AP ${S.ap}/${R.getDailyAp(S)}`;
+    }
     const goalLabel = $("#day-goal-label");
     if (goalLabel) goalLabel.textContent = `第 ${goalDay} 天`;
     $("#day-progress-fill").style.width = `${(S.day / goalDay * 100).toFixed(1)}%`;
@@ -557,6 +581,24 @@
   }
 
   function renderTonight() {
+    const title = $("#tonight-panel-title");
+    const note = $("#tonight-panel-note");
+    if (isAutomation()) {
+      const info = R.getPhaseInfo(S);
+      if (title) title.textContent = "自动化阶段";
+      if (note) note.textContent = "一阶设备接管生存";
+      const rows = [];
+      if (info.stage) {
+        rows.push(`<li class="is-good">${icon("check")}<span><b>阶段进度</b>：第 ${info.stage.index + 1} 阶段，还剩 ${info.stage.daysRemaining}/${info.stage.days} 天。</span></li>`);
+        rows.push(`<li class="${S.ap > 0 ? "is-good" : "is-warn"}">${icon("sleep")}<span><b>行动点</b>：${S.ap}/${info.stage.totalAp}；用完后会自动结算阶段。</span></li>`);
+      }
+      rows.push(`<li class="is-neutral">${icon("fire")}<span><b>自动保障</b>：集雨器、自动渔网、菜圃、自动炊事台、生火装置接管基础水、食、火、炊事，不再安排晚餐。</span></li>`);
+      rows.push(`<li class="is-neutral">${icon("map")}<span><b>行动建议</b>：用阶段 AP 搜寻线索、研究科技或制作设施；用完 AP 就进入下一阶段。</span></li>`);
+      $("#tonight-list").innerHTML = rows.join("");
+      return;
+    }
+    if (title) title.textContent = "今晚提醒";
+    if (note) note.textContent = "入夜前看一眼";
     const rows = [];
     const water = S.res.water || 0;
     rows.push(water > 0
@@ -716,9 +758,21 @@
         </button>`;
     }).join("");
     const endBtn = $("#btn-end-day");
-    endBtn.disabled = !!S.over;
-    endBtn.classList.toggle("is-pulse", S.ap <= 0 && !S.over);
-    $("#end-day-label").textContent = S.ap <= 0 && !S.over ? "结束今日 · 安排晚餐" : "结束今日";
+    if (isAutomation()) {
+      if (S.ap <= 0) {
+        endBtn.disabled = !!S.over || !!S.pendingEvent;
+        endBtn.classList.toggle("is-pulse", !S.over && !S.pendingEvent);
+        $("#end-day-label").textContent = "结算阶段";
+      } else {
+        endBtn.disabled = true;
+        endBtn.classList.remove("is-pulse");
+        $("#end-day-label").textContent = `阶段剩余 ${S.ap} AP`;
+      }
+    } else {
+      endBtn.disabled = !!S.over;
+      endBtn.classList.toggle("is-pulse", S.ap <= 0 && !S.over);
+      $("#end-day-label").textContent = S.ap <= 0 && !S.over ? "结束今日 · 安排晚餐" : "结束今日";
+    }
   }
 
   function renderInventory() {
@@ -776,6 +830,11 @@
   function defaultHint() {
     if (!S) return "";
     if (S.over) return "这局求生已经结束。";
+    if (S.pendingEvent) return "先处理当前事件，再继续安排行动。";
+    if (isAutomation()) {
+      if (S.ap <= 0) return "阶段行动点已经用尽：马上结算这一阶段。";
+      return "自动化阶段：基础水、食、火、炊事由设备接管；用 AP 搜寻、研究或制作，用完后自动结算。";
+    }
     if (S.ap <= 0) return "行动点已经用尽：点击「结束今日」，选择晚餐后入夜。";
     const warnings = R.getTonightWarnings(S);
     if (warnings.length) {
@@ -815,6 +874,83 @@
     renderAll();
   }
 
+  function showStageReportModal() {
+    if (!ui.stageReport || !S) return;
+    const report = ui.stageReport;
+    const stage = report.stage;
+    const next = report.nextStage;
+    const range = stage.days <= 1
+      ? `第 ${stage.startDay} 天`
+      : `第 ${stage.startDay}–${stage.startDay + stage.days - 1} 天`;
+    const stepsHtml = (report.steps || []).map((step, i) => `
+      <div class="night-step ${esc(step.tone || "neutral")}" style="animation-delay:${Math.min(i * 35, 350)}ms">
+        <span class="step-icon">${icon(step.icon)}</span>
+        <div>
+          <strong>${esc(step.title)}</strong>
+          <p>${esc(step.text)}</p>
+          ${step.lines && step.lines.length ? `<div class="step-lines">${step.lines.map(l => `<span>${esc(l)}</span>`).join("")}</div>` : ""}
+        </div>
+      </div>`).join("");
+    const summary = next
+      ? `<span>下一阶段：第 ${next.startDay} 天起 · ${next.days} 天 · AP ${next.totalAp}</span>`
+      : `<span>第 ${S.goalDay} 天</span>`;
+    openModal(`
+      <section class="modal settlement-modal stage-report-modal" role="dialog" aria-modal="true" aria-label="自动化阶段结算">
+        <header class="modal-head">
+          <p class="eyebrow">自动化第 ${stage.index + 1} 阶段 · ${esc(range)}</p>
+          <h2>阶段结算</h2>
+          <p class="modal-lead">一阶设备接管了这些天的水、食物、火和炊事；下面是你这一阶段的结果。</p>
+        </header>
+        <div class="modal-body">
+          <div class="night-steps">${stepsHtml || `<div class="empty-note">这段日子平静地过去了。</div>`}</div>
+          <div class="night-summary">${summary}</div>
+        </div>
+        <footer class="modal-foot">
+          <span class="foot-note">${icon("check")} 进度已自动保存</span>
+          <button class="btn btn-primary" data-cmd="confirm-stage">${next ? "进入下一阶段" : "继续"} →</button>
+        </footer>
+      </section>`, { type: "stage", dismissible: false });
+  }
+
+  function maybeFinishAutomationStage() {
+    if (!S || S.over || !isAutomation() || S.pendingEvent || S.ap > 0) return false;
+    if (ui.modal && ui.modal.type === "stage") return false;
+    const res = R.finishAutomationStage(S);
+    if (!res.ok) {
+      showToast(res.text || "阶段结算失败。", "bad");
+      return false;
+    }
+    commitGame();
+    if (S.over) {
+      hideOutcome();
+      showEnd();
+      return true;
+    }
+    ui.stageReport = res;
+    hideOutcome();
+    showStageReportModal();
+    return true;
+  }
+
+  function confirmStage() {
+    if (!ui.stageReport) return;
+    ui.stageReport = null;
+    closeModal();
+    hideOutcome();
+    renderAll();
+  }
+
+  function finishAutomationFromButton() {
+    if (!S || S.over) return;
+    if (!isAutomation()) { openMealModal(); return; }
+    if (S.pendingEvent) { showEvent(); return; }
+    if (S.ap > 0) {
+      showToast("阶段行动点还没有用完。", "neutral");
+      return;
+    }
+    maybeFinishAutomationStage();
+  }
+
   function handleOutcome(res) {
     if (!res) return;
     if (!res.ok) {
@@ -827,6 +963,8 @@
       showEnd();
     } else {
       showOutcome(res);
+      if (S.pendingEvent) showEvent();
+      else maybeFinishAutomationStage();
     }
   }
 
@@ -923,7 +1061,7 @@
 
   function showCraftModal() {
     const rows = R.getRecipes(S);
-    const groups = ["营地", "装备", "工具"];
+    const groups = ["营地", "装备", "工具", "出身"];
     const active = groups.includes(ui.craftTab) ? ui.craftTab : "营地";
     ui.craftTab = active;
     const counts = Object.fromEntries(groups.map(group => [group, rows.filter(r => r.group === group).length]));
@@ -972,13 +1110,91 @@
             <p class="gather-note">离开制作面板不会消耗行动点。营地的浮木堆也可以直接点击拾取（+1 木材）。</p>
           </div>
           <div class="craft-group-title">${esc(active)} · ${list.length} 项</div>
-          <div class="recipe-list">${cards || `<div class="empty-note">这个分类暂时没有配方。</div>`}</div>
+          <div class="recipe-list">${cards || `<div class="empty-note">${active === "出身" ? "本局出身暂时没有专属配方；后续版本会在这里显示专属工具与据点建筑。" : "这个分类暂时没有配方。"}</div>`}</div>
         </div>
         <footer class="modal-foot">
-          <span class="foot-note">当前行动点：${S.ap} / ${R.getDailyAp(S)}</span>
+          <span class="foot-note">当前行动点：${apPoolText()}</span>
           <button class="btn btn-ghost btn-small" data-cmd="close-modal">收起</button>
         </footer>
       </section>`, { type: "craft", dismissible: true });
+  }
+
+  function showEngineeringModal(tab) {
+    if (!S || S.over) return;
+    tab = tab === "项目" ? "项目" : "科技";
+    ui.engTab = tab;
+    const info = R.getPhaseInfo(S);
+    const hasBench = R.getBuildingLevel(S, "researchBench") >= 1;
+    const tabs = ["科技", "项目"].map(name => `
+      <button class="craft-tab ${name === tab ? "is-active" : ""}" data-cmd="engineering-tab" data-arg="${name}">${name}</button>`).join("");
+    let body = "";
+    if (tab === "科技") {
+      const t1Note = info.phase === "automation"
+        ? "当前已在一阶生存自动化阶段；基础生存不再需要手动安排。"
+        : (info.t1Missing.length
+          ? `一阶生存条件还差：${info.t1Missing.map(x => `${esc(x.name)} Lv${x.level}（当前 Lv${x.current}）`).join("、")}。条件齐全后，第 15 天起的下一个黎明进入自动化。`
+          : "一阶生存条件已经齐全；第 15 天起的下一个黎明会自动进入自动化。");
+      const rows = R.getTechRows(S).map(row => {
+        const costs = row.costItems.map(c => `<span class="cost-chip ${c.ok ? "" : "lack"}">${icon(c.icon)}${esc(c.name)} ${c.have}/${c.need}</span>`).join("");
+        const canResearch = row.available && S.ap > 0;
+        const label = row.researched ? "已完成" : `研究 · ${row.apCost} AP`;
+        return `
+          <div class="recipe-card ${row.available ? "" : "is-disabled"}">
+            <span class="recipe-icon">${icon("craft")}</span>
+            <div class="recipe-main">
+              <h4>${esc(row.name)} <span class="tag">${esc(row.branch || "生存")}</span></h4>
+              <p class="recipe-effect">${esc(row.desc)}</p>
+              <div class="cost-row">${costs}</div>
+              <p class="recipe-effect">效果：${esc(row.effect)}</p>
+            </div>
+            <div class="recipe-side">
+              ${row.reason ? `<span class="recipe-reason">${esc(row.reason)}</span>` : ""}
+              <button class="btn btn-primary btn-small" data-cmd="research-tech" data-arg="${row.id}" ${canResearch ? "" : "disabled"}>${esc(label)}</button>
+            </div>
+          </div>`;
+      }).join("");
+      body = `
+        <div class="gather-box">
+          <div class="gather-title">${icon("star")}一阶生存自动化</div>
+          <p class="gather-note">${t1Note}</p>
+        </div>
+        ${!hasBench ? `<div class="callout"><span>先在「建造 / 制作」里搭建研究台，才能开始研究。研究台需要 木材 4、石材 3、线材 2。</span></div>` : ""}
+        <div class="craft-group-title">科技 · ${R.getTechRows(S).length} 项</div>
+        <div class="recipe-list">${rows || `<div class="empty-note">暂时没有可研究的科技。</div>`}</div>`;
+    } else {
+      body = `
+        <div class="gather-box">
+          <div class="gather-title">${icon("map")}项目板</div>
+          <p class="gather-note">项目板与归潮航线将在后续阶段接入。当前阶段先通过科技和一阶设施建立自动化营地。</p>
+        </div>
+        <div class="empty-note">项目面板暂未开放。</div>`;
+    }
+    openModal(`
+      <section class="modal engineering-modal" role="dialog" aria-modal="true" aria-label="工程与科技">
+        ${modalX()}
+        <header class="modal-head">
+          <p class="eyebrow">营地 · 工程</p>
+          <h2>研究和营造</h2>
+          <p class="modal-lead">研究需要先搭好研究台。每项研究会消耗行动点和材料；研究完成会解锁对应设施配方。</p>
+        </header>
+        <div class="craft-tabs" role="tablist" aria-label="工程分类">${tabs}</div>
+        <div class="modal-body">${body}</div>
+        <footer class="modal-foot">
+          <span class="foot-note">当前行动点：${apPoolText()}</span>
+          <button class="btn btn-ghost btn-small" data-cmd="close-modal">收起</button>
+        </footer>
+      </section>`, { type: "engineering", dismissible: true });
+  }
+
+  function onResearchTech(techId) {
+    const res = R.researchTech(S, techId);
+    if (!res.ok) {
+      showToast(res.text || "暂时无法研究。", "bad");
+      return;
+    }
+    closeModal();
+    hideOutcome();
+    handleOutcome(res);
   }
 
   function showHuntModal() {
@@ -1028,7 +1244,7 @@
           <p class="hunt-foot-note">${icon("warning")} 狩猎成功获得的生肉只能保存 2 天；有火时可以烤熟再吃，有熏肉架时可以熏制保存 6 天。</p>
         </div>
         <footer class="modal-foot">
-          <span class="foot-note">当前行动点：${S.ap} / ${R.getDailyAp(S)}</span>
+          <span class="foot-note">当前行动点：${apPoolText()}</span>
           <button class="btn btn-ghost btn-small" data-cmd="close-modal">转身离开</button>
         </footer>
       </section>`, { type: "hunt", dismissible: true });
@@ -1068,7 +1284,7 @@
         </header>
         <div class="modal-body">${html}</div>
         <footer class="modal-foot">
-          <span class="foot-note">当前行动点：${S.ap} / ${R.getDailyAp(S)}</span>
+          <span class="foot-note">当前行动点：${apPoolText()}</span>
           <button class="btn btn-ghost btn-small" data-cmd="close-modal">再等等</button>
         </footer>
       </section>`, { type: "treat", dismissible: true });
@@ -1275,7 +1491,7 @@
     } else if (over && over.type === "win") {
       summary = `<span>存活 ${S.goalDay} 天</span><span>${S.goalDay === 14 ? "垂直切片通关" : "到达本局目标日"}</span>`;
     } else {
-      summary = `<span>第 ${S.day} 天 · 行动点 ${S.ap}/${R.getDailyAp(S)}</span><span>体力 ${fmtHp()}</span><span>${foodCount()} 份食物</span>`;
+      summary = `<span>第 ${S.day} 天 · 行动点 ${apPoolText()}</span><span>体力 ${fmtHp()}</span><span>${foodCount()} 份食物</span>`;
     }
     openModal(`
       <section class="modal settlement-modal" role="dialog" aria-modal="true" aria-label="夜晚结算">
@@ -1349,6 +1565,7 @@
     } else if (evId === "berries" || evId === "wreckedBoat") {
       items.push(eventBagChip());
     }
+    if (D.storyEvents && D.storyEvents[evId]) items.push(eventBagChip());
     return items;
   }
 
@@ -1403,7 +1620,7 @@
       </div>` : "";
     const choices = ev.choices.map(c => {
       const chance = R.getEventChoiceChance(S, ev.id, c.id);
-      const em = chance > 0 ? `${Math.round(chance * 100)}% 成功` : "无风险";
+      const em = chance >= 1 ? "无风险" : (chance > 0 ? `${Math.round(chance * 100)}% 成功` : "无风险");
       const detail = c.tone === "risky" ? `<span class="choice-risk">${c.risk}</span>` : `<span class="choice-preview">${esc(c.preview || c.risk)}</span>`;
       const need = eventChoiceNeed(ev.id, c.id);
       const needHtml = need ? `<span class="choice-need is-${need.tone}">${icon(need.icon)}${esc(need.text)}</span>` : "";
@@ -1446,6 +1663,8 @@
       writeSave(S);
       renderAll();
       showOutcome(res);
+      if (S.pendingEvent) showEvent();
+      else maybeFinishAutomationStage();
     }
   }
 
@@ -1497,7 +1716,11 @@
             </div>
             <div class="help-card">
               <h4>${icon("ap")}每天 3–5 行动点</h4>
-              <p>每天基础 3 点行动点（AP），居所升到 Lv2/Lv3 后每日行动点提高到 4/5 点；切片共有 14 种行动。每个行动消耗 1 AP；用完后点击「结束今日」安排晚餐并入夜。行动点用不完也可以提前结束。</p>
+              <p>每天基础 3 点行动点（AP），居所升到 Lv2/Lv3 后每日行动点提高到 4/5 点；切片共有 16 种行动。每个行动消耗 1 AP；正常新局用完后点击「结束今日」安排晚餐并入夜。自动化阶段改为每 10 天一个阶段、用阶段 AP 池结算。</p>
+            </div>
+            <div class="help-card">
+              <h4>${icon("craft")}工程与一阶自动化</h4>
+              <p>营地面板的「工程」可查看一阶设备进度并研究 S1–S3 科技：先搭研究台；「定置渔网」解锁自动渔网，「潮谷农法」解锁菜圃，「自动炊事」解锁自动炊事台（还需熏肉架 Lv2）。集雨器 Lv2、自动渔网、菜圃、自动炊事台、生火装置 Lv2 齐全后，开发版和完整版会在第 15 天起的下一个黎明进入自动化；当前正常新局仍以 14 天切片为目标。</p>
             </div>
             <div class="help-card">
               <h4>${icon("map")}三个地点</h4>
@@ -1557,7 +1780,7 @@
             </div>
           </div>
           <div class="help-note">${icon("star")} <b>建议节奏</b>：先保证今晚有火、有水、有饭吃，再考虑扩大储备。不要空着肚子入夜，也不要把所有行动点都花在砍柴上。</div>
-          <p class="help-credit">标题、营地、丛林、礁石滩、旧船/暴雨事件与营地道具插画来自 Summer Engine Asset Store（免费 CC0 素材，作者与链接见 docs/credits.md）；默认求生者使用用户提供的三视图素材（正面视图，经裁切与抠图）；44 枚界面图标、界面与动效为本项目自制。</p>
+          <p class="help-credit">标题、营地、丛林、礁石滩、旧船/暴雨事件与营地道具插画来自 Summer Engine Asset Store（免费 CC0 素材，作者与链接见 docs/credits.md）；默认求生者使用用户提供的三视图素材（正面视图，经裁切与抠图）；47 枚界面图标、界面与动效为本项目自制。</p>
         </div>
         <footer class="modal-foot"><button class="btn btn-secondary btn-small" data-cmd="close-modal">知道了</button></footer>
       </section>`;
@@ -1896,8 +2119,10 @@
           ? `第 ${S.goalDay} 天清晨，海平线上出现了一艘船的影子。你带着营地里的烟火气，等到了离开的机会。<br><b>垂直切片到此结束</b>；完整版会继续到第 365 天，并加入四季、周度大事件与救援线索。`
           : `第 ${S.goalDay} 天清晨，本局到达了当前开发目标日。更长的主线内容将在后续版本接入。`)
         : `第 ${over.day} 天，你因<b>${esc(over.cause)}</b>倒下了。荒岛不会记住每一场失败；下一次，你会更早为夜晚做准备。`);
-    const heroTitle = rescue ? "救生船靠岸了" : (win ? "你等到了船影" : "没能撑到最后");
-    const kicker = rescue ? `幸运通关 · 第 ${over.day} 天 · 救生船` : (win ? "垂直切片通关" : `求生失败 · 第 ${over.day} 天 · 死因：${over.cause}`);
+    const winTitle = S.goalDay === 365 ? "归潮日到来" : (S.goalDay === 14 ? "你等到了船影" : "到达当前目标日");
+    const winKicker = S.goalDay === 365 ? "归潮日 · 第 365 天" : (S.goalDay === 14 ? "垂直切片通关" : `当前目标日 · 第 ${S.goalDay} 天`);
+    const heroTitle = rescue ? "救生船靠岸了" : (win ? winTitle : "没能撑到最后");
+    const kicker = rescue ? `幸运通关 · 第 ${over.day} 天 · 救生船` : (win ? winKicker : `求生失败 · 第 ${over.day} 天 · 死因：${over.cause}`);
     const heroImg = win ? "assets/art/scenes/title.webp" : "assets/art/scenes/camp.webp";
     openModal(`
       <section class="modal end-modal ${win ? "is-win" : "is-dead"} ${rescue ? "is-rescue" : ""}" role="dialog" aria-modal="true" aria-label="${win ? "通关结算" : "死亡结算"}">
@@ -1927,6 +2152,9 @@
   const COMMANDS = {
     "start-new": () => startNewFlow(),
     "continue": () => continueGame(),
+    "engineering": () => { hideOutcome(); showEngineeringModal(ui.engTab); },
+    "engineering-tab": (arg) => { ui.engTab = arg === "项目" ? "项目" : "科技"; showEngineeringModal(ui.engTab); },
+    "research-tech": (arg) => onResearchTech(arg),
     "help": () => showHelp(),
     "journal": () => { if (S) showJournal(); },
     "restart": () => askRestart(),
@@ -1948,12 +2176,13 @@
     "recipe": (arg) => onRecipe(arg),
     "hunt-target": (arg) => onHuntTarget(arg),
     "treat-method": (arg) => onTreatMethod(arg),
-    "end-day": () => openMealModal(),
+    "end-day": () => { if (isAutomation()) finishAutomationFromButton(); else openMealModal(); },
     "eat-meal": (arg) => finishDayFlow(arg),
     "skip-meal": () => finishDayFlow(null),
     "raid-choice": (arg) => onRaidChoice(arg),
     "night-report-continue": () => showSettlementModal(),
     "confirm-night": () => confirmNight(),
+    "confirm-stage": () => confirmStage(),
     "event-choice": (arg) => onEventChoice(arg),
     "roulette": () => openRoulette(),
     "roulette-mode": (arg) => onRouletteMode(arg),
@@ -1962,7 +2191,7 @@
     "roulette-spin": () => onRouletteSpin(),
     "open-bag": () => showBagModal(false),
     "bag-discard": (arg) => onBagDiscard(arg),
-    "craft-tab": (arg) => { if (["营地", "装备", "工具"].includes(arg)) { ui.craftTab = arg; showCraftModal(); } },
+    "craft-tab": (arg) => { if (["营地", "装备", "工具", "出身"].includes(arg)) { ui.craftTab = arg; showCraftModal(); } },
     "portrait-upload": () => { const input = $("#survivor-upload"); if (input) input.click(); },
     "portrait-reset": () => resetCustomSurvivor(),
     "dismiss-outcome": () => hideOutcome(),

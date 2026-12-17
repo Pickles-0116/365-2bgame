@@ -302,6 +302,8 @@ img { user-select: none; -webkit-user-drag: none; }
 .pill-season { border: 1px solid rgba(47, 42, 36, .35); background: var(--gold); color: #3b2a16; }
 .pill-season[data-season="summer"] { background: #f1cf7a; }
 .pill-season[data-season="autumn"] { background: #e6b26d; }
+.pill-phase { border: 1px solid rgba(47, 42, 36, .25); background: #dce5c9; color: #3f5633; }
+.pill-phase.is-auto { background: #f2d9a9; color: #765019; }
 .pill-good { background: #dce5c9; color: #3f5633; }
 .pill-warn { background: #f2d9a9; color: #765019; }
 .pill-bad { background: #f0c5b3; color: #812f1f; }

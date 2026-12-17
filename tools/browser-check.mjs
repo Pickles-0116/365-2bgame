@@ -76,8 +76,9 @@ async function waitApp() {
 async function waitNoModal() {
   await waitFor(async () => (await getUi()).modal === null, "modal closed");
 }
-async function beginWithSeedViaDraw(seed) {
-  await js(`window.__islandSlice.beginWithSeed(${Number(seed)})`);
+async function beginWithSeedViaDraw(seed, options) {
+  const extra = options === undefined ? "" : `, ${JSON.stringify(options)}`;
+  await js(`window.__islandSlice.beginWithSeed(${Number(seed)}${extra})`);
   await sleep(650);
   const ok = await clickSel('[data-cmd="begin-day1"]');
   if (!ok) throw new Error("begin-day1 click failed");
@@ -430,7 +431,7 @@ try {
         if (!(await clickSel(`[data-cmd="fire-method"][data-arg="${method}"]`))) throw new Error("fire method click failed: " + method);
       } else if (u2.modal.type === "craft") {
         await captureOnce("craft", "11-craft-modal", 650);
-        if ((await js("document.querySelectorAll('.craft-modal .craft-tab').length")) === 3) craftTabsSeen = true;
+        if ((await js("document.querySelectorAll('.craft-modal .craft-tab').length")) === 4) craftTabsSeen = true;
         const recipeId = decision.params?.recipeId;
         const recipe = D.recipes.find(r => r.id === recipeId);
         if (recipe) {
@@ -477,7 +478,7 @@ try {
   console.log("run summary", JSON.stringify(runSummary));
   check("自动试玩覆盖生火弹层", !!shotFlags.fire);
   check("自动试玩覆盖建造/制作弹层", !!shotFlags.craft);
-  check("建造/制作弹层提供营地/装备/工具三个子标签", craftTabsSeen);
+  check("建造/制作弹层提供营地/装备/工具/出身四个子标签", craftTabsSeen);
   check("自动试玩可通过子标签切换到目标配方", craftTabSwitchSeen);
   check("自动试玩覆盖晚餐弹层", !!shotFlags.meal);
   check("自动试玩覆盖夜晚结算弹层", !!shotFlags.settlement);
@@ -678,6 +679,86 @@ try {
   }, "night flow after raid");
   s = await getState();
   check("投食引开夜袭后夜袭记录增加且继续夜晚流程", s.stats.nightRaids === 1, JSON.stringify({ nightRaids: s.stats.nightRaids, foods: s.foods.length }));
+
+  /* =====================================================
+     7b. 新核心运行时：搜查事件、工程研究与阶段结算
+     ===================================================== */
+  await beginWithSeedViaDraw(424242, { goalDay: 30 });
+  const searchBtn = '[data-cmd="action"][data-arg="searchInfo"]';
+  if (!(await clickSel(searchBtn))) throw new Error("searchInfo action click failed");
+  await waitFor(async () => (await getUi()).modal?.type === "event", "search story event modal");
+  const eventText = await text("#modal-root .event-modal");
+  check("搜查信息触发故事事件弹层", eventText.includes("湿泥下的陶土") && eventText.includes("挖开湿泥"));
+  let sNew = await getState();
+  check("故事事件进入待处理状态", sNew.pendingEvent === "s_camp_clay");
+  await shot("19-search-event", 600);
+  if (!(await clickSel('.event-modal [data-cmd="event-choice"][data-arg="dig"]'))) throw new Error("story event choice click failed");
+  await waitNoModal();
+  sNew = await getState();
+  check("故事事件结算线索与资源", sNew.pendingEvent === null && sNew.clues.clayVein === true && sNew.res.clay === 2, JSON.stringify({ clue: sNew.clues, clay: sNew.res.clay, ap: sNew.ap }));
+  if (!(await clickSel(searchBtn))) throw new Error("second searchInfo action click failed");
+  await sleep(220);
+  sNew = await getState();
+  check("无新故事时搜查给出少量陶土", sNew.pendingEvent === null && sNew.res.clay === 3, JSON.stringify({ clay: sNew.res.clay, pendingEvent: sNew.pendingEvent }));
+
+  // 工程面板：未建研究台时给出明确原因。
+  if (!(await clickSel('[data-cmd="engineering"]'))) throw new Error("engineering button click failed");
+  await waitFor(async () => (await getUi()).modal?.type === "engineering", "engineering modal");
+  const engText = await text("#modal-root .engineering-modal");
+  check("工程面板显示研究台门槛", engText.includes("需要研究台") && engText.includes("定置渔网"));
+  if (!(await clickSel('.engineering-modal [data-cmd="close-modal"]'))) throw new Error("engineering close click failed");
+  await waitNoModal();
+
+  await js(`(() => {
+    const s = window.__islandSlice.getState();
+    s.buildingLevels.researchBench = 1;
+    s.clues.reefNet = true;
+    s.res.fiber = 8; s.res.wood = 20; s.res.stone = 10;
+    s.ap = Math.max(2, s.ap);
+    return true;
+  })()`);
+  if (!(await clickSel('[data-cmd="engineering"]'))) throw new Error("engineering button click 2 failed");
+  await waitFor(async () => (await getUi()).modal?.type === "engineering", "engineering modal 2");
+  const beforeResearch = await getState();
+  const canResearch = await js(`!!document.querySelector('.engineering-modal [data-cmd="research-tech"][data-arg="S1"]:not([disabled])')`);
+  check("研究台可用后科技节点可研究", canResearch === true);
+  await shot("20-engineering", 600);
+  if (!(await clickSel('.engineering-modal [data-cmd="research-tech"][data-arg="S1"]'))) throw new Error("research S1 click failed");
+  await waitNoModal();
+  const afterResearch = await getState();
+  check("研究消耗 AP 与材料并解锁科技", afterResearch.tech.S1 === true && afterResearch.ap === beforeResearch.ap - 1 && afterResearch.res.fiber === beforeResearch.res.fiber - 2, JSON.stringify({ tech: afterResearch.tech, ap: afterResearch.ap, fiber: afterResearch.res.fiber }));
+  const recipeReady = await js(`(() => { const r = window.__islandSlice.getRules().getRecipes(window.__islandSlice.getState()).find(x => x.id === "autoNet"); return !!r && r.available; })()`);
+  check("科技解锁自动渔网配方", recipeReady === true);
+
+  // 自动化阶段：注入一个只剩 1 AP 的阶段，操作后用尽并看到阶段结算。
+  await beginWithSeedViaDraw(424243, { goalDay: 30 });
+  await js(`(() => {
+    const s = window.__islandSlice.getState();
+    s.day = 24; s.goalDay = 30;
+    s.phase = "automation";
+    s.stage = { index: 0, startDay: 15, days: 10, dailyAp: 3, totalAp: 30, spentAp: 29, goalReached: false };
+    s.ap = 1; s.fire = true; s.hp = s.maxHp; s.stress = 0;
+    s.pendingEvent = null; s.over = null;
+    s.status = { injury: null, sickness: null };
+    s.buildingLevels.rainCollector = 2; s.rainCollector = true;
+    s.buildingLevels.autoNet = 1; s.buildingLevels.garden = 1;
+    s.buildingLevels.smokeRack = 2; s.smokeRack = true;
+    s.buildingLevels.autoCook = 1;
+    s.buildingLevels.fireStarter = 2; s.fireStarter = true;
+    s.buildingLevels.warehouse = 2; s.warehouse = true;
+    s.res.water = 5;
+    s.foods = [];
+    return true;
+  })()`);
+  if (!(await clickSel('[data-cmd="action"][data-arg="pickWood"]'))) throw new Error("automation pickWood click failed");
+  await waitFor(async () => (await getUi()).modal?.type === "stage", "automation stage report");
+  const stageState = await getState();
+  check("阶段用尽后进入下一阶段", stageState.phase === "automation" && stageState.stage.startDay === 25 && stageState.stage.days === 6 && stageState.ap === 18, JSON.stringify({ day: stageState.day, ap: stageState.ap, stage: stageState.stage }));
+  check("阶段结算弹层显示自动设施结果", (await text("#modal-root .stage-report-modal")).includes("阶段结算"));
+  await shot("21-stage-report", 650);
+  if (!(await clickSel('.stage-report-modal [data-cmd="confirm-stage"]'))) throw new Error("confirm-stage click failed");
+  await waitNoModal();
+  check("阶段推进后 HUD 显示自动化阶段与 AP 池", (await text("#day-sub")).includes("第 2 阶段") && (await text("#day-sub")).includes("AP 18/18") && (await text("#end-day-label")) === "阶段剩余 18 AP", await text("#day-sub"));
 
   /* =====================================================
      8. 汇总

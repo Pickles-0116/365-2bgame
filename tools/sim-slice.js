@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
  * 垂直切片数值模拟：与浏览器共用 rules.js / data.js，用自动试玩策略跑完整局。
- * 用法：node tools/sim-slice.js [局数] [起始种子]
+ * 用法：node tools/sim-slice.js [局数] [起始种子] [目标日]
  */
 const D = require("../src/js/data.js");
 const R = require("../src/js/rules.js");
@@ -13,8 +13,8 @@ function resolvePendingEvent(s) {
   return R.resolveEvent(s, ev.choices[0].id);
 }
 
-function runOne(seed) {
-  const s = R.createNewGame(seed);
+function runOne(seed, goalDay) {
+  const s = R.createNewGame(seed, goalDay ? { goalDay } : undefined);
   const usage = {};
   let guard = 0;
   let illegal = null;
@@ -22,6 +22,11 @@ function runOne(seed) {
     if (s.pendingEvent) {
       const evRes = resolvePendingEvent(s);
       if (!evRes.ok) { illegal = { type: "event", event: s.pendingEvent, res: evRes.text, day: s.day }; break; }
+      continue;
+    }
+    if (s.phase === "automation" && s.ap <= 0) {
+      const res = R.finishAutomationStage(s);
+      if (!res.ok) { illegal = { type: "finishStage", res: res.text || res.message, day: s.day }; break; }
       continue;
     }
     const d = decide(s, R, D);
@@ -37,6 +42,12 @@ function runOne(seed) {
       if (d.actionId === "craft" && d.params) usage["craft:" + d.params.recipeId] = (usage["craft:" + d.params.recipeId] || 0) + 1;
       const res = R.doAction(s, d.actionId, d.params || {});
       if (!res.ok) { illegal = { ...d, res: res.text, day: s.day }; break; }
+      continue;
+    }
+    if (d.type === "research") {
+      const res = R.researchTech(s, d.techId);
+      if (!res.ok) { illegal = { ...d, res: res.text, day: s.day }; break; }
+      usage["research:" + d.techId] = (usage["research:" + d.techId] || 0) + 1;
       continue;
     }
     illegal = { type: "unknown", d };
@@ -58,6 +69,7 @@ function summarize(results) {
 const isTrace = process.argv[2] === "trace";
 const totalRuns = isTrace ? 0 : Number(process.argv[2] || 2000);
 const startSeed = Number(process.argv[isTrace ? 3 : 3] || (isTrace ? 20261216 : 1));
+const goalDay = Number(process.argv[4] || 0);
 const results = [];
 const byOrigin = {};
 let illegalCount = 0;
@@ -65,7 +77,7 @@ const illegalSamples = [];
 for (let i = 0; i < totalRuns; i++) {
   const seed = startSeed + i;
   let r;
-  try { r = runOne(seed); } catch (err) { console.error("CRASH seed", seed, err.stack); process.exit(1); }
+  try { r = runOne(seed, goalDay); } catch (err) { console.error("CRASH seed", seed, err.stack); process.exit(1); }
   if (r.illegal || !r.state.over) {
     illegalCount++;
     if (illegalSamples.length < 5) illegalSamples.push({ seed, illegal: r.illegal, day: r.state.day, ap: r.state.ap, guard: r.guard });
@@ -77,6 +89,7 @@ for (let i = 0; i < totalRuns; i++) {
 }
 if (!isTrace) {
   console.log("overall", JSON.stringify(summarize(results)));
+  console.log("goalDay", goalDay || D.meta.runDays);
   console.log("illegal/unfinished", illegalCount, JSON.stringify(illegalSamples, null, 2));
   console.log("byOrigin");
   for (const origin of D.origins.map(o => o.id)) {
@@ -101,7 +114,7 @@ if (!isTrace) {
 // 单局追踪：node tools/sim-slice.js trace 20261216
 if (isTrace) {
   const seed = startSeed;
-  const s = R.createNewGame(seed);
+  const s = R.createNewGame(seed, goalDay ? { goalDay } : undefined);
   console.log("origin", R.getOrigin(s).name, "tools", s.fireToolId, s.forageToolId, s.survivalToolId);
   let guard = 0;
   while (!s.over && guard++ < 3000) {
@@ -112,6 +125,12 @@ if (isTrace) {
       const evRes = choiceId ? R.resolveEvent(s, choiceId) : { ok: false, text: "没有事件选项" };
       console.log(`-- event day ${s.day} ${eventId} choice=${choiceId} => ${evRes.ok ? evRes.title + " | " + (evRes.lines || []).join(",") : "FAIL " + evRes.text}`);
       if (!evRes.ok) break;
+      continue;
+    }
+    if (s.phase === "automation" && s.ap <= 0) {
+      const res = R.finishAutomationStage(s);
+      console.log(`-- stage done day ${s.day} ${res.ok ? "OK" : "FAIL"} | over=${JSON.stringify(s.over)}`);
+      if (!res.ok) break;
       continue;
     }
     const d = decide(s, R, D);
@@ -126,6 +145,11 @@ if (isTrace) {
       s.location = d.location;
       const res = R.doAction(s, d.actionId, d.params || {});
       console.log(`day ${s.day} ap${s.ap} ${d.actionId}${d.params ? " " + JSON.stringify(d.params) : ""} => ${res.ok ? res.title + " " + (res.lines || []).join(",") : "FAIL " + res.text} | hp=${s.hp} water=${s.res.water} wood=${s.res.wood} food=${s.foods.reduce((a,b)=>a+b.count,0)} fire=${s.fire}`);
+      if (!res.ok) break;
+    }
+    if (d.type === "research") {
+      const res = R.researchTech(s, d.techId);
+      console.log(`day ${s.day} ap${s.ap} research ${d.techId} => ${res.ok ? res.title + " " + (res.lines || []).join(",") : "FAIL " + res.text}`);
       if (!res.ok) break;
     }
   }

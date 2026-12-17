@@ -42,7 +42,7 @@
 
 ## 3. 项目自制素材（继续使用）
 
-- **图标集（44 枚 SVG）**：`assets/art/icons/*.svg`，由 `tools/build_icons.py` 生成，项目原创。
+- **图标集（47 枚 SVG）**：`assets/art/icons/*.svg`，由 `tools/build_icons.py` 生成，项目原创（P1 新增 scrap/seed/clay）。
 - **代码、界面样式、文档、测试截图**：项目原创；截图由 `tools/browser-check.mjs` 自动生成。
 - 新场景上的环境粒子、呼吸镜头、热点脉冲、火焰/烟雾/萤火虫/水面波光等动效由 `src/css/style.css` 与 `src/js/app.js` 实现，未引入外部动画包。
 - **玩家自定义人物图片**：通过「换形象」选择的图片只保存在用户浏览器的 localStorage，不随项目分发；其来源与授权由用户自行确认。
