@@ -227,7 +227,7 @@ try {
   /* =====================================================
      4b. 生火装置：替换练习靶，提供必定成功的取火方式
      ===================================================== */
-  await beginWithSeedViaDraw(FULL_RUN_SEED);
+  await beginWithSeedViaDraw(FULL_RUN_SEED, { goalDay: 14 });
   await js(`(() => {
     const st = window.__islandSlice.getState();
     st.ap = 3; st.fire = false; st.fireStarter = false; st.abilities.building = 1;
@@ -285,7 +285,7 @@ try {
   /* =====================================================
      5. 14 天完整 UI 自动试玩（种子 20261216）
      ===================================================== */
-  await beginWithSeedViaDraw(FULL_RUN_SEED);
+  await beginWithSeedViaDraw(FULL_RUN_SEED, { goalDay: 14 });
   s = await getState();
   check("种子 20261216 抽到医生 / 火柴 / 石矛 / 抗生素", s.originId === "doctor" && s.fireToolId === "matches" && s.forageToolId === "spear" && s.survivalToolId === "antibiotics");
   check("落地季由种子决定并显示在顶栏", await js(`(() => {
@@ -509,7 +509,7 @@ try {
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
   await navigate(cdp, URL);
   await waitApp();
-  await beginWithSeedViaDraw(FULL_RUN_SEED);
+  await beginWithSeedViaDraw(FULL_RUN_SEED, { goalDay: 14 });
   await shot("16-main-1280x720", 700);
   const fit = await js(`(() => {
     const q = s => { const r = document.querySelector(s).getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), h: Math.round(r.height), w: Math.round(r.width) }; };
@@ -655,7 +655,7 @@ try {
   /* =====================================================
      7c. 野兽夜袭专属弹窗与应对
      ===================================================== */
-  await beginWithSeedViaDraw(FULL_RUN_SEED);
+  await beginWithSeedViaDraw(FULL_RUN_SEED, { goalDay: 14 });
   await js(`(() => {
     const s = window.__islandSlice.getState();
     const R = window.__islandSlice.getRules();
@@ -926,6 +926,24 @@ try {
   await waitNoModal();
   craftState = await getState();
   check("信号枪发射消耗弹药并写入线索加成", craftState.flags.signalClue === true && craftState.res.ammo === 0);
+
+  /* 默认新局（不传 goalDay）应为完整 365 天，并显示长局 HUD 与天气。 */
+  await beginWithSeedViaDraw(20261217);
+  const fullYearState = await getState();
+  check("默认新局目标为第 365 天", fullYearState.goalDay === 365, fullYearState.goalDay);
+  const fullYearHeader = await js(`({
+    goal: document.querySelector("#day-goal-label")?.textContent || "",
+    sub: document.querySelector("#day-sub")?.textContent || "",
+    season: document.querySelector("#season-pill")?.textContent || "",
+    weather: document.querySelector("#weather-pill")?.textContent || "",
+    weatherTitle: document.querySelector("#weather-pill")?.title || ""
+  })`);
+  check("长局 HUD 显示第 365 天归潮日与天气", fullYearHeader.goal === "第 365 天"
+    && fullYearHeader.sub.includes("归潮日") && fullYearHeader.season.length > 0
+    && fullYearHeader.weather.length > 0 && fullYearHeader.weatherTitle.length > 0, JSON.stringify(fullYearHeader));
+  check("默认新局加载完整版 172 事件库与四季", Object.keys(D.fullEvents).length === 172
+    && Object.keys(D.seasons).length === 4 && Object.keys(D.weather).length >= 8);
+  await shot("26-full-year-hud", 600);
 
   /* =====================================================
      8. 汇总

@@ -9,17 +9,18 @@
   const DATA = {
     meta: {
       title: "荒岛求生 365 天",
-      version: "0.1.0-slice",
-      saveVersion: 3,
+      version: "1.0.0-365",
+      saveVersion: 4,
       saveKey: "island365_slice_save_v1",
       customSurvivorKey: "island365_custom_survivor_v1",
       sliceDays: 14,
-      // 开发期目标日：当前仍默认 14 天切片；完成 365 天内容后改为 365。
-      runDays: 14,
+      // 完整版目标：365 天四季；垂直切片测试入口仍可用 goalDay:14 复现。
+      runDays: 365,
       fullRunDays: 365,
       startupDays: 14,
       automationStartDay: 15,
       stageDays: 10,
+      daysPerSeason: 91,
       apPerDay: 3,
       rawFoodSickness: 0.20,
       nightRaidChance: 0.04,
@@ -54,23 +55,79 @@
       spring: {
         id: "spring", name: "春", label: "春季",
         gather: 0.60, herbChance: 0.30, trapChance: 0.40,
-        sickChance: 0.03, malnourishedSickPenalty: 0.02,
+        sickChance: 0.03, malnourishedSickPenalty: 0.02, waterNeed: 1,
         desc: "春寒未退：采摘基础较低，采药附带率中等，每夜有 3% 概率春寒侵体。"
       },
       summer: {
         id: "summer", name: "夏", label: "夏季",
         gather: 0.65, herbChance: 0.20, trapChance: 0.40,
-        sickChance: 0, malnourishedSickPenalty: 0,
+        sickChance: 0, malnourishedSickPenalty: 0, waterNeed: 2,
         desc: "暑气渐盛：采摘成功率更高，但采药附带率较低；本季没有春寒侵体。"
       },
       autumn: {
         id: "autumn", name: "秋", label: "秋季",
         gather: 0.65, herbChance: 0.35, trapChance: 0.40,
-        sickChance: 0, malnourishedSickPenalty: 0,
+        sickChance: 0, malnourishedSickPenalty: 0, waterNeed: 1,
         desc: "秋收时节：采摘与采药都更容易；本季没有春寒侵体。"
+      },
+      winter: {
+        id: "winter", name: "冬", label: "冬季",
+        gather: 0.48, herbChance: 0.20, trapChance: 0.25,
+        sickChance: 0.02, malnourishedSickPenalty: 0.02, waterNeed: 1, cold: true,
+        desc: "鲸眠月：果实与草药变少，夜晚需要火、居所或皮毯保暖；屿民不取鲸骨。"
       }
     },
     seasonPool: ["spring", "summer", "autumn"],
+    seasonOrder: ["spring", "summer", "autumn", "winter"],
+
+    // 天气/环境状态；完整年度运行按季节从池中抽取。
+    weather: {
+      clear: { id: "clear", name: "晴", icon: "star", desc: "海面和营地都无遮拦，适合采集与建造。", gatherMult: 1, fishBonus: 0, waterBonus: 0 },
+      rain: { id: "rain", name: "阴雨", icon: "water", desc: "细雨不停，集水与植物生长更好；晾晒和生火稍难。", gatherMult: 0.95, fishBonus: 0.02, waterBonus: 1 },
+      storm: { id: "storm", name: "暴雨", icon: "warning", desc: "海面翻涌，采集和钓鱼变难，设施有受损风险。", gatherMult: 0.88, fishBonus: -0.08, waterBonus: 1, damageRisk: 0.18 },
+      fog: { id: "fog", name: "大雾", icon: "map", desc: "视野很差，海上活动受限；搜查反而容易发现痕迹。", gatherMult: 0.95, fishBonus: -0.05, waterBonus: 0, searchBonus: 0.08 },
+      drought: { id: "drought", name: "干旱", icon: "stress", desc: "连续晴热，集雨与溪谷水量下降。", gatherMult: 0.95, fishBonus: 0, waterBonus: -1 },
+      coldwave: { id: "coldwave", name: "寒潮", icon: "stress", desc: "鲸眠月的冷风压低体温，火、居所和皮毯变得更重要。", gatherMult: 0.9, fishBonus: -0.03, waterBonus: 0, cold: 1 },
+      typhoon: { id: "typhoon", name: "台风", icon: "warning", desc: "狂风卷过岛屿，项目与设施容易受损，风暴后常能捡到残骸。", gatherMult: 0.8, fishBonus: -0.15, waterBonus: 1, damageRisk: 0.4 },
+      fishrun: { id: "fishrun", name: "鱼汛", icon: "fish", desc: "鱼群进入近海，钓鱼成功率提高。", gatherMult: 1, fishBonus: 0.1, waterBonus: 0 },
+      redtide: { id: "redtide", name: "赤潮", icon: "fish", desc: "海水泛红，鱼获减少，生食风险更高。", gatherMult: 0.9, fishBonus: -0.12, waterBonus: 0 }
+    },
+    weatherPool: {
+      spring: ["clear", "clear", "rain", "rain", "fog", "storm"],
+      summer: ["clear", "clear", "drought", "rain", "storm", "typhoon", "redtide", "fishrun"],
+      autumn: ["clear", "clear", "rain", "fog", "fishrun", "storm"],
+      winter: ["clear", "coldwave", "coldwave", "fog", "storm", "typhoon"]
+    },
+
+    // 结局名录：第 365 天由已完成的救援路线决定；出身尾声按出身追加。
+    endings: {
+      rescue: {
+        "E-R1": { id: "E-R1", name: "归潮号", title: "归潮号", icon: "map", text: "雾散潮回，归潮号沿旧航线驶来。你和岛的一年被潮水带回世界。" },
+        "E-R2": { id: "E-R2", name: "灯塔之约", title: "听潮台的光", icon: "fire", text: "听潮台灯火穿透风暴。接收方由你的出身与故事决定，远方的船鸣笛回应。" },
+        "E-R3": { id: "E-R3", name: "鲸歌引航", title: "鲸歌引航", icon: "paw", text: "屿民唱着鲸歌，带你穿过潮门，在归潮号航道上汇合。" },
+        "E-R4": { id: "E-R4", name: "新舟", title: "新舟过潮门", icon: "craft", text: "旧龙骨、鲸骨和新绳结拼成的小舟驶出潮门，船头指向归墟海之外。" },
+        "E-R5": { id: "E-R5", name: "潮下归航", title: "潮下归航", icon: "fish", text: "铁鲸浮出海面；岛的秘密和你的名字一起离开归墟海。" }
+      },
+      origin: {
+        soldier: "旧军号留在听潮台；你带回的不是战功，而是能证明自己还活着的那串呼号。",
+        hunter: "白角站在崖上看着你离开；群岛的猎手记住了你的名字。",
+        doctor: "潮谷的孩子不再发热；白帆号或归潮号上多了一位来自荒岛的医生。",
+        fisher: "你终于知道那声海底低鸣来自哪里；鱼群在你的故事里游了一年。",
+        stonecutter: "听潮台最后一枚石楔被敲紧；后来的人会用你的刻痕辨认风向。",
+        farmer: "潮谷的田第一次越过冬天；你带走一小袋种子，也留下了一年的收成。",
+        explorer: "海图上多了一条只有你走过的航线；别人叫它“归墟线”。",
+        butcher: "鲸落回到海里；你没有浪费岛给你的每一份食物，包括它最后的温柔。"
+      },
+      death: {
+        "饥饿": "日志最后写着今天的口粮；岛依然继续潮起潮落。",
+        "脱水": "水壶空了，潮声还在远处；岛的夏天没有为任何人停下。",
+        "疾病": "你的药方停在一半；潮谷或旧站里的那页病历被留下。",
+        "野兽袭击": "你追到了兽径尽头；这一次，野兽也没有退让。",
+        "森林反噬": "岛没有恶意，它只是按自己的方式生长；你成了它的一部分。",
+        "失温": "鲸眠月的风盖住了最后一堆火；春天来得很晚。",
+        "风暴": "你在自己搭起的屋檐下等到了风暴结束，却没能等到它离开。"
+      }
+    },
 
     // 营地设施等级：基础建造为 Lv1，之后可用「升级」配方继续强化。
     buildings: {
@@ -118,6 +175,18 @@
       autoStone: {
         name: "采石台", maxLevel: 1,
         levels: { 0: { stonePerNight: 0 }, 1: { stonePerNight: 1 } }
+      },
+      waterChannel: {
+        name: "引水渠", maxLevel: 1,
+        levels: { 0: { waterPerNight: 0 }, 1: { waterPerNight: 1 } }
+      },
+      herbGarden: {
+        name: "药圃", maxLevel: 1,
+        levels: { 0: { herbPerStage: 0 }, 1: { herbPerStage: 6 } }
+      },
+      nightBell: {
+        name: "夜巡铃", maxLevel: 1,
+        levels: { 0: { raidChanceMult: 1, raidDamageMult: 1 }, 1: { raidChanceMult: 0.75, raidDamageMult: 0.75 } }
       },
       researchBench: {
         name: "研究台", maxLevel: 1,
@@ -1057,6 +1126,24 @@
         target: "building", building: "smokehouse", level: 1,
         cost: { wood: 5, stone: 3, clay: 2, hide: 1 }, skill: "building",
         effect: "熏/腌保鲜 +50%；每 10 天自动加工 2 份生食；解锁肉食交易", once: true
+      },
+      {
+        id: "waterChannel", name: "修建引水渠", icon: "water", group: "营地",
+        target: "building", building: "waterChannel", level: 1,
+        cost: { wood: 4, stone: 3, clay: 2 }, skill: "building", requiresTech: "S4",
+        effect: "T2：每夜自动收集 1 份淡水；自动化阶段按天数结算（与集雨器、S4叠加）", once: true
+      },
+      {
+        id: "herbGarden", name: "开辟药圃", icon: "herb", group: "营地",
+        target: "building", building: "herbGarden", level: 1,
+        cost: { wood: 3, stone: 2, clay: 2, herb: 1 }, skill: "building", requiresTech: "S5",
+        effect: "T2：每 10 天自动获得约 6 份草药（背包需有空位）", once: true
+      },
+      {
+        id: "nightBell", name: "悬挂夜巡铃", icon: "warning", group: "营地",
+        target: "building", building: "nightBell", level: 1,
+        cost: { wood: 3, fiber: 2, scrap: 1 }, skill: "building", requiresTech: "S6",
+        effect: "T2：夜袭概率与失败伤害各降低 25%，提供预警", once: true
       }
     ],
 
@@ -1065,7 +1152,7 @@
         id: "camp", name: "营地", subtitle: "背风的沙滩", tabHint: "生火 · 煮水 · 拾柴 · 建造 · 搜查",
         scene: "assets/art/scenes/camp.webp",
         desc: "火种与居所所在的地方。生火、煮水、建造与休整都在这里；浮木堆可以直接点击拾柴（+1 木材）。搜查信息能找到陶土与旧时代留下的线索。",
-        actions: ["lightFire", "boil", "pickWood", "craft", "smoke", "rest", "treat", "searchInfo", "signalGun"],
+        actions: ["lightFire", "boil", "pickWood", "craft", "smoke", "rest", "treat", "searchInfo", "signalGun", "repair", "depart"],
         search: {
           action: "searchInfo",
           fallback: { res: { clay: 1 }, text: "你在营地边的湿泥里挖到 1 份陶土。" }
@@ -1173,6 +1260,8 @@
       shoreForage: { id: "shoreForage", name: "赶海", icon: "shellfish", desc: "在退潮的礁石间收集海藻和贝类；消耗 1 AP。" },
       dive: { id: "dive", name: "潮下潜捞", icon: "seaweed", desc: "潜入潮下洞打捞海藻、贝类和旧金属；有受伤风险，消耗 1 AP。" },
       signalGun: { id: "signalGun", name: "军用信号枪", icon: "fire", requiresTool: "signalGun", desc: "消耗 1 AP + 1 弹药：威慑下一次夜袭、推进听潮信标或让下一次搜查额外获得线索。" }
+      ,repair: { id: "repair", name: "修缮设施", icon: "craft", desc: "风暴或台风可能损坏营地设施。消耗 1 AP + 2 木材修复一处受损设施；石工坊会在阶段结算时自动修复。" },
+      depart: { id: "depart", name: "提前离岛", icon: "map", desc: "已完成信标/新舟/屿民同盟/铁鲸任一路线时，在归潮日前启程；按已完成路线结算救援结局。留下等待归潮日则不要点它。" }
     },
 
     events: {
@@ -1636,6 +1725,12 @@
     if (recipe.origin && recipe.minDay === undefined) recipe.minDay = 2;
   }
 
+  if (typeof module === "object" && module.exports) {
+    try {
+      require("./full-content.js").install(DATA);
+      DATA.__fullContentInstalled = true;
+    } catch (err) { /* 浏览器由独立脚本安装；Node 端保留显式错误 */ }
+  }
   if (typeof module === "object" && module.exports) module.exports = DATA;
   root.GAME_DATA = DATA;
 })(typeof globalThis !== "undefined" ? globalThis : this);

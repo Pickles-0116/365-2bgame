@@ -21,12 +21,14 @@ function findSeedFor(originId) {
 function cleanState(originId = "soldier") {
   const s = R.createNewGame(findSeedFor(originId));
   s.day = 1; s.ap = 3; s.location = "camp"; s.over = null; s.pendingEvent = null;
+  s.goalDay = 14; s.landingSeason = "spring"; s.weather = "clear"; s.weatherForecast = null;
   s.season = "spring";
   s.fire = false; s.shelter = 0; s.smokeRack = false; s.traps = 0; s.tent = false; s.pelt = false;
   s.warehouse = false; s.fireStarter = false; s.rainCollector = false;
   s.buildingLevels = {
     warehouse: 0, smokeRack: 0, rainCollector: 0, fireStarter: 0, autoNet: 0, garden: 0, autoCook: 0, researchBench: 0,
     autoFiber: 0, autoStone: 0,
+    waterChannel: 0, herbGarden: 0, nightBell: 0,
     observationPost: 0, hunterShed: 0, pharmacy: 0, tideNet: 0, stoneWorkshop: 0, nursery: 0, surveyStation: 0, smokehouse: 0
   };
   s.res = { wood: 0, stone: 0, fiber: 0, herb: 0, water: 0, hide: 0, bandage: 0, antibiotic: 0, scrap: 0, seed: 0, clay: 0, whaleBone: 0, ammo: 0 };
@@ -35,7 +37,7 @@ function cleanState(originId = "soldier") {
   s.nativeRelation = 0;
   s.nativeFlags = { contact: false, trade: false, taught: false, commune: false, conflict: false, reconciled: false, alliance: false };
   s.nativeNpc = Object.fromEntries(Object.keys(D.native.npcs).map(id => [id, { trades: {}, taught: false }]));
-  s.counters = { manualFishing: 0 };
+  s.counters = { manualFishing: 0, manualHunting: 0, searches: 0, cooking: 0, crafts: 0, fireLights: 0 };
   s.damagedBuildings = {};
   s.foods = []; s.nextFoodId = 1;
   s.hp = 100; s.maxHp = 100; s.stress = 0; s.protein = 50; s.fat = 50;
@@ -1180,6 +1182,144 @@ test("P2 渔夫潮汐渔网可作为 T1 自动渔网替代；科技被动与阶�
   assert.equal(R.getSmokedShelfLife(s), 8);
   s.buildingLevels.smokehouse = 1;
   assert.equal(R.getSmokedShelfLife(s), 12);
+});
+
+test("v3 存档迁移：14 天切片升级为 365 天并补齐天气字段", () => {
+  const old = clone(R.createNewGame(12345));
+  old.version = 3; old.goalDay = 14; old.day = 6; old.season = "autumn";
+  delete old.landingSeason; delete old.weather; delete old.weatherForecast;
+  const migrated = R.migrateSave(old);
+  assert.equal(migrated.version, D.meta.saveVersion);
+  assert.equal(migrated.goalDay, 365);
+  assert.equal(migrated.landingSeason, "autumn");
+  assert.ok(D.weather[migrated.weather]);
+  assert.equal(migrated.weatherForecast, null);
+});
+
+test("365 天：四季按 91 天轮转，夏冬规则与天气状态可读取", () => {
+  const s = R.createNewGame(12345, { goalDay: 365 });
+  const order = D.seasonOrder;
+  const start = order.indexOf(s.landingSeason);
+  assert.equal(R.getSeasonForDay(s, 1), order[start]);
+  assert.equal(R.getSeasonForDay(s, 92), order[(start + 1) % 4]);
+  assert.equal(R.getSeasonForDay(s, 183), order[(start + 2) % 4]);
+  assert.equal(R.getSeasonForDay(s, 274), order[(start + 3) % 4]);
+  assert.equal(R.getSeasonForDay(s, 365), order[start]);
+  assert.equal(R.getWeatherForDay(s, 274), R.getWeatherForDay(s, 274));
+  assert.ok(D.weather[R.getWeatherForDay(s, 274)]);
+  assert.equal(R.getWaterNeed({ ...s, season: "summer" }), 2);
+  assert.equal(R.getWaterNeed({ ...s, season: "winter" }), 1);
+  assert.ok(R.getWinterWarmth({ ...cleanState(), season: "winter" }, true) >= 1);
+});
+
+test("365 天自动化流程：从第 15 天走到第 365 天并触发终点结局", () => {
+  const s = R.createNewGame(7, { goalDay: 365 });
+  s.day = 15; s.landingSeason = R.getSeasonForDay(s, 15); s.season = s.landingSeason;
+  s.weather = "clear"; s.weatherForecast = null;
+  Object.assign(s.buildingLevels, {
+    rainCollector: 2, autoNet: 1, garden: 1, autoCook: 1, fireStarter: 2,
+    warehouse: 2, stoneWorkshop: 1
+  });
+  s.shelter = 1; s.fire = true; s.hp = s.maxHp; s.stress = 0;
+  s.res.wood = 20; s.res.water = 20;
+  assert.equal(R.startAutomationPhase(s).ok, true);
+  const seenSeasons = new Set();
+  let events = 0, guard = 0;
+  while (!s.over && guard++ < 20000) {
+    seenSeasons.add(s.season);
+    if (s.pendingEvent) {
+      const ev = R.getPendingEvent(s);
+      const res = R.resolveEvent(s, ev.choices[0].id);
+      events += 1;
+      assert.equal(res.ok, true);
+      continue;
+    }
+    const damaged = Object.keys(s.damagedBuildings || {}).filter(k => s.damagedBuildings[k] && R.getBuildingLevel(s, k) > 0);
+    if (damaged.length && (s.res.wood || 0) >= 2 && s.ap > 0) {
+      assert.equal(R.doAction(s, "repair").ok, true);
+      continue;
+    }
+    if (s.ap <= 0) {
+      const res = R.finishAutomationStage(s);
+      assert.equal(res.ok, true);
+      continue;
+    }
+    assert.equal(R.doAction(s, "rest").ok, true);
+  }
+  assert.equal(s.day, 365);
+  assert.equal(s.over.type, "win");
+  assert.equal(s.over.day, 365);
+  assert.equal(s.over.endingId, "E-R1");
+  assert.ok(events > 50, `365 天只触发了 ${events} 个事件`);
+  assert.ok(seenSeasons.has("winter"), "365 天流程没有经历冬季");
+});
+
+test("多救援结局路由：信标/新舟/屿民/铁鲸按完成路线解锁", () => {
+  const s = cleanState();
+  assert.equal(R.chooseFinalEnding(s).id, "E-R1");
+  s.flags.projectTideBeacon = true;
+  assert.equal(R.chooseFinalEnding(s).id, "E-R2");
+  s.flags.projectNewBoat = true;
+  assert.equal(R.chooseFinalEnding(s).id, "E-R4");
+  s.flags.projectNewBoat = false;
+  s.flags.projectTidePact = true; s.nativeFlags.alliance = true;
+  assert.equal(R.chooseFinalEnding(s).id, "E-R3");
+  s.flags.projectTidePact = false; s.nativeFlags.alliance = false;
+  s.flags.projectIronWhale = true;
+  assert.equal(R.chooseFinalEnding(s).id, "E-R5");
+  assert.ok(R.chooseFinalEnding(s).epilogue);
+  assert.ok(R.getAvailableRescueEndings(s).includes("E-R1"));
+  assert.ok(R.getAvailableRescueEndings(s).includes("E-R5"));
+});
+
+test("T2 设施：引水渠/药圃/夜巡铃生效，受损设施失效并可修缮", () => {
+  let s = stageState("soldier", x => { x.buildingLevels.waterChannel = 1; });
+  assert.equal(R.finishAutomationStage(s).ok, true);
+  assert.equal(s.res.water, 10);
+  s = stageState("soldier", x => { x.buildingLevels.herbGarden = 1; });
+  assert.equal(R.finishAutomationStage(s).ok, true);
+  assert.equal(s.res.herb, 6);
+  const base = cleanState();
+  base.buildingLevels.nightBell = 0;
+  const bell = cleanState(); bell.buildingLevels.nightBell = 1;
+  assert.ok(R.getShelterRaidDamage(bell) < R.getShelterRaidDamage(base));
+  assert.ok(R.getNightRaidChance(bell) < R.getNightRaidChance(base));
+
+  s = cleanState();
+  s.buildingLevels.autoNet = 1; s.buildingLevels.rainCollector = 2; s.buildingLevels.garden = 1;
+  s.buildingLevels.autoCook = 1; s.buildingLevels.fireStarter = 2;
+  s.damagedBuildings.autoNet = true;
+  assert.equal(R.isT1Complete(s), false);
+  s.res.wood = 2;
+  assert.equal(R.getActionInfo(s, "repair").enabled, true);
+  assert.equal(R.doAction(s, "repair").ok, true);
+  assert.equal(s.damagedBuildings.autoNet, undefined);
+  assert.equal(R.isT1Complete(s), true);
+});
+
+test("完整版内容：172 个事件节点、46 个配方与分组计数", () => {
+  assert.equal(Object.keys(D.fullEvents).length, 172);
+  assert.deepEqual(D.fullEventGroups, {
+    daily: 36, weather: 16, main: 20, night: 10, native: 18,
+    origin: 32, rescue: 20, collection: 20
+  });
+  assert.equal(D.recipes.length, 46);
+  const full = Object.values(D.fullEvents);
+  assert.equal(full.filter(e => e.legacyAlias).length, 10);
+  assert.ok(full.every(e => e.choices.length >= 2 && e.text && e.image));
+});
+
+test("提前离岛：完成信标路线后可在第 365 天前启程", () => {
+  const s = cleanState();
+  s.goalDay = 365; s.day = 100; s.landingSeason = s.season;
+  s.flags.projectTideBeacon = true;
+  assert.equal(R.getActionInfo(s, "depart").enabled, true);
+  const res = R.doAction(s, "depart");
+  assert.equal(res.ok, true);
+  assert.equal(s.over.type, "win");
+  assert.equal(s.over.endingId, "E-R2");
+  assert.equal(s.over.day, 100);
+  assert.ok(s.over.originEpilogue);
 });
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

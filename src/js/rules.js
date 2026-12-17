@@ -123,14 +123,20 @@
   function getBuildingDef(state, target) {
     return D.buildings[target] || null;
   }
+  function isBuildingDamaged(state, target) {
+    return !!(state && state.damagedBuildings && state.damagedBuildings[target]);
+  }
   function getBuildingLevelData(state, target) {
     const def = getBuildingDef(state, target);
     if (!def) return {};
-    return def.levels[getBuildingLevel(state, target)] || def.levels[0] || {};
+    const level = isBuildingDamaged(state, target) ? 0 : getBuildingLevel(state, target);
+    return def.levels[level] || def.levels[0] || {};
   }
   function getShelterRaidDamage(state) {
     const data = getBuildingLevelData(state, "shelter");
-    return data.raidDamage !== undefined ? data.raidDamage : (M.raidDamageByShelter[getBuildingLevel(state, "shelter")] || 28);
+    const base = data.raidDamage !== undefined ? data.raidDamage : (M.raidDamageByShelter[getBuildingLevel(state, "shelter")] || 28);
+    const mult = getBuildingLevelData(state, "nightBell").raidDamageMult || 1;
+    return Math.max(1, Math.ceil(base * mult));
   }
   function getApBonus(state) {
     return getBuildingLevelData(state, "shelter").apBonus || 0;
@@ -141,6 +147,52 @@
   function getGoalDay(state) {
     return Math.max(1, Math.floor(Number(state && state.goalDay)) || M.runDays || M.sliceDays || 14);
   }
+  function getAvailableRescueEndings(state) {
+    const available = ["E-R1"];
+    if (state.flags && state.flags.projectTideBeacon) available.push("E-R2");
+    if (state.flags && state.flags.projectTidePact && state.nativeFlags && state.nativeFlags.alliance) available.push("E-R3");
+    if (state.flags && state.flags.projectNewBoat) available.push("E-R4");
+    if (state.flags && state.flags.projectIronWhale) available.push("E-R5");
+    return available;
+  }
+  function chooseFinalEnding(state) {
+    const priority = [
+      ["E-R5", !!(state.flags && state.flags.projectIronWhale)],
+      ["E-R4", !!(state.flags && state.flags.projectNewBoat)],
+      ["E-R3", !!(state.flags && state.flags.projectTidePact && state.nativeFlags && state.nativeFlags.alliance)],
+      ["E-R2", !!(state.flags && state.flags.projectTideBeacon)],
+      ["E-R1", true]
+    ];
+    const found = priority.find(([, ok]) => ok);
+    const info = (D.endings && D.endings.rescue && D.endings.rescue[found[0]]) || { id: "E-R1", name: "归潮号", title: "归潮号", text: "归潮号抵达。" };
+    const origin = getOrigin(state);
+    const epilogue = (D.endings && D.endings.origin && D.endings.origin[origin.id]) || "";
+    return { ...info, epilogue };
+  }
+  function finalizeWin(state, steps, goalDay) {
+    if (goalDay >= 365) {
+      const ending = chooseFinalEnding(state);
+      state.over = {
+        type: "win", cause: null, day: Math.max(1, Math.floor(Number(state.day) || goalDay)),
+        endingId: ending.id, endingName: ending.name, originEpilogue: ending.epilogue
+      };
+      steps.push({
+        icon: ending.icon || "star", title: ending.name, text: ending.text,
+        lines: [ending.epilogue, `存活 ${state.over.day} 天`, "归潮日"], tone: "good"
+      });
+      log(state, `第 ${state.over.day} 天，${ending.name}。${ending.epilogue}`, "good");
+      return;
+    }
+    state.over = { type: "win", cause: null, day: goalDay };
+    steps.push({
+      icon: "star", title: "黎明到来",
+      text: goalDay === 14
+        ? `你撑过了第 ${goalDay} 天。晨光里，海平线上出现了一艘船的影子。`
+        : `你撑过了第 ${goalDay} 天，到达了当前开发目标日。`,
+      lines: [goalDay === 14 ? "垂直切片通关" : "已到达本局目标日"], tone: "good"
+    });
+    log(state, `撑过了第 ${goalDay} 天${goalDay === 14 ? "，垂直切片通关" : "，到达本局目标日"}。`, "good");
+  }
   function getT1Missing(state) {
     const requirements = (D.automation && D.automation.required) || [];
     return requirements
@@ -148,10 +200,10 @@
         building: req.building,
         name: (D.buildings[req.building] && D.buildings[req.building].name) || req.building,
         level: req.level,
-        current: getBuildingLevel(state, req.building)
+        current: isBuildingDamaged(state, req.building) ? 0 : getBuildingLevel(state, req.building)
       }))
       .filter(req => !(req.building === "autoNet" && state.originId === "fisher"
-        && getBuildingLevel(state, "tideNet") >= req.level))
+        && !isBuildingDamaged(state, "tideNet") && getBuildingLevel(state, "tideNet") >= req.level))
       .filter(req => req.current < req.level);
   }
   function isT1Complete(state) {
@@ -258,6 +310,10 @@
       const seasons = [].concat(req.season);
       if (!seasons.includes(state.season)) return "当前季节不符";
     }
+    if (req.requiresWeather) {
+      const weathers = [].concat(req.requiresWeather);
+      if (!weathers.includes(state.weather)) return "当前天气不符";
+    }
     if (req.dayMin !== undefined && state.day < req.dayMin) return `需要第 ${req.dayMin} 天以后`;
     if (req.dayMax !== undefined && state.day > req.dayMax) return `已经超过第 ${req.dayMax} 天`;
     return "";
@@ -271,6 +327,9 @@
       stage.goalReached = true;
     } else {
       state.day += 1;
+      syncSeason(state);
+      refreshWeather(state);
+      if (isFullYearRun(state)) scheduleFullEvent(state);
     }
   }
   function createAutomationStage(state, index, startDay) {
@@ -312,7 +371,8 @@
     const fishBase = getBuildingLevelData(state, "autoNet").autoFish || 0;
     const plantBase = getBuildingLevelData(state, "garden").autoPlant || 0;
     const autoCooking = !!getBuildingLevelData(state, "autoCook").autoCooking;
-    const waterWanted = waterPerNight * days + (state.tech && state.tech.S4 ? days : 0);
+    const waterWanted = waterPerNight * days + (state.tech && state.tech.S4 ? days : 0)
+      + (getBuildingLevelData(state, "waterChannel").waterPerNight || 0) * days;
     const fishWanted = Math.round(fishBase * days / stageDays);
     let plantWanted = Math.round(plantBase * days / stageDays * (state.tech && state.tech["O-FARM"] ? 1.25 : 1));
     if (getBuildingLevel(state, "nursery") >= 1) plantWanted = Math.round(plantWanted * 1.25);
@@ -354,6 +414,13 @@
           `草药 +${herbAdded}`, herbAdded < herbWanted ? "背包已满，多出的草药没能带回" : null
         ], "good");
       }
+    }
+    const herbGardenWanted = Math.round((getBuildingLevelData(state, "herbGarden").herbPerStage || 0) * days / stageDays);
+    if (herbGardenWanted > 0) {
+      const herbAdded = addRes(state, "herb", herbGardenWanted);
+      push("herb", "药圃", `药圃在 ${days} 天里收下了 ${herbGardenWanted} 份草药。`, [
+        `草药 +${herbAdded}`, herbAdded < herbGardenWanted ? "背包已满，多出的草药没能带回" : null
+      ], "good");
     }
     if (state.tech && state.tech.S7) {
       const cycles = Math.max(0, Math.round(days / stageDays));
@@ -439,6 +506,14 @@
         ], "good");
       }
     }
+    const stageStormBroken = rollWeatherDamage(state);
+    if (stageStormBroken) {
+      const brokenName = D.buildings[stageStormBroken] ? D.buildings[stageStormBroken].name : stageStormBroken;
+      push("warning", "风暴损毁", `${getWeatherConfig(state).name}袭击了营地的设施，${brokenName}受损了。`, [
+        `${brokenName} 失效`, "下一阶段可用「修缮设施」修复"
+      ], "bad");
+      log(state, `${getWeatherConfig(state).name}损坏了${brokenName}。`, "bad");
+    }
     if (getBuildingLevel(state, "pharmacy") >= 1) {
       let cured = false;
       if (state.status.sickness && (state.res.herb || 0) >= 1) {
@@ -485,6 +560,7 @@
     let healed = 0;
     let sickDays = 0;
     let injuryDays = 0;
+    let coldDamage = 0;
     for (let d = 0; d < days && !state.over; d++) {
       if (state.status.sickness) {
         sickDays += 1;
@@ -507,6 +583,14 @@
       if (!state.over) {
         state.stress = clamp(state.stress - stressReliefPerDay, 0, 100);
       }
+      if (!state.over && getSeason(state).cold) {
+        const warmth = getWinterWarmth(state, !!state.fire);
+        if (warmth < 2) {
+          const dmg = Math.max(1, Math.round((2 - warmth) * 6));
+          applyDamage(state, dmg, "失温");
+          coldDamage += dmg;
+        }
+      }
     }
     if (healed > 0) push("sleep", "自动休整", `营地在 ${days} 天里自动照顾了起居。`, [`体力 +${healed}`], "good");
     if (sickDays > 0 || injuryDays > 0) {
@@ -514,6 +598,9 @@
         sickDays > 0 ? `疾病结算 ${sickDays} 天` : null,
         injuryDays > 0 ? `负伤恢复 ${injuryDays} 天` : null
       ], state.over ? "bad" : "neutral");
+    }
+    if (coldDamage > 0) {
+      push("stress", "冬季保暖", "鲸眠月的夜晚消耗了不少体力。火、居所或皮毯能减轻失温。", [`体力 −${coldDamage}`], state.over ? "bad" : "bad");
     }
     state.fire = true;
     return steps;
@@ -532,20 +619,12 @@
       return { ok: true, phase: "done", stage: completed, nextStage: null, steps, over: state.over };
     }
     if (completed.goalReached) {
-      state.over = { type: "win", cause: null, day: goalDay };
-      steps.push({
-        icon: "star", title: "目标日完成",
-        text: goalDay === 365 ? "第 365 天，归潮日到来。" : `第 ${goalDay} 天，本局到达了当前目标日。`,
-        lines: [goalDay === 365 ? "归潮日" : "开发目标日"], tone: "good"
-      });
-      log(state, `撑过了第 ${goalDay} 天，到达目标日。`, "good");
+      finalizeWin(state, steps, goalDay);
       return { ok: true, phase: "done", stage: completed, nextStage: null, steps, over: state.over };
     }
     const nextStage = createAutomationStage(state, completed.index + 1, state.day);
     if (!nextStage) {
-      state.over = { type: "win", cause: null, day: goalDay };
-      steps.push({ icon: "star", title: "目标日完成", text: `第 ${goalDay} 天，本局到达了当前目标日。`, lines: ["目标日"], tone: "good" });
-      log(state, `撑过了第 ${goalDay} 天，到达目标日。`, "good");
+      finalizeWin(state, steps, goalDay);
     } else {
       state.stage = nextStage;
       state.ap = nextStage.totalAp;
@@ -566,6 +645,18 @@
     if (state.damagedBuildings[buildingId]) return false;
     state.damagedBuildings[buildingId] = true;
     return true;
+  }
+  function damageRandomBuilding(state) {
+    const candidates = Object.keys(D.buildings).filter(id => getBuildingLevel(state, id) > 0 && !isBuildingDamaged(state, id));
+    if (!candidates.length) return null;
+    const target = pick(state, candidates);
+    return damageBuilding(state, target) ? target : null;
+  }
+  function rollWeatherDamage(state) {
+    if (!isFullYearRun(state) || !getWeatherConfig(state).damageRisk) return null;
+    const risk = (getWeatherConfig(state).damageRisk || 0) * (getBuildingLevel(state, "stoneWorkshop") >= 1 ? 0.6 : 1);
+    if (!roll(state, risk)) return null;
+    return damageRandomBuilding(state);
   }
   function rollTideNetCatches(state, days) {
     const data = getBuildingLevelData(state, "tideNet");
@@ -992,6 +1083,47 @@
     const pool = D.seasonPool && D.seasonPool.length ? D.seasonPool : ["spring"];
     return pool[hashSeed(`${seed}|landing-season`) % pool.length];
   }
+  function getSeasonOrder() {
+    return D.seasonOrder && D.seasonOrder.length ? D.seasonOrder : ["spring", "summer", "autumn", "winter"];
+  }
+  function getSeasonForDay(state, day) {
+    const order = getSeasonOrder();
+    const landing = state.landingSeason || state.season || order[0];
+    const start = Math.max(0, order.indexOf(landing));
+    const index = start + Math.floor((Math.max(1, Number(day) || 1) - 1) / (M.daysPerSeason || 91));
+    return order[index % order.length];
+  }
+  function syncSeason(state) {
+    const next = getSeasonForDay(state, state.day);
+    if (state.season !== next) {
+      state.season = next;
+      log(state, `季节转为${getSeasonConfig(next).label}。`, "info");
+    }
+  }
+  function isFullYearRun(state) {
+    return getGoalDay(state) >= 91;
+  }
+  function getWeatherForDay(state, day) {
+    if (!isFullYearRun(state)) return "clear";
+    const season = getSeasonForDay(state, day);
+    const pool = (D.weatherPool && D.weatherPool[season]) || ["clear"];
+    return pool[hashSeed(`${state.seed}|weather|${day}`) % pool.length] || "clear";
+  }
+  function getWeatherConfig(state) {
+    return (D.weather && D.weather[state.weather]) || D.weather.clear;
+  }
+  function refreshWeather(state) {
+    state.weather = getWeatherForDay(state, state.day);
+    state.weatherForecast = getWeatherForDay(state, state.day + 1);
+  }
+  function getWaterNeed(state) {
+    return Math.max(1, Number(getSeason(state).waterNeed) || 1);
+  }
+  function getWinterWarmth(state, fireForNight) {
+    const shelter = getBuildingLevel(state, "shelter");
+    return (fireForNight ? 1 : 0) + (state.pelt ? 1 : 0) + (state.tent ? 0.5 : 0)
+      + (shelter >= 1 ? 1 : 0) + (shelter >= 2 ? 1 : 0);
+  }
   function generateHuntOffers(state) {
     return weightedSample(state, D.beasts, 3, b => b.weight).map(b => b.id);
   }
@@ -1013,6 +1145,10 @@
       ap: M.apPerDay,
       location: "camp",
       season: null,
+      landingSeason: null,
+      weather: "clear",
+      weatherForecast: null,
+      tidePressure: 0,
       over: null,
       pendingEvent: null,
       originId: null,
@@ -1027,7 +1163,7 @@
       nativeRelation: 0,
       nativeFlags: { contact: false, trade: false, taught: false, commune: false, conflict: false, reconciled: false, alliance: false },
       nativeNpc: Object.fromEntries(Object.keys((D.native && D.native.npcs) || {}).map(id => [id, { trades: {}, taught: false }])),
-      counters: { manualFishing: 0 },
+      counters: { manualFishing: 0, manualHunting: 0, searches: 0, cooking: 0, crafts: 0, fireLights: 0 },
       damagedBuildings: {},
       fire: false,
       tent: false,
@@ -1099,8 +1235,10 @@
     });
     state.huntOffers = generateHuntOffers(state);
     state.season = getSeasonForSeed(seed);
+    state.landingSeason = state.season;
+    refreshWeather(state);
 
-    log(state, `潮水把你冲上了无名岛。落地季：${getSeason(state).label}。先确认火、水和食物。`, "info");
+    log(state, `潮水把你冲上了无名岛。落地季：${getSeason(state).label}，天气：${getWeatherConfig(state).name}。先确认火、水和食物。`, "info");
     log(state, `你是${origin.name}，带着${D.fireTools[fireId].name}、${D.tools[forageId].name}和${D.survivalTools[survivalId].name}开始了求生。${getSeason(state).desc}`, "info");
     return state;
   }
@@ -1123,6 +1261,12 @@
 
     // 所有版本共用的缺省字段。
     if (!D.seasons[st.season]) st.season = D.seasonPool[0];
+    if (!st.landingSeason || !D.seasons[st.landingSeason]) st.landingSeason = st.season;
+    if (!st.weather || !D.weather[st.weather]) st.weather = "clear";
+    if (st.weatherForecast === undefined) st.weatherForecast = null;
+    if (!Number.isFinite(Number(st.tidePressure))) st.tidePressure = 0;
+    // P2 v3 存档仍是 14 天切片；升级到 v4 后继续 365 天全年版。
+    if (fromVersion === 3 && Number(st.goalDay) === 14) st.goalDay = 365;
     if (st.goalDay === undefined || !Number.isFinite(Number(st.goalDay)) || Number(st.goalDay) <= 0) {
       st.goalDay = M.runDays || M.sliceDays || 14;
     }
@@ -1161,7 +1305,9 @@
       if (st.nativeNpc[id].taught === undefined) st.nativeNpc[id].taught = false;
     }
     if (!st.counters || typeof st.counters !== "object") st.counters = {};
-    if (st.counters.manualFishing === undefined) st.counters.manualFishing = 0;
+    for (const key of ["manualFishing", "manualHunting", "searches", "cooking", "crafts", "fireLights"]) {
+      if (st.counters[key] === undefined) st.counters[key] = 0;
+    }
     if (!st.damagedBuildings || typeof st.damagedBuildings !== "object") st.damagedBuildings = {};
 
     st.version = M.saveVersion;
@@ -1171,12 +1317,14 @@
   // ------------------------------ 判定预览 ------------------------------
   function getGatherChance(state) {
     let p = getSeason(state).gather * (0.70 + state.abilities.plant);
+    p *= getWeatherConfig(state).gatherMult || 1;
     if (isAnxious(state)) p *= 0.9;
     return clamp(p, 0, 0.95);
   }
   function getHerbChance(state) { return getGatherChance(state); }
   function getFishChance(state) {
     let p = 0.50 + (getOrigin(state).fishingBonus || 0);
+    p += getWeatherConfig(state).fishBonus || 0;
     if (state.tech && state.tech["O-FISH"]) p += 0.05;
     if (isAnxious(state)) p *= 0.9;
     return clamp(p, 0, 0.95);
@@ -1263,6 +1411,8 @@
       state.flags.signalClue = false;
     }
     beginAP(state);
+    if (!state.counters) state.counters = {};
+    state.counters.searches = (state.counters.searches || 0) + 1;
     const ev = getSearchEventForLocation(state, loc.id);
     if (ev) {
       state.pendingEvent = ev.id;
@@ -1412,6 +1562,19 @@
         if (!hasTool(state, "signalGun")) return no("需要军用信号枪");
         if ((state.res.ammo || 0) <= 0) return no("没有弹药");
         return ok("选择：威慑 / 信标 / 线索");
+      case "repair": {
+        const damaged = Object.keys(state.damagedBuildings || {})
+          .filter(id => state.damagedBuildings[id] && getBuildingLevel(state, id) > 0);
+        if (!damaged.length) return no("没有受损设施");
+        if ((state.res.wood || 0) < 2) return no("需要 2 木材");
+        return ok(`修复 ${D.buildings[damaged[0]] ? D.buildings[damaged[0]].name : damaged[0]} · 木材 −2`);
+      }
+      case "depart": {
+        if (getGoalDay(state) < 365) return no("当前不是 365 天完整流程");
+        if (state.day >= 365) return no("归潮日已到，会自动结算");
+        if (getAvailableRescueEndings(state).every(id => id === "E-R1")) return no("尚未完成可提前启程的救援路线");
+        return ok("按已完成路线提前离岛");
+      }
       case "searchInfo":
       case "wander": {
         const loc = D.locations.find(l => l.id === state.location);
@@ -1765,9 +1928,13 @@
     const warnings = [];
     if (state.over) return warnings;
     const hasFood = state.foods.some(f => f.count > 0 && foodDaysLeft(state, f) >= 1);
-    if ((state.res.water || 0) <= 0) warnings.push("今晚没有淡水：入夜将 −30 体力");
+    const waterNeed = getWaterNeed(state);
+    if ((state.res.water || 0) < waterNeed) warnings.push((state.res.water || 0) <= 0
+      ? "今晚没有淡水：入夜将 −30 体力"
+      : `今晚需要 ${waterNeed} 份淡水：当前只有 ${state.res.water || 0} 份，会脱水`);
     if (!hasFood) warnings.push("今晚没有食物：入夜将 −20 体力");
     if (state.fire && !getBuildingLevelData(state, "fireStarter").freeFirewood && (state.res.wood || 0) <= 0) warnings.push("没有木材添火：今晚火种会熄灭");
+    if (getSeason(state).cold && getWinterWarmth(state, !!state.fire) < 2) warnings.push("鲸眠月保暖不足：需要有火、居所或皮毯中的至少两类");
     return warnings;
   }
 
@@ -1783,6 +1950,30 @@
     }
 
     switch (actionId) {
+      case "depart": {
+        if (getGoalDay(state) < 365) return failure("当前不是 365 天完整流程。", "无法启程");
+        if (state.day >= 365) return failure("归潮日已到，等待自动救援结算。", "无法启程");
+        if (getAvailableRescueEndings(state).every(id => id === "E-R1")) return failure("尚未完成任何救援路线。", "无法启程");
+        beginAP(state);
+        state.pendingEvent = null;
+        finalizeWin(state, [], 365);
+        return makeOutcome(state.over.endingName, "你决定不再等归潮日，带着已完成的路线提前启程。", [
+          state.over.originEpilogue || "", "提前离岛", "归潮日前启程"
+        ], "good", (D.endings.rescue[state.over.endingId] && D.endings.rescue[state.over.endingId].icon) || "map");
+      }
+      case "repair": {
+        const damaged = Object.keys(state.damagedBuildings || {})
+          .filter(id => state.damagedBuildings[id] && getBuildingLevel(state, id) > 0);
+        if (!damaged.length) return failure("没有受损的设施。", "无需修缮");
+        if ((state.res.wood || 0) < 2) return failure("修缮需要 2 份木材。", "材料不足");
+        beginAP(state);
+        const target = damaged[0];
+        state.res.wood -= 2;
+        delete state.damagedBuildings[target];
+        const name = D.buildings[target] ? D.buildings[target].name : target;
+        log(state, `修缮了受损的${name}。`, "good");
+        return makeOutcome("修缮完成", `你把${name}重新加固好，夜里又能正常运作了。`, [`${name} 已恢复 · 木材 −2`], "good", "craft");
+      }
       case "searchInfo":
       case "wander":
         return doSearchAction(state, actionId);
@@ -1799,6 +1990,7 @@
           state.fire = true;
           growAbility(state, "fire");
           state.stats.fireLights += 1;
+          state.counters.fireLights = (state.counters.fireLights || 0) + 1;
           log(state, `用${opt.name}生起了火。`, "good");
           return makeOutcome("火种燃起", `你用${opt.name}点亮了营地篝火。`, [], "good", "fire");
         }
@@ -2042,6 +2234,7 @@
           total += old.count;
         }
         state.stats.smoked += total;
+        state.counters.cooking = (state.counters.cooking || 0) + 1;
         log(state, `熏制了 ${total} 份生食，可保存更久。`, "good");
         return makeOutcome("熏制完成", "烟火慢慢带走水分，肉和鱼的颜色变深了。", [`熏制 ${total} 份 · 保鲜 ${getSmokedShelfLife(state)} 天`], "good", "smoke");
       }
@@ -2055,6 +2248,7 @@
         }
         if (row.skill) growAbility(state, row.skill);
         for (const c of row.costItems) state.res[c.key] -= c.need;
+        state.counters.crafts = (state.counters.crafts || 0) + 1;
         if (row.target === "upgrade") {
           const apBefore = getApBonus(state);
           setBuildingLevel(state, row.building, row.level);
@@ -2150,6 +2344,7 @@
           }
           growAbility(state, "meat");
           state.stats.huntsWon += 1;
+          state.counters.manualHunting = (state.counters.manualHunting || 0) + 1;
           state.stats.meat += meatAdded;
           state.stats.hides += hideAdded;
           const lines = [`${beast.name}肉 ×${meatAdded}（${beast.meatGrade} 级 · 生鲜 2 天）`];
@@ -2239,6 +2434,7 @@
       : !!fireForNight;
     let p = M.nightRaidChance * (fireOn ? (M.raidFireChanceMult || 0.5) : 1);
     if (state.tech && state.tech.S6) p *= 0.5;
+    p *= getBuildingLevelData(state, "nightBell").raidChanceMult || 1;
     return p;
   }
   function getRaidBaseChance(state) {
@@ -2345,26 +2541,56 @@
     }
     const fireForNight = !!state.fire;
 
-    // 3. 夜间饮水
-    if ((state.res.water || 0) > 0) {
+    // 2.5 风暴/台风可能损坏设施；损坏的设施会失效，直到修缮或石工坊修复。
+    const stormBroken = rollWeatherDamage(state);
+    if (stormBroken) {
+      const brokenName = D.buildings[stormBroken] ? D.buildings[stormBroken].name : stormBroken;
+      push("warning", "风暴损毁", `${getWeatherConfig(state).name}撕开了营地的一角，${brokenName}受损了。`, [
+        `${brokenName} 失效`, "需要 1 AP + 2 木材修缮"
+      ], "bad");
+      log(state, `${getWeatherConfig(state).name}损坏了${brokenName}。`, "bad");
+    }
+
+    // 3. 夜间饮水（夏季 2 份/夜，其余季节 1 份）
+    const waterNeed = getWaterNeed(state);
+    let waterDrunk = 0;
+    while (waterDrunk < waterNeed && (state.res.water || 0) > 0) {
       state.res.water -= 1;
-      push("water", "夜间饮水", "你喝掉了 1 份淡水。", ["淡水 −1"], "neutral");
+      waterDrunk += 1;
+    }
+    if (waterDrunk >= waterNeed) {
+      push("water", "夜间饮水", `你喝掉了 ${waterNeed} 份淡水。`, [`淡水 −${waterNeed}`], "neutral");
     } else {
-      applyDamage(state, 30, "脱水");
-      push("water", "严重缺水", "一整天没有喝到淡水，身体迅速虚弱下去。", ["体力 −30", state.over ? "死因：脱水" : null], "bad");
-      log(state, "没有淡水，因脱水倒下。", "bad");
+      const dmg = waterDrunk > 0 ? 15 : 30;
+      applyDamage(state, dmg, "脱水");
+      push("water", waterDrunk > 0 ? "饮水不足" : "严重缺水", waterDrunk > 0
+        ? "淡水不够，身体没能撑过这一晚的消耗。"
+        : "一整天没有喝到淡水，身体迅速虚弱下去。", [
+        `淡水 −${waterDrunk}`, `体力 −${dmg}`, state.over ? "死因：脱水" : null
+      ], "bad");
+      log(state, waterDrunk > 0 ? "淡水不足，身体脱水。" : "没有淡水，因脱水倒下。", "bad");
       if (state.over) return finishNightResult(state, endedDay, steps);
     }
 
     // 3.5 集雨器：从夜里潮气中收集淡水
     if (state.rainCollector) {
-      const waterPerNight = getBuildingLevelData(state, "rainCollector").waterPerNight || 1;
+      const weatherWater = getWeatherConfig(state).waterBonus || 0;
+      const waterPerNight = Math.max(0, (getBuildingLevelData(state, "rainCollector").waterPerNight ?? 1) + weatherWater);
       const added = addRes(state, "water", waterPerNight);
       if (added > 0) {
         push("water", "集雨器", "夜里的潮气凝成水珠，顺着槽流进了容器。", [`淡水 +${added}`], "good");
         log(state, `集雨器收集到了 ${added} 份淡水。`, "good");
       } else {
         push("water", "集雨器", "集雨器里积了一点水，但背包已经满了。", ["背包已满，没能收集"], "neutral");
+      }
+    }
+    if (getBuildingLevel(state, "waterChannel") >= 1 && !isBuildingDamaged(state, "waterChannel")) {
+      const channelWanted = getBuildingLevelData(state, "waterChannel").waterPerNight || 1;
+      const channelAdded = addRes(state, "water", channelWanted);
+      if (channelAdded > 0) {
+        push("water", "引水渠", "溪水顺着石槽流进营地，夜里的储水又添了一份。", [`淡水 +${channelAdded}`], "good");
+      } else {
+        push("water", "引水渠", "引水渠送来了一份淡水，但背包已经满了。", ["背包已满，没能收集"], "neutral");
       }
     }
 
@@ -2551,6 +2777,20 @@
       }
     }
 
+    // 14. 冬季保暖：火、皮毯、帐篷与居所共同抵抗鲸眠月的寒气。
+    if (!state.over && getSeason(state).cold) {
+      const warmth = getWinterWarmth(state, fireForNight);
+      if (warmth < 2) {
+        const coldDmg = Math.max(1, Math.round((2 - warmth) * 6));
+        applyDamage(state, coldDmg, "失温");
+        push("stress", "鲸眠月寒风", "夜里冷得像有人把海水倒在身上。火、居所或皮毯都能帮你挡一挡。", [
+          `保暖不足（${warmth.toFixed(1)}/2）`, `体力 −${coldDmg}`, state.over ? "死因：失温" : null
+        ], "bad");
+        log(state, `冬夜保暖不足，体力 −${coldDmg}。`, "bad");
+        if (state.over) return finishNightResult(state, endedDay, steps);
+      }
+    }
+
     return finishNightResult(state, endedDay, steps);
   }
 
@@ -2617,17 +2857,11 @@
     if (!state.over) {
       const goalDay = Math.max(1, Number(state.goalDay) || M.sliceDays || 14);
       if (state.day >= goalDay) {
-        state.over = { type: "win", cause: null, day: state.day };
-        steps.push({
-          icon: "star", title: "黎明到来",
-          text: goalDay === 14
-            ? `你撑过了第 ${goalDay} 天。晨光里，海平线上出现了一艘船的影子。`
-            : `你撑过了第 ${goalDay} 天，到达了当前开发目标日。`,
-          lines: [goalDay === 14 ? "垂直切片通关" : "已到达本局目标日"], tone: "good"
-        });
-        log(state, `撑过了第 ${goalDay} 天${goalDay === 14 ? "，垂直切片通关" : "，到达本局目标日"}。`, "good");
+        finalizeWin(state, steps, goalDay);
       } else {
         state.day += 1;
+        syncSeason(state);
+        refreshWeather(state);
         const enteredAutomation = tryEnterAutomation(state);
         if (!enteredAutomation) {
           state.ap = getDailyAp(state);
@@ -2654,10 +2888,29 @@
     if (state.day < (M.randomEventMinDay || 2)) return;
     const history = Array.isArray(state.flags.eventHistory) ? state.flags.eventHistory : [];
     const candidates = Object.values(D.events).filter(ev => isRandomEventEligible(state, ev) && !history.includes(ev.id));
-    if (!candidates.length) return;
-    if (rand(state) < M.randomEventChance) {
+    if (candidates.length && rand(state) < M.randomEventChance) {
       state.pendingEvent = pick(state, candidates).id;
+      return;
     }
+    if (isFullYearRun(state)) scheduleFullEvent(state);
+  }
+
+  function scheduleFullEvent(state) {
+    if (!state || state.over || state.pendingEvent || !isFullYearRun(state)) return null;
+    const history = Array.isArray(state.flags && state.flags.eventHistory) ? state.flags.eventHistory : [];
+    const order = ["main", "native", "origin", "rescue", "collection", "weather", "night", "daily"];
+    for (const pool of order) {
+      const candidates = Object.values(D.storyEvents || {})
+        .filter(ev => ev.fullEvent && !ev.legacyAlias && ev.pool === pool
+          && !history.includes(ev.id) && checkStoryRequirements(state, ev.requires))
+        .sort((a, b) => (Number(a.requires && a.requires.dayMin) || 0) - (Number(b.requires && b.requires.dayMin) || 0)
+          || String(a.id).localeCompare(String(b.id)));
+      if (candidates.length) {
+        state.pendingEvent = candidates[0].id;
+        return candidates[0].id;
+      }
+    }
+    return null;
   }
 
   // ------------------------------ 事件 ------------------------------
@@ -3085,6 +3338,13 @@
     getSeason,
     getSeasonConfig,
     getSeasonForSeed,
+    getSeasonForDay,
+    getWeatherConfig,
+    getWeatherForDay,
+    getWaterNeed,
+    getWinterWarmth,
+    getAvailableRescueEndings,
+    chooseFinalEnding,
     getRouletteEquips,
     getBuildingLevel,
     getBuildingLevelData,

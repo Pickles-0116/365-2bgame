@@ -421,7 +421,7 @@
               </div>
             </div>
           </div>
-          <div class="guide-callout">${icon("star")}<span>目标：撑过 <b>14 天</b>。本局落地季是<b>${esc(season.label)}</b>：${esc(season.desc)} 地点标签上会写着那里能做什么：「丛林 · 砍柴 · 采摘 · 狩猎」「礁石滩 · 钓鱼 · 采石」；营地里的<b>浮木堆</b>、<b>火堆</b>和丛林/礁石滩里的热点也都可以直接点。</span></div>
+          <div class="guide-callout">${icon("star")}<span>目标：活着走到<b>第 365 天</b>的归潮日。本局落地季是<b>${esc(season.label)}</b>：${esc(season.desc)} 四季每 91 天轮转，夏夜需要 2 份淡水，鲸眠月要注意保暖。地点标签上写着那里能做什么；营地里的<b>浮木堆</b>、<b>火堆</b>和丛林/礁石滩里的热点也都可以直接点。</span></div>
         </div>
         <footer class="modal-foot">
           <span class="foot-note">这页引导之后可在「玩法说明」里再次查看。</span>
@@ -519,6 +519,13 @@
     seasonPill.textContent = season.name;
     seasonPill.dataset.season = season.id;
     seasonPill.title = season.desc;
+    const weather = R.getWeatherConfig(S);
+    const weatherPill = $("#weather-pill");
+    if (weatherPill) {
+      weatherPill.textContent = weather.name;
+      const canForecast = !!(S.tech && (S.tech.R3 || S.tech.E6)) || R.hasTool(S, "telescope");
+      weatherPill.title = `${weather.desc}${canForecast && S.weatherForecast ? ` 明日：${D.weather[S.weatherForecast] ? D.weather[S.weatherForecast].name : S.weatherForecast}` : ""}`;
+    }
     const phasePill = $("#phase-pill");
     if (phasePill) {
       phasePill.textContent = info.phase === "automation" ? "自动化" : "启动期";
@@ -532,8 +539,8 @@
       $("#day-sub").textContent = `第 ${info.stage.index + 1} 阶段 · 第 ${stageDay}/${info.stage.days} 天 · AP ${S.ap}/${info.stage.totalAp}`;
     } else {
       const base = S.day >= goalDay
-        ? (isSliceGoal ? `第 ${goalDay} 天 · 撑过去就能等到船` : `第 ${goalDay} 天 · 当前目标日`)
-        : `距${isSliceGoal ? "切片" : "目标"}结束还有 ${goalDay - S.day} 天`;
+        ? (isSliceGoal ? `第 ${goalDay} 天 · 撑过去就能等到船` : (goalDay === 365 ? `第 ${goalDay} 天 · 归潮日` : `第 ${goalDay} 天 · 当前目标日`))
+        : (isSliceGoal ? `距切片结束还有 ${goalDay - S.day} 天` : (goalDay === 365 ? `距归潮日还有 ${goalDay - S.day} 天` : `距目标结束还有 ${goalDay - S.day} 天`));
       $("#day-sub").textContent = `${base} · AP ${S.ap}/${R.getDailyAp(S)}`;
     }
     const goalLabel = $("#day-goal-label");
@@ -599,6 +606,7 @@
   function renderTonight() {
     const title = $("#tonight-panel-title");
     const note = $("#tonight-panel-note");
+    const isFullYear = (Number(S.goalDay) || 0) >= 91;
     if (isAutomation()) {
       const info = R.getPhaseInfo(S);
       if (title) title.textContent = "自动化阶段";
@@ -617,9 +625,16 @@
     if (note) note.textContent = "入夜前看一眼";
     const rows = [];
     const water = S.res.water || 0;
-    rows.push(water > 0
-      ? `<li class="is-good">${icon("water")}<span><b>饮水</b>：库存 ${water} 份，今晚会消耗 1 份。</span></li>`
-      : `<li class="is-bad">${icon("water")}<span><b>缺水</b>：没有淡水，入夜会损失 30 点体力。</span></li>`);
+    const waterNeed = R.getWaterNeed(S);
+    rows.push(water >= waterNeed
+      ? `<li class="is-good">${icon("water")}<span><b>饮水</b>：库存 ${water} 份，今晚会消耗 ${waterNeed} 份${waterNeed > 1 ? "（夏季）" : ""}。</span></li>`
+      : (water > 0
+        ? `<li class="is-warn">${icon("water")}<span><b>饮水不足</b>：今晚需要 ${waterNeed} 份，当前只有 ${water} 份，入夜会脱水。</span></li>`
+        : `<li class="is-bad">${icon("water")}<span><b>缺水</b>：没有淡水，入夜会损失 30 点体力。</span></li>`));
+    const weather = R.getWeatherConfig(S);
+    const canForecast = !!(S.tech && (S.tech.R3 || S.tech.E6)) || R.hasTool(S, "telescope");
+    const forecast = S.weatherForecast && D.weather[S.weatherForecast] ? D.weather[S.weatherForecast].name : "未知";
+    rows.push(`<li class="is-neutral">${icon(weather.icon || "star")}<span><b>天气</b>：${esc(weather.name)}（${esc(weather.desc)}）${isFullYear && canForecast ? ` · 明日：${esc(forecast)}` : ""}</span></li>`);
     const totalFood = foodCount();
     rows.push(totalFood > 0
       ? `<li class="is-good">${icon("fruit")}<span><b>食物</b>：${totalFood} 份可食，入夜前记得吃晚餐。</span></li>`
@@ -643,8 +658,18 @@
       : (S.fire ? "没有木材续燃，火种今晚会熄灭；点亮火种可让夜袭风险减半。" : "点亮火种可让夜袭风险减半；遭遇时可用火把驱赶，或投食引开。");
     rows.push(`<li class="${fireForNight ? "is-neutral" : "is-warn"}">${icon("paw")}<span><b>夜袭</b>：风险约 ${raidPct}%。${raidNote}</span></li>`);
     if (S.rainCollector) {
-      const waterPerNight = R.getBuildingLevelData(S, "rainCollector").waterPerNight || 1;
+      const waterPerNight = R.getBuildingLevelData(S, "rainCollector").waterPerNight ?? 1;
       rows.push(`<li class="is-good">${icon("water")}<span><b>集雨器</b>：入夜后会自动收集 ${waterPerNight} 份淡水。</span></li>`);
+    }
+    if (S.buildingLevels && S.buildingLevels.waterChannel >= 1) {
+      rows.push(`<li class="is-good">${icon("water")}<span><b>引水渠</b>：入夜后会自动引入 1 份淡水。</span></li>`);
+    }
+    if (R.getSeason(S).cold && R.getWinterWarmth(S, !!S.fire) < 2) {
+      rows.push(`<li class="is-bad">${icon("stress")}<span><b>鲸眠月</b>：保暖不足，入夜会失温；准备火、居所或皮毯。</span></li>`);
+    }
+    const damagedIds = Object.keys(S.damagedBuildings || {}).filter(id => S.damagedBuildings[id]);
+    if (damagedIds.length) {
+      rows.push(`<li class="is-bad">${icon("warning")}<span><b>设施受损</b>：${damagedIds.map(id => esc(D.buildings[id] ? D.buildings[id].name : id)).join("、")}。去营地「修缮设施」修复。</span></li>`);
     }
     if (S.ap <= 0) rows.push(`<li class="is-warn">${icon("sleep")}<span><b>行动点</b>：已经用尽，点击「结束今日」安排晚餐。</span></li>`);
     $("#tonight-list").innerHTML = rows.join("");
@@ -761,6 +786,11 @@
     ui.hintOverride = null;
     const actionIds = loc.actions.filter(id => {
       const def = D.actions[id];
+      if (id === "repair") return Object.keys(S.damagedBuildings || {}).some(k => S.damagedBuildings[k]);
+      if (id === "depart") {
+        return (Number(S.goalDay) || 0) >= 365 && S.day < 365
+          && R.getAvailableRescueEndings(S).some(x => x !== "E-R1");
+      }
       return !def || !def.requiresTool || R.hasTool(S, def.requiresTool);
     });
     tray.style.gridTemplateColumns = `repeat(${Math.max(1, actionIds.length)}, minmax(0, 1fr))`;
@@ -1977,7 +2007,7 @@
         <header class="modal-head">
           <p class="eyebrow">生存手册</p>
           <h2>荒岛求生 365 天 · 玩法说明</h2>
-          <p class="modal-lead">这是一个手绘场景 × 纸艺界面的轻量荒岛生存经营游戏。垂直切片中，你需要在${esc(season.label)}的 14 天里活下来。本局落地季会在春、夏、秋中按种子随机；场景里的浮木堆、火堆和热点可以直接点击，上方地点标签的副标题写着那里能做什么。</p>
+          <p class="modal-lead">这是一个手绘场景 × 纸艺界面的轻量荒岛生存经营游戏。你从随机落地季上岛，经历四季轮转，用采集、建造、科技、项目、屿民关系和故事活到第 365 天的归潮日；存活就一定有救援，不同路线通往不同结局。落地季在春、夏、秋中按种子随机；场景里的浮木堆、火堆和热点可以直接点击，上方地点标签的副标题写着那里能做什么。</p>
         </header>
         <div class="modal-body">
           <div class="help-sources">
@@ -1991,15 +2021,15 @@
           <div class="help-grid">
             <div class="help-card">
               <h4>${icon("star")}本局落地季</h4>
-              <p>落地季：<b>${esc(season.label)}</b>。${esc(season.desc)} 14 天切片不会跨季；完整版按 91 天推进四季。</p>
+              <p>落地季：<b>${esc(season.label)}</b>。当前是<b>${esc(season.label)}</b>（${esc(season.desc)}）。四季每 91 天轮转，全年 365 天。夏夜每天需要 2 份淡水；冬季鲸眠月没有火/居所/皮毯保暖会失温。</p>
             </div>
             <div class="help-card">
               <h4>${icon("ap")}每天 3–5 行动点</h4>
-              <p>每天基础 3 点行动点（AP），居所升到 Lv2/Lv3 后每日行动点提高到 4/5 点；切片当前共有 ${Object.keys(D.actions).length} 种行动。每个行动消耗 1 AP；正常新局用完后点击「结束今日」安排晚餐并入夜。自动化阶段改为每 10 天一个阶段、用阶段 AP 池结算。出身专属配方从第 2 天起在制作面板的「出身」页签开放。</p>
+              <p>每天基础 3 点行动点（AP），居所升到 Lv2/Lv3 后每日行动点提高到 4/5 点；当前共有 ${Object.keys(D.actions).length} 种行动。每个行动消耗 1 AP；启动期用完后点击「结束今日」安排晚餐并入夜。自动化阶段改为每 10 天一个阶段、用阶段 AP 池结算。出身专属配方从第 2 天起在制作面板的「出身」页签开放。</p>
             </div>
             <div class="help-card">
               <h4>${icon("craft")}工程、科技与项目</h4>
-              <p>营地面板的「工程」分为科技和项目。科技现有 ${Object.keys(D.tech).length} 个节点：24 个公共节点和 8 个出身节点；S1–S3 解锁自动设施，E1/E2/E5 探索科技分别解锁鸣溪谷、听潮顶与潮下洞，R4 是旧船整备，N1 是潮汐手语。集雨器 Lv2、自动渔网、菜圃、自动炊事台、生火装置 Lv2 齐全后，开发版和完整版会在第 15 天起的下一个黎明进入自动化；渔夫也可以用潮汐渔网替代自动渔网。项目板有 ${Object.keys(D.projects).length} 条长线项目，每阶段消耗 AP 和材料，完成阶段会写入路线旗标并触发故事。当前正常新局仍以 14 天切片为目标。</p>
+              <p>营地面板的「工程」分为科技和项目。科技现有 ${Object.keys(D.tech).length} 个节点：24 个公共节点和 8 个出身节点；S1–S3 解锁自动设施，S4/S5/S6 解锁 T2 的引水渠/药圃/夜巡铃，S7 是 T3 自动工坊；E1/E2/E5 探索科技分别解锁鸣溪谷、听潮顶与潮下洞，R4 是旧船整备，N1 是潮汐手语。集雨器 Lv2、自动渔网、菜圃、自动炊事台、生火装置 Lv2 齐全后，会在第 15 天起的下一个黎明进入自动化；渔夫也可以用潮汐渔网替代自动渔网。项目板有 ${Object.keys(D.projects).length} 条长线项目，每阶段消耗 AP 和材料，完成阶段会写入路线旗标并触发故事。默认新局目标是第 365 天；第 365 天存活必定触发救援结局。</p>
             </div>
             <div class="help-card">
               <h4>${icon("paw")}屿民与潮谷</h4>
@@ -2023,7 +2053,7 @@
             </div>
             <div class="help-card">
               <h4>${icon("water")}每晚的消耗</h4>
-              <p>入夜消耗 1 淡水与 1 份晚餐。缺水 −30 体力；没有晚餐 −20 体力。生肉/生鱼 2 天内可吃，海藻 4 天，块茎 6 天，野果 4 天，烟熏食物 6 天（熏肉架 Lv2 为 9 天；熏腌坊和屠夫科技会进一步延长；获得当天算第 1 天）。</p>
+              <p>入夜消耗 1 份晚餐；淡水在春/秋/冬消耗 1 份、夏季消耗 2 份。缺水 −30 体力；没有晚餐 −20 体力。生肉/生鱼 2 天内可吃，海藻 4 天，块茎 6 天，野果 4 天，烟熏食物 6 天（熏肉架 Lv2 为 9 天；熏腌坊和屠夫科技会进一步延长；获得当天算第 1 天）。</p>
             </div>
             <div class="help-card">
               <h4>${icon("paw")}狩猎与负伤</h4>
@@ -2059,7 +2089,7 @@
             </div>
             <div class="help-card">
               <h4>${icon("check")}存档与种子</h4>
-              <p>每次行动与夜晚结算后都会自动保存；关闭页面后，下次可以从标题页「继续求生」。右上角显示本局种子，同一版本下可复现同一局。这是垂直切片，完整版的四季、365 天、周度大事件等会在后续加入。</p>
+              <p>每次行动与夜晚结算后都会自动保存；关闭页面后，下次可以从标题页「继续求生」。右上角显示本局种子，同一版本下可复现同一局。默认新局是 365 天四季完整流程：172 个完整版事件节点、天气与季节、T2/T3、设施受损与修缮、多救援结局和出身尾声均已接入。测试/开发入口仍可用 goalDay 运行 14 天切片回归。</p>
             </div>
             <div class="help-card">
               <h4>${icon("star")}替换人物形象</h4>
@@ -2395,6 +2425,8 @@
     const origin = R.getOrigin(S);
     const win = over.type === "win";
     const rescue = win && over.rescue;
+    const ending = win && over.endingId && D.endings && D.endings.rescue
+      ? D.endings.rescue[over.endingId] : null;
     const stats = [
       { value: win ? (rescue ? over.day : S.goalDay) : over.day, label: "存活天数" },
       { value: S.stats.meals, label: "吃过的饭" },
@@ -2405,13 +2437,15 @@
     const extra = toolDisplayList().map(t => t.label).join(" · ");
     const summary = rescue
       ? `第 ${over.day} 天，转盘指向了救生船。它绕过礁石滩，把你带离了这座荒岛。<br><b>幸运通关</b>；下一次，也许可以试试亲手撑到第 ${S.goalDay} 天。`
-      : (win
+      : (ending
+        ? `第 ${over.day} 天，${esc(ending.text)}<br><b>救援结局：${esc(ending.name)}</b>${over.originEpilogue ? `<br>出身尾声：${esc(over.originEpilogue)}` : ""}`
+        : (win
         ? (S.goalDay === 14
           ? `第 ${S.goalDay} 天清晨，海平线上出现了一艘船的影子。你带着营地里的烟火气，等到了离开的机会。<br><b>垂直切片到此结束</b>；完整版会继续到第 365 天，并加入四季、周度大事件与救援线索。`
           : `第 ${S.goalDay} 天清晨，本局到达了当前开发目标日。更长的主线内容将在后续版本接入。`)
-        : `第 ${over.day} 天，你因<b>${esc(over.cause)}</b>倒下了。荒岛不会记住每一场失败；下一次，你会更早为夜晚做准备。`);
-    const winTitle = S.goalDay === 365 ? "归潮日到来" : (S.goalDay === 14 ? "你等到了船影" : "到达当前目标日");
-    const winKicker = S.goalDay === 365 ? "归潮日 · 第 365 天" : (S.goalDay === 14 ? "垂直切片通关" : `当前目标日 · 第 ${S.goalDay} 天`);
+        : `第 ${over.day} 天，你因<b>${esc(over.cause)}</b>倒下了。荒岛不会记住每一场失败；下一次，你会更早为夜晚做准备。`));
+    const winTitle = ending ? ending.name : (S.goalDay === 365 ? "归潮日到来" : (S.goalDay === 14 ? "你等到了船影" : "到达当前目标日"));
+    const winKicker = ending ? `归潮日 · 第 ${over.day} 天 · ${ending.name}` : (S.goalDay === 365 ? "归潮日 · 第 365 天" : (S.goalDay === 14 ? "垂直切片通关" : `当前目标日 · 第 ${S.goalDay} 天`));
     const heroTitle = rescue ? "救生船靠岸了" : (win ? winTitle : "没能撑到最后");
     const kicker = rescue ? `幸运通关 · 第 ${over.day} 天 · 救生船` : (win ? winKicker : `求生失败 · 第 ${over.day} 天 · 死因：${over.cause}`);
     const heroImg = win ? "assets/art/scenes/title.webp" : "assets/art/scenes/camp.webp";

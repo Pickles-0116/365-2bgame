@@ -69,7 +69,7 @@ function cleanState(originId = "soldier") {
   s.nativeRelation = 0;
   s.nativeFlags = { contact: false, trade: false, taught: false, commune: false, conflict: false, reconciled: false, alliance: false };
   s.nativeNpc = Object.fromEntries(Object.keys(D.native.npcs).map(id => [id, { trades: {}, taught: false }]));
-  s.counters = { manualFishing: 0 };
+  s.counters = { manualFishing: 0, manualHunting: 0, searches: 0, cooking: 0, crafts: 0, fireLights: 0 };
   s.damagedBuildings = {};
   s.foods = [];
   s.nextFoodId = 1;
@@ -429,6 +429,25 @@ for (const [key, ev] of Object.entries(D.storyEvents || {})) {
     check(`故事事件 ${key}/${c.id} 可结算`, !!res && res.ok, res && (res.text || res.title || "failed"));
     check(`故事事件 ${key}/${c.id} 结算后关闭事件`, !s.pendingEvent);
   }
+}
+const fullEvents = Object.values(D.fullEvents || {});
+check("完整版事件节点总数 172", fullEvents.length === 172, fullEvents.length);
+const fullGroups = { daily: 0, weather: 0, main: 0, night: 0, native: 0, origin: 0, rescue: 0, collection: 0 };
+for (const ev of fullEvents) fullGroups[ev.pool] = (fullGroups[ev.pool] || 0) + 1;
+check("完整版事件池计数 36/16/20/10/18/32/20/20", JSON.stringify(fullGroups) === JSON.stringify({ daily: 36, weather: 16, main: 20, night: 10, native: 18, origin: 32, rescue: 20, collection: 20 }), JSON.stringify(fullGroups));
+check("完整版事件旧原型别名 10 个", fullEvents.filter(e => e.legacyAlias).length === 10, fullEvents.filter(e => e.legacyAlias).length);
+for (const ev of fullEvents) {
+  check(`完整版事件 ${ev.id} 标记 fullEvent`, ev.fullEvent === true);
+  for (const s of [].concat(ev.requires.season || [])) {
+    check(`完整版事件 ${ev.id} 季节条件有效：${s}`, !!D.seasons[s], s);
+  }
+  for (const w of [].concat(ev.requires.requiresWeather || [])) {
+    check(`完整版事件 ${ev.id} 天气条件有效：${w}`, !!D.weather[w], w);
+  }
+  for (const key of Object.keys(ev.requires.requiresCounter || {})) {
+    check(`完整版事件 ${ev.id} 计数器有效：${key}`, ["manualFishing", "manualHunting", "searches", "cooking", "crafts", "fireLights"].includes(key), key);
+  }
+  if (ev.requires.origin) check(`完整版事件 ${ev.id} 出身条件有效`, R.getOrigin({ originId: ev.requires.origin }).id === ev.requires.origin);
 }
 for (const [key, ev] of Object.entries(D.events)) {
   for (const c of ev.choices) {

@@ -69,7 +69,9 @@ function summarize(results) {
 const isTrace = process.argv[2] === "trace";
 const totalRuns = isTrace ? 0 : Number(process.argv[2] || 2000);
 const startSeed = Number(process.argv[isTrace ? 3 : 3] || (isTrace ? 20261216 : 1));
-const goalDay = Number(process.argv[4] || 0);
+// 该工具保留 14 天切片回归口径；默认新局目标已在生产入口改为 365 天。
+// 365 天自动化长局由 tools/test-rules.js 的「365 天自动化流程」用例与浏览器默认新局检查覆盖。
+const goalDay = Number(process.argv[4] || D.meta.sliceDays || 14);
 const results = [];
 const byOrigin = {};
 let illegalCount = 0;
@@ -89,7 +91,7 @@ for (let i = 0; i < totalRuns; i++) {
 }
 if (!isTrace) {
   console.log("overall", JSON.stringify(summarize(results)));
-  console.log("goalDay", goalDay || D.meta.runDays);
+  console.log("goalDay", goalDay);
   console.log("illegal/unfinished", illegalCount, JSON.stringify(illegalSamples, null, 2));
   console.log("byOrigin");
   for (const origin of D.origins.map(o => o.id)) {

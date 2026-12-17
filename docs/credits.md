@@ -1,7 +1,7 @@
 # 素材来源与授权（Credits）
 
 > 最后更新：2026-12-17
-> 适用范围：垂直切片 v0.1 + P1/P2 新核心运行时原型
+> 适用范围：垂直切片 v0.1 + P1/P2/P3 新核心运行时
 > 对应登记表：[05-asset-registry.md](05-asset-registry.md)；处理脚本：[tools/process_scene_art.py](../tools/process_scene_art.py)、[tools/process_p2_scenes.py](../tools/process_p2_scenes.py)、[tools/process_camp_props.py](../tools/process_camp_props.py)、[tools/process_user_survivor.py](../tools/process_user_survivor.py)
 
 ## 1. 外部插画（场景、事件与营地道具）
@@ -53,7 +53,7 @@
 ## 4. 字体与音频
 
 - 界面使用操作系统自带中文字体（楷体、宋体、微软雅黑等），不随项目分发字体文件。
-- 当前切片未包含 BGM、音效或配音；音频规划见 [PRD v1.4](prd/PRD-荒岛求生365天-v1.4.md) 与 [路线图](02-roadmap.md)。
+- 当前未包含 BGM、音效或配音；音频规划见 [PRD v1.4](prd/PRD-荒岛求生365天-v1.4.md) 与 [路线图](02-roadmap.md)。
 
 ## 5. 已移除或被替换的素材
 
