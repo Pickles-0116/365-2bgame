@@ -7,18 +7,18 @@
 | 脚本 | 用途 | 用法 |
 | --- | --- | --- |
 | `serve.mjs` | 零依赖静态文件服务器 | `node tools/serve.mjs` → `http://127.0.0.1:4173/` |
-| `test-rules.js` | 规则层单测（60 项，含 P1/P2 状态/阶段/研究/搜查/项目/屿民） | `node tools/test-rules.js` |
-| `check-content.js` | 内容闭环校验（配方/设施/行动/事件/装备/资产/科技/项目/屿民，1389 项） | `node tools/check-content.js` |
+| `test-rules.js` | 规则层单测（61 项，含 P1/P2 状态/阶段/研究/搜查/项目/屿民） | `node tools/test-rules.js` |
+| `check-content.js` | 内容闭环校验（配方/设施/行动/事件/装备/资产/科技/项目/屿民，1441 项） | `node tools/check-content.js` |
 | `autoplayer.js` | 自动试玩策略（只调用规则公开接口，被模拟器与浏览器测试共用） | 作为模块使用 |
 | `sim-slice.js` | 数值模拟 / 单局追踪；可选目标日，阶段结束自动调用结算 | `node tools/sim-slice.js 3000 1`；`node tools/sim-slice.js 10 1 30`；`node tools/sim-slice.js trace 20261216` |
 | `cdp.mjs` | Chrome DevTools Protocol 极简封装 | 作为模块使用 |
-| `browser-check.mjs` | 浏览器端到端回归（当前 129 项），自动生成截图到 `docs/screenshots/` 与报告到 `builds/preview/` | 先启动 `serve.mjs`，再 `node tools/browser-check.mjs` |
+| `browser-check.mjs` | 浏览器端到端回归（当前 134 项），自动生成截图到 `docs/screenshots/` 与报告到 `builds/preview/` | 先启动 `serve.mjs`，再 `node tools/browser-check.mjs` |
 
 ## 美术资源生成
 
 | 脚本 | 输出 |
 | --- | --- |
-| `build_icons.py` | `assets/art/icons/*.svg`（52 枚图标，含 P2 的 ammo/whalebone/tuber/seaweed/shellfish） |
+| `build_icons.py` | `assets/art/icons/*.svg`（54 枚图标，含 P2 的 ammo/whalebone/tuber/seaweed/shellfish） |
 | `process_scene_art.py` | 把 `assets/source/external/summer-engine/` 中的外部原图裁切/缩放为 `assets/art/scenes/*.webp` 与 `assets/art/events/{wrecked-boat,storm}.webp` |
 | `process_p2_scenes.py` | 由现有 CC0 原图裁切/调色生成 P2 开发期场景 `assets/art/scenes/{valley,peak,underwater-cave}.webp` |
 | `process_camp_props.py` | 把外部营地道具原图抠图、去背景/去溢色、裁切压缩为 `assets/art/objects/{fire,shelter,smoke-rack,trap,woodpile}.webp`（透明 WebP） |

@@ -111,6 +111,14 @@
         name: "自动炊事台", maxLevel: 1,
         levels: { 0: { autoCooking: false }, 1: { autoCooking: true } }
       },
+      autoFiber: {
+        name: "藤蔓棚", maxLevel: 1,
+        levels: { 0: { fiberPerNight: 0 }, 1: { fiberPerNight: 1 } }
+      },
+      autoStone: {
+        name: "采石台", maxLevel: 1,
+        levels: { 0: { stonePerNight: 0 }, 1: { stonePerNight: 1 } }
+      },
       researchBench: {
         name: "研究台", maxLevel: 1,
         levels: { 0: { research: false }, 1: { research: true } }
@@ -686,6 +694,8 @@
       rod: { id: "rod", name: "鱼竿", icon: "fish", desc: "解锁钓鱼" },
       knife: { id: "knife", name: "石刀", icon: "knife", weaponBonus: 0.05, skinGuaranteed: true, desc: "狩猎胜率 +5%；剥皮必定成功" },
       axe: { id: "axe", name: "石斧", icon: "axe", desc: "砍柴产出 +1" },
+      vineSickle: { id: "vineSickle", name: "藤镰", icon: "sickle", desc: "剥藤产出 +1" },
+      stoneHammer: { id: "stoneHammer", name: "石锤", icon: "hammer", desc: "采石产出 +1" },
       armor: { id: "armor", name: "兽皮护甲", icon: "hide", defenseBonus: 0.10, recoilMult: 0.8, desc: "夜袭胜率 +10%；狩猎反伤 ×0.8" },
       // P2 出身专属工具：每件工具只由对应出身制作，不占背包容量。
       signalGun: { id: "signalGun", name: "军用信号枪", icon: "fire", origin: "soldier", desc: "消耗 1 发弹药，威慑夜袭、推进听潮信标或帮助搜查。" },
@@ -802,6 +812,7 @@
       equipSalvage: {
         "fire:flint": 1, "fire:lighter": 2, "fire:matches": 2,
         "tool:axe": 4, "tool:spear": 3, "tool:bow": 6, "tool:rod": 3, "tool:knife": 3, "tool:armor": 4,
+        "tool:vineSickle": 3, "tool:stoneHammer": 4,
         "tool:signalGun": 5, "tool:rifle": 6, "tool:shears": 3, "tool:fishBasket": 3,
         "tool:chisel": 4, "tool:hoe": 3, "tool:telescope": 3, "tool:boningKnife": 3,
         "perk:tent": 3, "perk:pelt": 5
@@ -864,6 +875,16 @@
         effect: "每 10 天自动获得约 8 份鱼；不计入手工钓鱼次数", once: true
       },
       {
+        id: "autoFiber", name: "搭建藤蔓棚", icon: "fiber", group: "营地", target: "building", building: "autoFiber", level: 1,
+        cost: { wood: 4, stone: 1, fiber: 3 }, skill: "building",
+        effect: "每天入夜后自动采集 1 份线材（背包需有空位）；自动化阶段按天数结算", once: true
+      },
+      {
+        id: "autoStone", name: "搭建采石台", icon: "stone", group: "营地", target: "building", building: "autoStone", level: 1,
+        cost: { wood: 4, stone: 2, fiber: 2 }, skill: "building",
+        effect: "每天入夜后自动采集 1 份石材（背包需有空位）；自动化阶段按天数结算", once: true
+      },
+      {
         id: "garden", name: "开辟菜圃", icon: "fruit", group: "营地", target: "building", building: "garden", level: 1,
         cost: { wood: 4, seed: 3, clay: 2 }, skill: "building", requiresTech: "S2",
         effect: "每 10 天自动获得约 12 份植物性食物", once: true
@@ -908,6 +929,16 @@
         id: "axe", name: "石斧", icon: "axe", group: "工具", target: "tool", toolId: "axe",
         cost: { stone: 2, wood: 1, fiber: 1 }, skill: "crafting",
         effect: "砍柴产出 +1", once: true
+      },
+      {
+        id: "vineSickle", name: "制作藤镰", icon: "sickle", group: "工具", target: "tool", toolId: "vineSickle",
+        cost: { wood: 2, stone: 1, fiber: 2 }, skill: "crafting",
+        effect: "获得藤镰：剥藤产出 +1；与探险家加成叠加", once: true
+      },
+      {
+        id: "stoneHammer", name: "制作石锤", icon: "hammer", group: "工具", target: "tool", toolId: "stoneHammer",
+        cost: { wood: 2, stone: 2, fiber: 1 }, skill: "crafting",
+        effect: "获得石锤：采石产出 +1；与石匠凿/石匠加成叠加", once: true
       },
       {
         id: "spear", name: "石矛", icon: "spear", group: "工具", target: "tool", toolId: "spear",

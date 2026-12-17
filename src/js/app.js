@@ -37,6 +37,8 @@
     stageReport: null,
     bagScroll: 0,
     craftTab: "营地",
+    craftSearch: "",
+    craftGatherCollapsed: false,
     engTab: "科技",
     roulette: null
   };
@@ -565,6 +567,8 @@
       const fsLevel = R.getBuildingLevel(S, "fireStarter");
       chips.push(`<span class="chip chip-info">${icon("fire")}生火装置 Lv${fsLevel} · ${fsLevel >= 2 ? "自动续燃" : "必定点燃"}</span>`);
     }
+    if (R.getBuildingLevel(S, "autoFiber") >= 1) chips.push(`<span class="chip chip-info">${icon("fiber")}藤蔓棚 · 每夜 +1 线材</span>`);
+    if (R.getBuildingLevel(S, "autoStone") >= 1) chips.push(`<span class="chip chip-info">${icon("stone")}采石台 · 每夜 +1 石材</span>`);
     const nativeInfo = S.nativeFlags && S.nativeFlags.contact ? R.getNativeInfo(S) : null;
     if (nativeInfo) {
       chips.push(`<span class="chip ${nativeInfo.conflict ? "chip-bad" : "chip-info"}">${icon("paw")}屿民 · ${esc(nativeInfo.stage)} · 关系 ${nativeInfo.relation}</span>`);
@@ -990,7 +994,7 @@
     if (!info.enabled) return;
     hideOutcome();
     if (id === "lightFire") { showFireModal(); return; }
-    if (id === "craft") { showCraftModal(); return; }
+    if (id === "craft") { ui.craftSearch = ""; ui.craftGatherCollapsed = false; showCraftModal(); return; }
     if (id === "hunt") { showHuntModal(); return; }
     if (id === "treat") { showTreatModal(); return; }
     if (id === "signalGun") { showSignalGunModal(); return; }
@@ -1081,9 +1085,15 @@
     const groups = ["营地", "装备", "工具", "出身"];
     const active = groups.includes(ui.craftTab) ? ui.craftTab : "营地";
     ui.craftTab = active;
-    const counts = Object.fromEntries(groups.map(group => [group, rows.filter(r => r.group === group).length]));
+    // 已拥有的工具、装备、建筑与满级升级不再占列表；升级到下一级仍会显示。
+    const visibleRows = rows.filter(r => !r.owned);
+    const counts = Object.fromEntries(groups.map(group => [group, visibleRows.filter(r => r.group === group).length]));
     const tabs = groups.map(group => `<button class="craft-tab ${group === active ? "is-active" : ""}" data-cmd="craft-tab" data-arg="${group}" aria-pressed="${group === active}">${esc(group)}<span>${counts[group]}</span></button>`).join("");
-    const list = rows.filter(r => r.group === active);
+    const list = visibleRows.filter(r => r.group === active);
+    const searchText = row => [
+      row.name, row.effect, row.group, row.skillName || "",
+      ...row.costItems.map(c => c.name)
+    ].join(" ").toLowerCase();
     const cards = list.map(row => {
       const costs = row.costItems.map(c => `<span class="cost-chip ${c.ok ? "" : "lack"}">${icon(c.icon)}${esc(c.name)} ${c.have}/${c.need}</span>`).join("");
       const chance = row.skill
@@ -1091,7 +1101,7 @@
         : `<span class="chance-pill no-check">无需判定</span>`;
       const canDo = row.available && S.ap > 0;
       return `
-        <div class="recipe-card ${row.available ? "" : "is-disabled"}">
+        <div class="recipe-card ${row.available ? "" : "is-disabled"}" data-search="${esc(searchText(row))}">
           <span class="recipe-icon">${icon(row.icon)}</span>
           <div class="recipe-main">
             <h4>${esc(row.name)}</h4>
@@ -1105,6 +1115,27 @@
           </div>
         </div>`;
     }).join("");
+    const gatherCollapsed = !!ui.craftGatherCollapsed;
+    const yieldLabel = (actionId, fallback) => {
+      const info = R.getActionInfo(S, actionId);
+      return info.enabled && info.meta ? info.meta : fallback;
+    };
+    const chopLabel = yieldLabel("chop", "+2 木材");
+    const mineLabel = yieldLabel("mine", "+1 石材");
+    const fiberLabel = yieldLabel("fiber", "+1 线材");
+    const herbLabel = R.hasTool(S, "shears") ? "+2 草药" : "+1 草药";
+    const gatherLinks = gatherCollapsed ? "" : `
+            <div class="gather-links">
+              <button class="btn btn-ghost btn-small" data-cmd="go-location" data-arg="jungle">${icon("wood")}去丛林砍柴（${esc(chopLabel)}）</button>
+              <button class="btn btn-ghost btn-small" data-cmd="go-location" data-arg="jungle">${icon("fruit")}去丛林采摘（野果 / 草药）</button>
+              <button class="btn btn-ghost btn-small" data-cmd="go-location" data-arg="jungle">${icon("herb")}去丛林采草药（${esc(herbLabel)}）</button>
+              <button class="btn btn-ghost btn-small" data-cmd="go-location" data-arg="reef">${icon("stone")}去礁石滩采石（${esc(mineLabel)}）</button>
+              <button class="btn btn-ghost btn-small" data-cmd="go-location" data-arg="jungle">${icon("fiber")}去丛林剥藤（${esc(fiberLabel)}）</button>
+            </div>
+            <p class="gather-note">离开制作面板不会消耗行动点。营地的浮木堆也可以直接点击拾取（+1 木材）。</p>`;
+    const baseEmpty = active === "出身"
+      ? "本局出身暂时没有专属配方；后续版本会在这里显示专属工具与据点建筑。"
+      : "这个分类暂时没有配方。";
     openModal(`
       <section class="modal craft-modal" role="dialog" aria-modal="true" aria-label="建造与制作">
         ${modalX()}
@@ -1114,26 +1145,49 @@
           <p class="modal-lead">判定失败只会消耗 1 行动点，材料不会损失。居所、仓库、生火装置、集雨器、熏肉架和陷阱属于营地建筑；建好的居所、仓库、集雨器、熏肉架和生火装置可以继续升级。武器、工具与兽皮护甲、皮毯属于随身装备，不占背包容量。</p>
         </header>
         <div class="craft-tabs" role="tablist" aria-label="配方分类">${tabs}</div>
+        <div class="craft-search-row">
+          <input id="craft-search" class="craft-search" type="search" value="${esc(ui.craftSearch || "")}"
+            placeholder="搜索当前分类的配方、效果或材料…" autocomplete="off" aria-label="搜索当前分类的配方">
+        </div>
         <div class="modal-body">
-          <div class="gather-box">
-            <div class="gather-title">${icon("warning")}材料不够？点下面的按钮直接去获取</div>
-            <div class="gather-links">
-              <button class="btn btn-ghost btn-small" data-cmd="go-location" data-arg="jungle">${icon("wood")}去丛林砍柴（+2 木材）</button>
-              <button class="btn btn-ghost btn-small" data-cmd="go-location" data-arg="jungle">${icon("fruit")}去丛林采摘（野果 / 草药）</button>
-              <button class="btn btn-ghost btn-small" data-cmd="go-location" data-arg="jungle">${icon("herb")}去丛林采草药（+1 草药）</button>
-              <button class="btn btn-ghost btn-small" data-cmd="go-location" data-arg="reef">${icon("stone")}去礁石滩采石（+1 石材）</button>
-              <button class="btn btn-ghost btn-small" data-cmd="go-location" data-arg="jungle">${icon("fiber")}去丛林剥藤（+1 线材）</button>
+          <div class="gather-box ${gatherCollapsed ? "is-collapsed" : ""}">
+            <div class="gather-title">
+              ${icon("warning")}材料不够？点下面的按钮直接去获取
+              <button class="btn btn-ghost btn-small gather-toggle" data-cmd="toggle-craft-gather" aria-expanded="${!gatherCollapsed}">${gatherCollapsed ? "展开" : "收起"}</button>
             </div>
-            <p class="gather-note">离开制作面板不会消耗行动点。营地的浮木堆也可以直接点击拾取（+1 木材）。</p>
+            ${gatherLinks}
           </div>
           <div class="craft-group-title">${esc(active)} · ${list.length} 项</div>
-          <div class="recipe-list">${cards || `<div class="empty-note">${active === "出身" ? "本局出身暂时没有专属配方；后续版本会在这里显示专属工具与据点建筑。" : "这个分类暂时没有配方。"}</div>`}</div>
+          <div class="recipe-list" id="craft-recipe-list">${cards || `<div class="empty-note">${baseEmpty}</div>`}${list.length ? `<div class="empty-note" id="craft-empty" style="display:none">没有匹配的配方，换个关键词试试。</div>` : ""}</div>
         </div>
         <footer class="modal-foot">
           <span class="foot-note">当前行动点：${apPoolText()}</span>
           <button class="btn btn-ghost btn-small" data-cmd="close-modal">收起</button>
         </footer>
       </section>`, { type: "craft", dismissible: true });
+    applyCraftFilter();
+  }
+
+  function applyCraftFilter() {
+    const modal = $(".craft-modal");
+    if (!modal) return;
+    const input = $("#craft-search", modal);
+    const query = input ? input.value.trim().toLowerCase() : "";
+    if (input) ui.craftSearch = input.value;
+    let shown = 0;
+    $$(".recipe-card", modal).forEach(card => {
+      const ok = !query || (card.dataset.search || "").includes(query);
+      card.style.display = ok ? "" : "none";
+      if (ok) shown += 1;
+    });
+    const title = $(".craft-group-title", modal);
+    if (title) {
+      title.textContent = query
+        ? `搜索“${ui.craftSearch.trim()}” · ${shown} 项`
+        : `${ui.craftTab} · ${shown} 项`;
+    }
+    const empty = $("#craft-empty", modal);
+    if (empty) empty.style.display = query && shown === 0 ? "" : "none";
   }
 
   function showEngineeringModal(tab) {
@@ -1956,6 +2010,10 @@
               <p>八个出身各有一个专属工具和一个据点配方：退役军人（信号枪、观察哨）、猎人（猎枪、猎具棚）、医生（采药剪、简易药房）、渔夫（鱼篓、潮汐渔网）、石匠（石匠凿、石工坊）、农夫（深耕锄、育苗棚）、探险家（望远镜、测绘站）、屠夫（剔骨刀、熏腌坊）。这些配方不占背包，工具可长期持有；观察哨/猎具棚制作弹药，药房自动治疗，育苗棚产种子，测绘站标线索，熏腌坊延长保存并自动加工。采集加成：石匠采石额外 +1，探险家剥藤额外 +1；石匠凿还会让采石再 +1。</p>
             </div>
             <div class="help-card">
+              <h4>${icon("fiber")}采集工具与制作面板</h4>
+              <p>剥藤与采石基础各 +1。通用工具「藤镰」让剥藤再 +1，「石锤」让采石再 +1，可与石匠/探险家出身加成以及石匠凿叠加；营地可搭建藤蔓棚、采石台，每夜自动采集 1 份线材或石材（自动化阶段按天数结算，背包需有空位）。制作弹层可按当前分类搜索配方、效果或材料，材料获取区可收起/展开；已经拥有的工具、装备、建筑与满级升级会自动隐藏。</p>
+            </div>
+            <div class="help-card">
               <h4>${icon("map")}${D.locations.length} 个地点</h4>
               <p>${D.locations.map(l => `<b>${esc(l.name)}</b>：${esc(l.desc)}`).join("<br>")}</p>
             </div>
@@ -2013,7 +2071,7 @@
             </div>
           </div>
           <div class="help-note">${icon("star")} <b>建议节奏</b>：先保证今晚有火、有水、有饭吃，再考虑扩大储备。不要空着肚子入夜，也不要把所有行动点都花在砍柴上。</div>
-          <p class="help-credit">标题、营地、丛林、礁石滩、旧船/暴雨事件与营地道具插画来自 Summer Engine Asset Store（免费 CC0 素材，作者与链接见 docs/credits.md）；鸣溪谷、听潮顶、潮下洞为现有 CC0 原图裁切/调色的开发期场景；默认求生者使用用户提供的三视图素材（正面视图，经裁切与抠图）；52 枚界面图标、界面与动效为本项目自制。</p>
+          <p class="help-credit">标题、营地、丛林、礁石滩、旧船/暴雨事件与营地道具插画来自 Summer Engine Asset Store（免费 CC0 素材，作者与链接见 docs/credits.md）；鸣溪谷、听潮顶、潮下洞为现有 CC0 原图裁切/调色的开发期场景；默认求生者使用用户提供的三视图素材（正面视图，经裁切与抠图）；54 枚界面图标、界面与动效为本项目自制。</p>
         </div>
         <footer class="modal-foot"><button class="btn btn-secondary btn-small" data-cmd="close-modal">知道了</button></footer>
       </section>`;
@@ -2431,6 +2489,7 @@
     "open-bag": () => showBagModal(false),
     "bag-discard": (arg) => onBagDiscard(arg),
     "craft-tab": (arg) => { if (["营地", "装备", "工具", "出身"].includes(arg)) { ui.craftTab = arg; showCraftModal(); } },
+    "toggle-craft-gather": () => { ui.craftGatherCollapsed = !ui.craftGatherCollapsed; showCraftModal(); },
     "portrait-upload": () => { const input = $("#survivor-upload"); if (input) input.click(); },
     "portrait-reset": () => resetCustomSurvivor(),
     "dismiss-outcome": () => hideOutcome(),
@@ -2475,6 +2534,9 @@
 
   function init() {
     document.addEventListener("click", onClick);
+    document.addEventListener("input", e => {
+      if (e.target && e.target.id === "craft-search") applyCraftFilter();
+    });
     document.addEventListener("keydown", e => {
       if (e.key === "Escape" && ui.modal && ui.modal.dismissible) closeModal();
     });

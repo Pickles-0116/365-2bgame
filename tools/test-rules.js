@@ -26,6 +26,7 @@ function cleanState(originId = "soldier") {
   s.warehouse = false; s.fireStarter = false; s.rainCollector = false;
   s.buildingLevels = {
     warehouse: 0, smokeRack: 0, rainCollector: 0, fireStarter: 0, autoNet: 0, garden: 0, autoCook: 0, researchBench: 0,
+    autoFiber: 0, autoStone: 0,
     observationPost: 0, hunterShed: 0, pharmacy: 0, tideNet: 0, stoneWorkshop: 0, nursery: 0, surveyStation: 0, smokehouse: 0
   };
   s.res = { wood: 0, stone: 0, fiber: 0, herb: 0, water: 0, hide: 0, bandage: 0, antibiotic: 0, scrap: 0, seed: 0, clay: 0, whaleBone: 0, ammo: 0 };
@@ -952,6 +953,46 @@ test("出身采集加成：石匠采石 +1、探险家剥藤 +1，其他出身�
   assert.equal(R.getActionInfo(s, "fiber").meta, "+1 线材");
   assert.equal(R.doAction(s, "fiber").ok, true);
   assert.equal(s.res.fiber, 1);
+});
+test("新增采集工具与自动采集建筑：藤镰/石锤叠加，藤蔓棚/采石台夜间与阶段产出", () => {
+  let s = cleanState("soldier");
+  s.ap = 3; s.tools = { vineSickle: true };
+  assert.equal(R.getActionInfo(s, "fiber").meta, "+2 线材");
+  assert.equal(R.doAction(s, "fiber").ok, true);
+  assert.equal(s.res.fiber, 2);
+  s = cleanState("explorer");
+  s.ap = 3; s.tools = { vineSickle: true };
+  assert.equal(R.doAction(s, "fiber").ok, true);
+  assert.equal(s.res.fiber, 3);
+  s = cleanState("soldier");
+  s.ap = 3; s.tools = { stoneHammer: true };
+  assert.equal(R.getActionInfo(s, "mine").meta, "+2 石材");
+  assert.equal(R.doAction(s, "mine").ok, true);
+  assert.equal(s.res.stone, 2);
+  s = cleanState("stonecutter");
+  s.ap = 3; s.tools = { chisel: true, stoneHammer: true };
+  assert.equal(R.doAction(s, "mine").ok, true);
+  assert.equal(s.res.stone, 4);
+  // 制作后拥有标记为 true，供制作面板隐藏。
+  s = cleanState("soldier");
+  s.ap = 6; s.abilities.crafting = 1; s.abilityCaps.crafting = 1;
+  s.res.wood = 10; s.res.stone = 10; s.res.fiber = 10;
+  assert.ok(R.getRecipes(s).some(r => r.id === "vineSickle" && !r.owned));
+  assert.equal(R.doAction(s, "craft", { recipeId: "vineSickle" }).ok, true);
+  assert.equal(R.getRecipes(s).find(r => r.id === "vineSickle").owned, true);
+  assert.equal(R.getRecipes(s).find(r => r.id === "axe").owned, false);
+  // 藤蔓棚/采石台：自动化阶段按天数产出。
+  s = stageState("soldier", x => { x.buildingLevels.autoFiber = 1; x.buildingLevels.autoStone = 1; });
+  assert.equal(R.finishAutomationStage(s).ok, true);
+  assert.equal(s.res.fiber, 10);
+  assert.equal(s.res.stone, 10);
+  // 正常启动期也能在夜里自动采集。
+  let n = cleanState("soldier");
+  n.buildingLevels.autoFiber = 1; n.buildingLevels.autoStone = 1;
+  addFruit(n, 1); n.res.water = 2; n.res.wood = 2; n.fire = true;
+  const night = findQuiet(n, x => R.finishDay(x, x.foods[0].id));
+  assert.equal(night.s.res.fiber, 1);
+  assert.equal(night.s.res.stone, 1);
 });
 test("P2 科技树：24 公共 + 8 出身节点；探索科技解锁地点，潜航要求手工钓鱼 1000", () => {
   assert.equal(Object.keys(D.tech).length, 32);

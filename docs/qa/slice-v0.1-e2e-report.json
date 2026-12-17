@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-17T12:04:47.915Z",
+  "date": "2026-12-17T12:25:23.370Z",
   "url": "http://127.0.0.1:4173/",
   "viewport": "1440x900 & 1280x720",
   "checks": [
@@ -81,7 +81,7 @@
     {
       "name": "开局体力为上限",
       "pass": true,
-      "detail": "80/80"
+      "detail": "100/100"
     },
     {
       "name": "确认抽签后写入本地自动存档",
@@ -159,9 +159,9 @@
       "detail": ""
     },
     {
-      "name": "采石消耗 1 AP 并获得石材",
+      "name": "采石消耗 1 AP 并获得对应出身/工具产量的石材",
       "pass": true,
-      "detail": "ap=1, stone=1"
+      "detail": "ap=1, stone=2, origin=stonecutter"
     },
     {
       "name": "刷新后回到标题并显示“继续求生”",
@@ -176,7 +176,7 @@
     {
       "name": "继续后恢复到刷新前的状态",
       "pass": true,
-      "detail": "{\"day\":1,\"ap\":1,\"wood\":3,\"stone\":1,\"location\":\"reef\"}"
+      "detail": "{\"day\":1,\"ap\":1,\"wood\":3,\"stone\":2,\"location\":\"reef\"}"
     },
     {
       "name": "继续后回到游戏界面",
@@ -609,12 +609,37 @@
       "detail": "{\"event\":\"项目 · 听潮信标\\n\\n海上的回声\\n\\n电台里传来一段很轻的杂音，随后是断续的人声。他们听见了，正在确认你的方位。\\n\\n随身物品\\n背包空位\\n22/24\\n回应呼号\\n无风\",\"projects\":{\"campAutomation\":1,\"tideBeacon\":5,\"newBoat\":0,\"tidePact\":0,\"ironWhale\":0},\"flags\":{\"wreckDone\":false,\"guideSeen\":true,\"eventHistory\":[\"s_valley_climb\",\"s_native_first\",\"p_beacon_response\"],\"campAutomation1\":true,\"projectStage_campAutomation_0\":true,\"signalBeaconBonus\":false,\"projectTideBeacon\":true,\"signalReady\":true,\"projectStage_tideBeacon_4\":true,\"beaconAnswered\":true}}"
     },
     {
+      "name": "营地页签列出自动采集线材/石材建筑",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "材料获取区域可折叠并重新展开",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "工具页签列出藤镰与石锤",
+      "pass": true,
+      "detail": ""
+    },
+    {
       "name": "出身页签提供退役军人专属配方",
       "pass": true,
       "detail": ""
     },
     {
+      "name": "制作面板搜索按名称筛选当前分类",
+      "pass": true,
+      "detail": ""
+    },
+    {
       "name": "制作军用信号枪生效",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "已拥有的工具配方从制作列表隐藏",
       "pass": true,
       "detail": ""
     },

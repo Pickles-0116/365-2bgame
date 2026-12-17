@@ -181,10 +181,11 @@ try {
   await sleep(250);
   s = await getState();
   check("地点切换写入状态", s.location === "reef");
+  const stoneGain = s.originId === "stonecutter" ? 2 : 1;
   check("点击采石", await clickSel('.action-card[data-arg="mine"]'));
   await sleep(300);
   s = await getState();
-  check("采石消耗 1 AP 并获得石材", s.ap === 1 && s.res.stone === 1, `ap=${s.ap}, stone=${s.res.stone}`);
+  check("采石消耗 1 AP 并获得对应出身/工具产量的石材", s.ap === 1 && s.res.stone === stoneGain, `ap=${s.ap}, stone=${s.res.stone}, origin=${s.originId}`);
   await shot("03c-main-after-action");
 
   await cdp.send("Page.reload", { ignoreCache: true });
@@ -196,7 +197,7 @@ try {
   await sleep(500);
   await waitNoModal();
   s = await getState();
-  check("继续后恢复到刷新前的状态", s.day === 1 && s.ap === 1 && s.res.wood === 3 && s.res.stone === 1 && s.location === "reef", JSON.stringify({ day: s.day, ap: s.ap, wood: s.res.wood, stone: s.res.stone, location: s.location }));
+  check("继续后恢复到刷新前的状态", s.day === 1 && s.ap === 1 && s.res.wood === 3 && s.res.stone === stoneGain && s.location === "reef", JSON.stringify({ day: s.day, ap: s.ap, wood: s.res.wood, stone: s.res.stone, location: s.location }));
   check("继续后回到游戏界面", await js("!document.getElementById('screen-game').hidden && document.getElementById('screen-title').hidden"));
 
   /* =====================================================
@@ -876,10 +877,31 @@ try {
   })()`);
   if (!(await clickSel('[data-cmd="action"][data-arg="craft"]'))) throw new Error("P2 craft open failed");
   await waitFor(async () => (await getUi()).modal?.type === "craft", "P2 craft modal");
+  const campCraftText = await text("#modal-root .craft-modal");
+  check("营地页签列出自动采集线材/石材建筑", campCraftText.includes("搭建藤蔓棚") && campCraftText.includes("搭建采石台"));
+  const gatherBefore = await js(`document.querySelectorAll('.craft-modal .gather-links').length`);
+  if (!(await clickSel('.craft-modal [data-cmd="toggle-craft-gather"]'))) throw new Error("collapse gather click failed");
+  await sleep(100);
+  const gatherCollapsed = await js(`({ links: document.querySelectorAll('.craft-modal .gather-links').length, toggle: document.querySelector('.craft-modal .gather-toggle')?.textContent || "" })`);
+  if (!(await clickSel('.craft-modal [data-cmd="toggle-craft-gather"]'))) throw new Error("expand gather click failed");
+  await sleep(100);
+  const gatherAfter = await js(`document.querySelectorAll('.craft-modal .gather-links').length`);
+  check("材料获取区域可折叠并重新展开", gatherBefore === 1 && gatherCollapsed.links === 0 && gatherCollapsed.toggle.includes("展开") && gatherAfter === 1);
+  if (!(await clickSel('.craft-modal .craft-tab[data-arg="工具"]'))) throw new Error("tool craft tab click failed");
+  await sleep(160);
+  const toolCraftText = await text("#modal-root .craft-modal");
+  check("工具页签列出藤镰与石锤", toolCraftText.includes("制作藤镰") && toolCraftText.includes("制作石锤"));
   if (!(await clickSel('.craft-modal .craft-tab[data-arg="出身"]'))) throw new Error("origin craft tab click failed");
   await sleep(200);
   const canCraftGun = await js(`!!document.querySelector('.craft-modal [data-cmd="recipe"][data-arg="signalGun"]:not([disabled])')`);
   check("出身页签提供退役军人专属配方", canCraftGun === true && (await text("#modal-root .craft-modal")).includes("制作军用信号枪"));
+  await js(`(() => { const i = document.querySelector('#craft-search'); i.value = '信号枪'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await sleep(100);
+  const searchResult = await js(`(() => {
+    const cards = Array.from(document.querySelectorAll('.craft-modal .recipe-card')).filter(c => c.style.display !== 'none');
+    return { ids: cards.map(c => c.querySelector('[data-cmd="recipe"]')?.dataset.arg), title: document.querySelector('.craft-group-title')?.textContent || '' };
+  })()`);
+  check("制作面板搜索按名称筛选当前分类", searchResult.ids.length === 1 && searchResult.ids[0] === "signalGun" && searchResult.title.includes("搜索"));
   if (!(await clickSel('.craft-modal [data-cmd="recipe"][data-arg="signalGun"]'))) throw new Error("craft signalGun click failed");
   await waitNoModal();
   let craftState = await getState();
@@ -888,6 +910,8 @@ try {
   await waitFor(async () => (await getUi()).modal?.type === "craft", "P2 craft modal 2");
   if (!(await clickSel('.craft-modal .craft-tab[data-arg="出身"]'))) throw new Error("origin craft tab click 2 failed");
   await sleep(160);
+  const ownedHidden = await js(`!document.querySelector('.craft-modal [data-cmd="recipe"][data-arg="signalGun"]')`);
+  check("已拥有的工具配方从制作列表隐藏", ownedHidden === true && (await js(`!!document.querySelector('.craft-modal [data-cmd="recipe"][data-arg="observationPost"]')`)));
   if (!(await clickSel('.craft-modal [data-cmd="recipe"][data-arg="observationPost"]'))) throw new Error("craft observationPost click failed");
   await waitNoModal();
   craftState = await getState();

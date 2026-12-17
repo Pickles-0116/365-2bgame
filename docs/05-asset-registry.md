@@ -16,14 +16,14 @@
 
 ## 说明
 
-- 当前场景与事件主视觉、营地道具插画使用 Summer Engine Asset Store 的免费插画（页面标注 License: Free，按站点说明为 CC0）；默认求生者使用用户提供的三视图素材（正面视图，未声明开放许可）；52 枚界面图标仍为项目自制 SVG（P1 新增金属零件、种子、陶土；P2 新增弹药、鲸骨、块茎、海藻、贝类）。界面使用系统中文字体，不随项目分发字体文件；切片暂未接入音频。
+- 当前场景与事件主视觉、营地道具插画使用 Summer Engine Asset Store 的免费插画（页面标注 License: Free，按站点说明为 CC0）；默认求生者使用用户提供的三视图素材（正面视图，未声明开放许可）；54 枚界面图标仍为项目自制 SVG（P1 新增金属零件、种子、陶土；P2 新增弹药、鲸骨、块茎、海藻、贝类）。界面使用系统中文字体，不随项目分发字体文件；切片暂未接入音频。
 - 外部素材的原始下载件保存在 `assets/source/external/summer-engine/`；游戏实际加载的是 `assets/art/` 中经 `tools/process_scene_art.py` 裁切/压缩后的场景 WebP，以及经 `tools/process_camp_props.py` 抠图/压缩后的透明道具 WebP。鸣溪谷、听潮顶、潮下洞由 `tools/process_p2_scenes.py` 从现有 CC0 原图裁切/调色生成，是开发期场景。默认求生者由 `tools/process_user_survivor.py` 从 `assets/source/user/` 处理，授权说明见 [credits](credits.md)。
 
 ## 当前生效资产
 
 | 编号 | 名称 | 类型 | 文件路径 | 来源/作者 | 授权/许可 | 用途 | 状态 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A-011 | 图标集（52 枚） | 美术/图标 | `assets/art/icons/*.svg` | 自制；`tools/build_icons.py` 生成 | 项目原创 | 资源、行动、工具、兽种、状态与 UI 图标 | 已入库 | 64×64；统一墨线与圆角；P1 新增 scrap、seed、clay；P2 新增 ammo、whalebone、tuber、seaweed、shellfish；图标名见清单 |
+| A-011 | 图标集（54 枚） | 美术/图标 | `assets/art/icons/*.svg` | 自制；`tools/build_icons.py` 生成 | 项目原创 | 资源、行动、工具、兽种、状态与 UI 图标 | 已入库 | 64×64；统一墨线与圆角；P1 新增 scrap、seed、clay；P2 新增 ammo、whalebone、tuber、seaweed、shellfish；后续新增 sickle、hammer；图标名见清单 |
 | A-012 | 界面验收截图（35 张） | 文档/截图 | `docs/screenshots/*.png` | 自制；`tools/browser-check.mjs` 自动生成 | 项目原创 | README、PRD、测试报告 | 已入库 | 1440×900 与 1280×720；含随机落地季引导、转盘装备列表、营地升级配方、生火装置、治疗、随机事件、夜间随机事件与野兽夜袭弹窗，以及 P1 搜查事件、工程面板、阶段报告、P2 屿民事件/关系、项目板、信号枪与项目最终事件；随 UI 更新重新生成 |
 | A-013 | 标题 / 终局主视觉 | 美术/场景 | `assets/art/scenes/title.webp` | Summer Engine：Soraia gomes《The Sunlit Shore and Reef》 | License: Free（CC0），详见 [credits](credits.md) | 标题画面、通关横幅 | 已入库 | 原图 1376×768，裁切/缩放为 1600×900；WebP q88 |
 | A-014 | 营地场景 | 美术/场景 | `assets/art/scenes/camp.webp` | Summer Engine：Bursuc《Summer Beach Background》 | License: Free（CC0），详见 [credits](credits.md) | 营地地点背景、死亡结算横幅 | 已入库 | 原图 1280×720，居中裁切为 1200×720；WebP q88 |
@@ -62,7 +62,7 @@
 
 ## 图标清单（A-011）
 
-`wood, stone, fiber, herb, water, hide, bandage, medicine, fruit, meat, fish, fire, craft, smoke, rest, sleep, spear, bow, knife, axe, flint, lighter, matches, deer, porcupine, boar, wolf, bear, yak, paw, heart, ap, stress, protein, fat, warning, star, check, map, supply, shelter, trap, sick, injury, scrap, seed, clay, ammo, whalebone, tuber, seaweed, shellfish`
+`wood, stone, fiber, herb, water, hide, bandage, medicine, fruit, meat, fish, fire, craft, smoke, rest, sleep, spear, bow, knife, axe, flint, lighter, matches, deer, porcupine, boar, wolf, bear, yak, paw, heart, ap, stress, protein, fat, warning, star, check, map, supply, shelter, trap, sick, injury, scrap, seed, clay, ammo, whalebone, tuber, seaweed, shellfish, sickle, hammer`
 
 ## 新增记录流程
 

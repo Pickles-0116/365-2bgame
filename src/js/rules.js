@@ -367,6 +367,20 @@
         push("craft", "自动工坊", "自动工坊在阶段里整理出了一些基础材料。", lines, "good");
       }
     }
+    for (const [id, key, title, icon] of [
+      ["autoFiber", "fiber", "藤蔓棚", "fiber"],
+      ["autoStone", "stone", "采石台", "stone"]
+    ]) {
+      const data = getBuildingLevelData(state, id);
+      const perNight = key === "fiber" ? data.fiberPerNight : data.stonePerNight;
+      if (!(perNight > 0)) continue;
+      const wanted = perNight * days;
+      const added = addRes(state, key, wanted);
+      push(icon, title, `${title}在 ${days} 天里自动采集了 ${wanted} 份${D.resources[key].name}。`, [
+        `${D.resources[key].name} +${added}`,
+        added < wanted ? "背包已满，多出的部分没能带回" : null
+      ], "good");
+    }
     const tide = addTideNetCatches(state, days, autoCooking);
     if (tide.wanted > 0 || getBuildingLevel(state, "tideNet") >= 1) {
       if (tide.wanted > 0) {
@@ -1169,9 +1183,13 @@
   }
   function getBoilExtraChance(state) { return clamp(state.abilities.purify, 0, 0.95); }
   function getChopYield(state) { return 2 + (hasTool(state, "axe") ? 1 : 0); }
-  function getFiberYield(state) { return 1 + (getOrigin(state).fiberBonus || 0); }
+  function getFiberYield(state) {
+    return 1 + (getOrigin(state).fiberBonus || 0) + (hasTool(state, "vineSickle") ? 1 : 0);
+  }
   function getStoneYield(state) {
-    return 1 + (getOrigin(state).stoneBonus || 0) + (hasTool(state, "chisel") ? 1 : 0);
+    return 1 + (getOrigin(state).stoneBonus || 0)
+      + (hasTool(state, "chisel") ? 1 : 0)
+      + (hasTool(state, "stoneHammer") ? 1 : 0);
   }
   function fireChance(state, methodId) {
     if (methodId === "lighter") return 1;
@@ -1414,24 +1432,25 @@
         have: state.res[key] || 0, need, ok: (state.res[key] || 0) >= need
       }));
       let ownedReason = "";
+      let owned = false;
       if (r.target === "upgrade") {
         const current = getBuildingLevel(state, r.building);
-        if (current >= r.level) ownedReason = `已经达到 Lv${r.level}`;
+        if (current >= r.level) { owned = true; ownedReason = `已经达到 Lv${r.level}`; }
         else if (current !== r.level - 1) ownedReason = current === 0 ? "需要先建造" : `需要先达到 Lv${r.level - 1}`;
       }
-      else if (r.target === "shelter" && state.shelter >= 1) ownedReason = "已经拥有居所";
-      else if (r.target === "smokeRack" && state.smokeRack) ownedReason = "已经拥有熏肉架";
-      else if (r.target === "warehouse" && state.warehouse) ownedReason = "已经拥有储物仓库";
-      else if (r.target === "fireStarter" && state.fireStarter) ownedReason = "已经拥有生火装置";
-      else if (r.target === "rainCollector" && state.rainCollector) ownedReason = "已经拥有集雨器";
+      else if (r.target === "shelter" && state.shelter >= 1) { owned = true; ownedReason = "已经拥有居所"; }
+      else if (r.target === "smokeRack" && state.smokeRack) { owned = true; ownedReason = "已经拥有熏肉架"; }
+      else if (r.target === "warehouse" && state.warehouse) { owned = true; ownedReason = "已经拥有储物仓库"; }
+      else if (r.target === "fireStarter" && state.fireStarter) { owned = true; ownedReason = "已经拥有生火装置"; }
+      else if (r.target === "rainCollector" && state.rainCollector) { owned = true; ownedReason = "已经拥有集雨器"; }
       else if (r.target === "building") {
         const current = getBuildingLevel(state, r.building);
         const needLevel = r.level || 1;
-        if (current >= needLevel) ownedReason = `已经达到 Lv${needLevel}`;
+        if (current >= needLevel) { owned = true; ownedReason = `已经达到 Lv${needLevel}`; }
       }
-      else if (r.target === "tool" && hasTool(state, r.toolId)) ownedReason = "已经拥有";
-      else if (r.target === "perk" && state[r.perk]) ownedReason = "已经拥有";
-      else if (r.target === "trap" && state.traps >= getTrapMax(state)) ownedReason = `陷阱已达上限（${getTrapMax(state)} 个）`;
+      else if (r.target === "tool" && hasTool(state, r.toolId)) { owned = true; ownedReason = "已经拥有"; }
+      else if (r.target === "perk" && state[r.perk]) { owned = true; ownedReason = "已经拥有"; }
+      else if (r.target === "trap" && state.traps >= getTrapMax(state)) { owned = true; ownedReason = `陷阱已达上限（${getTrapMax(state)} 个）`; }
       let requirementReason = "";
       if (r.requiresTech && !(state.tech && state.tech[r.requiresTech])) {
         const tech = D.tech && D.tech[r.requiresTech];
@@ -1452,7 +1471,7 @@
       const costOk = costItems.every(c => c.ok);
       const available = !ownedReason && !requirementReason && costOk;
       return {
-        ...r, costItems, available,
+        ...r, costItems, available, owned,
         reason: ownedReason || requirementReason || (!costOk ? "材料不足" : ""),
         chance: r.skill ? state.abilities[r.skill] : 1,
         skillName: r.skill ? D.abilities[r.skill].name : null
@@ -1872,9 +1891,12 @@
         const origin = getOrigin(state);
         const wanted = getFiberYield(state);
         const added = addRes(state, "fiber", wanted);
+        const bonuses = [];
+        if (origin.fiberBonus) bonuses.push(`${origin.name} +${origin.fiberBonus}`);
+        if (hasTool(state, "vineSickle")) bonuses.push("藤镰 +1");
         log(state, `剥下了一些结实的藤蔓：线材 +${added}。`, "good");
         return makeOutcome(`线材 +${added}`, "藤蔓被撕成柔韧的纤维。", [
-          `线材 +${added}${origin.fiberBonus ? `（${origin.name} +${origin.fiberBonus}）` : ""}`,
+          `线材 +${added}${bonuses.length ? `（${bonuses.join("、")}）` : ""}`,
           added < wanted ? "背包已满，没能带回全部线材" : null
         ], "good", "fiber");
       }
@@ -1886,6 +1908,7 @@
         const bonuses = [];
         if (origin.stoneBonus) bonuses.push(`${origin.name} +${origin.stoneBonus}`);
         if (hasTool(state, "chisel")) bonuses.push("石匠凿 +1");
+        if (hasTool(state, "stoneHammer")) bonuses.push("石锤 +1");
         log(state, `在礁石滩采下可用的石头：石材 +${added}。`, "good");
         return makeOutcome("采石完成", "石头沉甸甸的，正好用来做工具。", [
           `石材 +${added}${bonuses.length ? `（${bonuses.join("、")}）` : ""}`,
@@ -2435,7 +2458,23 @@
       }
     }
 
-    // 8.5 潮汐渔网（每天自动 0–3 份渔获，不计入手工钓鱼）
+    // 8.5 藤蔓棚 / 采石台（每天自动采集线材、石材）
+    for (const [id, key, title, icon] of [
+      ["autoFiber", "fiber", "藤蔓棚", "fiber"],
+      ["autoStone", "stone", "采石台", "stone"]
+    ]) {
+      const data = getBuildingLevelData(state, id);
+      const perNight = key === "fiber" ? data.fiberPerNight : data.stonePerNight;
+      if (!(perNight > 0)) continue;
+      const added = addRes(state, key, perNight);
+      push(icon, title, `${title}在夜里自动采集了 ${perNight} 份${D.resources[key].name}。`, [
+        `${D.resources[key].name} +${added}`,
+        added < perNight ? "背包已满，没能带回全部产出" : null
+      ], "good");
+      if (added > 0) log(state, `${title}自动采集：${D.resources[key].name} +${added}。`, "good");
+    }
+
+    // 8.5b 潮汐渔网（每天自动 0–3 份渔获，不计入手工钓鱼）
     if (getBuildingLevel(state, "tideNet") >= 1) {
       const tide = addTideNetCatches(state, 1, false);
       if (tide.wanted > 0) {

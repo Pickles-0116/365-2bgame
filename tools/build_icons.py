@@ -279,6 +279,14 @@ ICONS = {
 <path d="M32 18v27M21 23l5 22M43 23l-5 22M13 32l10 12M51 32l-10 12" fill="none" stroke="#c38d5f" stroke-width="2.2"/>
 <path d="M26 54c4-2 8-2 12 0" fill="none"/><circle cx="32" cy="38" r="4" fill="#f6ead3"/>
 <path d="M32 34v8M28 38h8" fill="none" stroke="#b78b58" stroke-width="1.6"/>""",
+    "sickle": """
+<path d="M14 20c5-8 17-11 27-5 5 3 8 8 9 15-7-6-14-8-20-7-7 1-12 5-15 12-3-4-4-10-1-15z" fill="#cfcfc3"/>
+<path d="M30 25c3-1 7-1 10 1" fill="none" stroke="#9e9d91" stroke-width="2"/>
+<path d="M27 27 45 53" fill="none" stroke="#8a5d3b" stroke-width="5"/><path d="M42 50l6-3" fill="none" stroke="#5d3f2a"/>""",
+    "hammer": """
+<path d="M14 19h28v15H14z" fill="#b7b6a8"/><path d="M20 25h16" fill="none" stroke="#8c8b7f" stroke-width="2.2"/>
+<path d="M28 34 44 54" fill="none" stroke="#8a5d3b" stroke-width="6"/><path d="M40 51l7-4" fill="none" stroke="#5d3f2a"/>
+<path d="M10 24l4 4" fill="none"/><path d="M44 24l4 4" fill="none"/>""",
 }
 
 
