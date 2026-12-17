@@ -953,7 +953,7 @@ check("阶段推进后 HUD 显示自动化阶段与 AP 池", (await text("#day-s
   await shot("26-full-year-hud", 600);
   const hudMetrics = await js(`(() => {
     const ap = document.querySelector("#ap-current");
-    const nav = document.querySelectorAll(".camp-nav-btn");
+    const nav = document.querySelectorAll(".top-nav-btn");
     return {
       apFont: ap ? parseFloat(getComputedStyle(ap).fontSize) : 0,
       apText: document.querySelector("#ap-hud")?.textContent || "",
@@ -961,7 +961,7 @@ check("阶段推进后 HUD 显示自动化阶段与 AP 池", (await text("#day-s
       navMinHeight: Math.min(...Array.from(nav).map(b => b.getBoundingClientRect().height))
     };
   })()`);
-  check("AP 独立大号显示，营地入口按钮足够大", hudMetrics.apFont >= 20 && hudMetrics.apText.includes("行动点")
+  check("AP 独立大号显示，顶栏全局入口按钮足够大", hudMetrics.apFont >= 20 && hudMetrics.apText.includes("行动点")
     && hudMetrics.apText.includes("3") && hudMetrics.navCount === 3 && hudMetrics.navMinHeight >= 34, JSON.stringify(hudMetrics));
   const lockedTabs = await js(`Array.from(document.querySelectorAll("#location-tabs .loc-tab")).map(b => ({
     id: b.dataset.arg, locked: b.classList.contains("is-locked"), text: b.innerText

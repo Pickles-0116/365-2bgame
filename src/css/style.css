@@ -333,6 +333,26 @@ img { user-select: none; -webkit-user-drag: none; }
 .ap-hud.is-empty { background: linear-gradient(160deg, #e7b8a5, #d58e76); border-color: #6d2e20; color: #4b1e14; }
 
 .top-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.global-nav { display: flex; align-items: center; gap: 4px; padding-right: 5px; margin-right: 1px; border-right: 1px solid rgba(248, 236, 215, .2); }
+.top-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1.5px solid rgba(248, 236, 215, .38);
+  border-radius: 999px;
+  background: rgba(248, 236, 215, .09);
+  color: #f8ecd7;
+  font-family: inherit;
+  font-size: .78rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+.top-nav-btn img { width: 18px; height: 18px; flex: none; }
+.top-nav-btn b { padding: 0 4px; border-radius: 999px; background: rgba(248, 236, 215, .16); font-size: .56rem; line-height: 1.5; }
+.top-nav-btn:hover { background: rgba(248, 236, 215, .2); border-color: rgba(255, 238, 196, .75); transform: translateY(-1px); }
 .ghost-btn {
   padding: 7px 12px;
   border: 1px solid rgba(248, 236, 215, .28);
@@ -390,29 +410,6 @@ img { user-select: none; -webkit-user-drag: none; }
 .panel-kicker { font-size: .71rem; font-weight: 800; letter-spacing: .16em; color: var(--coral-dark); }
 .panel-note { overflow: hidden; font-size: .66rem; color: var(--ink-faint); text-overflow: ellipsis; white-space: nowrap; }
 .panel-head-tools { display: flex; align-items: center; gap: 6px; }
-.camp-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 0 9px; }
-.camp-nav-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-height: 38px;
-  padding: 7px 5px;
-  border: 1.5px solid rgba(47, 42, 36, .35);
-  border-radius: 11px;
-  background: #f2dfbc;
-  color: #4c3523;
-  font-family: inherit;
-  font-size: .78rem;
-  font-weight: 800;
-  cursor: pointer;
-  box-shadow: 0 2px 0 rgba(47, 42, 36, .15);
-  transition: background .16s ease, transform .16s ease;
-}
-.camp-nav-btn img { width: 18px; height: 18px; flex: none; }
-.camp-nav-btn:hover { background: #fff4dd; transform: translateY(-1px); }
-.camp-nav-btn:active { transform: translateY(1px); box-shadow: none; }
-.camp-nav-badge { margin-left: 1px; padding: 0 4px; border-radius: 999px; background: rgba(47, 42, 36, .1); font-size: .58rem; }
 .panel-mini {
   padding: 2px 7px;
   border: 1px solid rgba(47, 42, 36, .22);
